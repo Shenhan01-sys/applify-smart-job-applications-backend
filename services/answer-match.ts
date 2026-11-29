@@ -4,7 +4,20 @@
  *   2. Cocok kanonis (normalisasi pengisi kalimat & sinonim ID-EN seperti umur/usia/age, tempat lahir/birth place).
  *   3. Cocok tumpang-tindih kata inti (>= 0.72 overlap, min 2 token) dengan penjaga agar makna berlawanan
  *      (mis. start vs end, current vs expected, high school vs university) tidak pernah tertukar.
+ *
+ * Penjaga tambahan untuk cocok kanonis dan tumpang-tindih (`pairConflict`): konsep fakta pribadi yang berbeda (sponsor visa vs
+ * izin kerja), negara yang berbeda (izin kerja di Amerika Serikat vs Inggris), mata uang gaji yang berbeda, dan teknologi
+ * yang berbeda pada "years of experience with X" tidak pernah dianggap pertanyaan yang sama.
  */
+import {
+  COUNTRY_BOUND_CONCEPTS,
+  countriesIn,
+  currenciesIn,
+  experienceSubjectConflict,
+  isSalaryConcept,
+  sameSet,
+  sensitiveConcept,
+} from './personal-fact-concepts.js'
 
 export interface SavedAnswerEntry {
   key: string
@@ -84,6 +97,26 @@ function hasDirectionConflict(a: string, b: string): boolean {
 }
 
 /**
+ * true bila dua label tidak boleh dianggap pertanyaan yang sama walau katanya mirip: konsep fakta pribadi berbeda,
+ * negara berbeda, mata uang gaji berbeda, atau teknologi berbeda. Pertanyaan berkonsep negara (visa, izin kerja,
+ * kewarganegaraan) dan gaji juga bentrok bila hanya salah satu yang menyebut negara atau mata uang.
+ */
+function pairConflict(fieldLabel: string, savedLabel: string): boolean {
+  const fc = sensitiveConcept(fieldLabel)
+  const sc = sensitiveConcept(savedLabel)
+  if (fc !== sc) return true
+
+  const fieldCountries = countriesIn(fieldLabel)
+  const savedCountries = countriesIn(savedLabel)
+  if (fieldCountries.size > 0 && savedCountries.size > 0 && !sameSet(fieldCountries, savedCountries)) return true
+  if (fc && COUNTRY_BOUND_CONCEPTS.has(fc) && !sameSet(fieldCountries, savedCountries)) return true
+
+  if (isSalaryConcept(fc) && !sameSet(currenciesIn(fieldLabel), currenciesIn(savedLabel))) return true
+
+  return experienceSubjectConflict(fieldLabel, savedLabel)
+}
+
+/**
  * Cari jawaban tersimpan untuk label formulir tanpa harus sama persis huruf-demi-huruf.
  * Tetap aman: tidak pernah menukar pertanyaan berlawanan (mulai vs selesai, gaji saat ini vs ekspektasi, SMA vs kuliah).
  */
@@ -96,7 +129,8 @@ export function findFlexibleSavedAnswer(label: string, saved: readonly SavedAnsw
   const targetTag = conceptTag(label)
   if (targetTag) {
     for (const entry of saved) {
-      if (conceptTag(entry.label || entry.key) === targetTag && !hasDirectionConflict(label, entry.label || entry.key)) {
+      const srcText = entry.label || entry.key
+      if (conceptTag(srcText) === targetTag && !hasDirectionConflict(label, srcText) && !pairConflict(label, srcText)) {
         return entry
       }
     }
@@ -110,7 +144,7 @@ export function findFlexibleSavedAnswer(label: string, saved: readonly SavedAnsw
   let bestScore = 0
   for (const entry of saved) {
     const srcText = entry.label || entry.key
-    if (hasDirectionConflict(label, srcText)) continue
+    if (hasDirectionConflict(label, srcText) || pairConflict(label, srcText)) continue
     const candTokens = contentTokens(srcText)
     if (candTokens.length < 2) continue
     const candSet = new Set(candTokens)
@@ -127,4 +161,46 @@ export function findFlexibleSavedAnswer(label: string, saved: readonly SavedAnsw
     }
   }
   return best
+}
+
+/**
+ * Boleh tidaknya jawaban tersimpan mengisi kolom fakta pribadi (kewarganegaraan, visa, izin kerja, nomor identitas, gender,
+ * ras, Hispanic, disabilitas, veteran, gaji, usia, tanggal lahir, dan kelas pribadi lain). Dipakai perencana ekstensi untuk
+ * token `{{saved_answer_N}}` yang dipilih model. Jawaban boleh dipakai hanya bila pertanyaan tersimpannya jelas sama:
+ *   - kunci pertanyaannya sama persis; atau
+ *   - konsepnya sama DAN, untuk visa, izin kerja, dan kewarganegaraan, negara yang disebut sama; dan, untuk gaji, mata uang
+ *     yang disebut sama (juga terhadap pilihan jawaban dan isi jawaban); atau
+ *   - untuk kelas pribadi di luar daftar konsep, pencocok deterministik `findFlexibleSavedAnswer` memilih entri yang sama.
+ * Selain itu ditahan: kolomnya menjadi pertanyaan untuk pengguna.
+ */
+export function savedAnswerMayFillPersonalField(
+  field: { label: string; options?: readonly string[] | null },
+  saved: SavedAnswerEntry
+): boolean {
+  const fieldKey = normalizeKey(field.label)
+  if (!fieldKey) return false
+  const savedLabel = saved.label || saved.key
+  if (fieldKey === normalizeKey(saved.key) || fieldKey === normalizeKey(savedLabel)) return true
+
+  const fc = sensitiveConcept(field.label)
+  if (!fc) return findFlexibleSavedAnswer(field.label, [saved]) === saved
+  if (sensitiveConcept(savedLabel) !== fc) return false
+  if (hasDirectionConflict(field.label, savedLabel)) return false
+
+  if (COUNTRY_BOUND_CONCEPTS.has(fc) && !sameSet(countriesIn(field.label), countriesIn(savedLabel))) return false
+
+  if (isSalaryConcept(fc)) {
+    const fieldLabelCurrencies = currenciesIn(field.label)
+    const savedLabelCurrencies = currenciesIn(savedLabel)
+    if (!sameSet(fieldLabelCurrencies, savedLabelCurrencies)) return false
+    const fieldCurrencies = new Set([...fieldLabelCurrencies, ...currenciesIn((field.options ?? []).join(' '))])
+    const savedCurrencies = new Set([...savedLabelCurrencies, ...currenciesIn(saved.answer)])
+    if (fieldCurrencies.size > 0 && savedCurrencies.size > 0 && !sameSet(fieldCurrencies, savedCurrencies)) return false
+  }
+  return true
+}
+
+/** Konsep fakta pribadi dari pertanyaan jawaban tersimpan (null bila bukan fakta pribadi). Dipakai penjaga token di perencana. */
+export function savedAnswerConcept(saved: SavedAnswerEntry) {
+  return sensitiveConcept(saved.label || saved.key)
 }

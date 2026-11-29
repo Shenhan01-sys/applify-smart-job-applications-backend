@@ -232,6 +232,34 @@ test('ExtensionPlanner: profil Canonical (B.Sc., Information Systems, IPK 3.79/4
   assert.equal(byId.c_areas, 'Databases')
   assert.equal(byId.c_nat, 'Indonesian')
   assert.equal(byId.c_gen, 'Male')
-  assert.equal(byId.c_race, 'Asian')
+  // Ras adalah fakta pribadi: jawaban tersimpan "ASEAN" tidak lagi dipetakan diam-diam ke "Asian" (pemetaan satu pengguna).
+  // Tidak ada pilihan yang cocok persis, jadi kolom menjadi pertanyaan untuk pengguna.
+  assert.equal(byId.c_race, undefined)
+  assert.ok(res.pendingQuestions.some((q) => /race or ethnicity/i.test(q.label)))
   assert.equal(byId.c_hisp, 'No')
+})
+
+test('ExtensionPlanner: jawaban ras tersimpan yang cocok dengan pilihan dipakai apa adanya; yang tidak cocok ditanyakan', async () => {
+  const run = async (answer: string) => {
+    const store = makeExtensionTestDb({
+      jobs: [{ id: 'job-r', title: 'Engineer', company: 'Acme', description: '', location: 'Remote' }],
+      profiles: [{ id: USER_ID, full_name: 'Hans Gunawan', location: 'Yogyakarta' }],
+      user_form_answers: [{ user_id: USER_ID, question_key: 'race or ethnicity', question_label: 'Race or ethnicity', answer }],
+    })
+    const planner = new ExtensionPlanner(async () => ({ model: 'mock:test', text: '{"actions":[]}' }))
+    return planner.planForm({
+      db: store.db,
+      userId: USER_ID,
+      jobId: 'job-r',
+      pageUrl: 'https://job-boards.greenhouse.io/acme/jobs/1',
+      rawControls: [
+        { controlId: 'c_race', kind: 'select', label: 'Race or ethnicity', options: ['Asian', 'Black or African', 'White / European'], required: true },
+      ],
+    })
+  }
+  const asian = await run('Asian')
+  assert.equal(asian.actions.find((a) => a.controlId === 'c_race')?.value, 'Asian')
+  const asean = await run('ASEAN')
+  assert.equal(asean.actions.find((a) => a.controlId === 'c_race'), undefined)
+  assert.equal(asean.pendingQuestions.length, 1)
 })
