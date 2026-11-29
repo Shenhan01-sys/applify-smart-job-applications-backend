@@ -2,8 +2,9 @@ import { matchOptionStrict } from './option-match.js'
 
 /**
  * Fakta pendidikan untuk pertanyaan formulir yang membedakan "sudah lulus" dari "sedang berjalan": jenjang gelar,
- * pilihan dropdown per jenjang, dan "pendidikan tertinggi yang diselesaikan". Semuanya deterministik. Yang tidak bisa
- * dijawab jujur dari data dikembalikan sebagai `{ ask: true }`, bukan ditebak.
+ * pertanyaan "gelar pertama selesai sebelum/sesudah/pada/paling lambat tahun X", dan "pendidikan tertinggi yang
+ * diselesaikan". Semuanya deterministik. Yang tidak bisa dijawab jujur dari data (tahun lulus kosong untuk gelar yang
+ * masih berjalan, pertanyaan ambigu) dikembalikan sebagai `{ ask: true }`, bukan ditebak.
  */
 
 export type DegreeLevel = 'high_school' | 'associate' | 'bachelor' | 'applied_bachelor' | 'master' | 'doctor'
@@ -96,18 +97,91 @@ export function highestCompletedEducation(rows: readonly any[] | null | undefine
   return done[0] ?? null
 }
 
+// ---- pertanyaan "gelar pertama selesai ..." ---------------------------------------------------------------------------
+
+const DEGREE_COMPLETION_RE =
+  /\b(?:first(?: university)? degree|bachelor\w*|undergrad\w*)\b[^?]{0,80}\b(?:complet\w*|graduat\w*)\b|\b(?:complet\w*|graduat\w*|finish\w*)\b[^?]{0,60}\b(?:first(?: university)? degree|bachelor\w*|undergrad\w*)\b/i
+const EXPECTED_RE =
+  /\b(?:expected|anticipated|projected|predicted|planned|scheduled|expect(?:ing)? to (?:complet\w*|graduat\w*|finish\w*)|will (?:be )?(?:complet\w*|graduat\w*|finish\w*)|to be (?:complet\w*|graduat\w*)|akan (?:lulus|selesai)|diperkirakan|estimasi)\b/i
 /** Pertanyaan yang jelas menanyakan pendidikan tertinggi atau terakhir. */
 const HIGHEST_EDUCATION_RE = /\b(?:highest|latest|last)\b[^?]{0,40}\b(?:education|degree|qualification|schooling)\b|pendidikan terakhir|jenjang terakhir|tingkat pendidikan terakhir/i
-/** Bentuk longgar ("degree obtained"): hanya bila bukan pertanyaan tentang gelar pertama atau sarjana. */
+/** Bentuk longgar ("degree obtained"): hanya dihitung bila bukan pertanyaan "gelar pertama/sarjana selesai ...". */
 const COMPLETED_EDUCATION_RE =
   /\b(?:education|degree|qualification)(?: level)? (?:completed|obtained|attained|earned|achieved)\b|\b(?:completed|obtained|attained|earned|achieved) (?:education|degree|qualification)\b/i
-const FIRST_OR_BACHELOR_RE = /\b(?:first|bachelor\w*|undergrad\w*)\b/i
+
+type Direction = 'before' | 'after' | 'in' | 'by'
+const DIR_PATTERNS: ReadonlyArray<readonly [Direction, RegExp]> = [
+  ['by', /\b(?:on or before|no later than|not later than|by|until|hingga|paling lambat)\s+(?:(?:the )?end of |year |tahun )?$/],
+  ['before', /\b(?:before|prior to|earlier than|sebelum)\s+(?:(?:the )?end of |year |tahun )?$/],
+  ['after', /\b(?:after|later than|following|sesudah|setelah)\s+(?:(?:the )?end of |year |tahun )?$/],
+  ['in', /\b(?:in|during|within|pada|di|tahun)\s+(?:(?:the )?year |tahun )?$/],
+]
+const CONNECTOR_RE = /(?:,|\/|\bor|\band|\batau|\bdan)\s*$/
+
+export interface YearConstraint {
+  direction: Direction
+  years: number[]
+}
+
+/** Satu batasan tahun dari label, atau `'ambiguous'` (rentang "between A and B", arah campur), atau null (tanpa tahun). */
+export function parseYearConstraint(label: string): YearConstraint | 'ambiguous' | null {
+  const text = label.toLowerCase()
+  const found: Array<{ year: number; dir: Direction | null }> = []
+  for (const m of text.matchAll(/\b(?:19|20)\d{2}\b/g)) {
+    const pre = text.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0)
+    let dir: Direction | null = null
+    for (const [d, re] of DIR_PATTERNS) {
+      if (re.test(pre)) {
+        dir = d
+        break
+      }
+    }
+    if (!dir && found.length > 0 && CONNECTOR_RE.test(pre)) dir = found[found.length - 1].dir
+    found.push({ year: Number(m[0]), dir })
+  }
+  if (found.length === 0) return null
+  if (/\bbetween\b|\bantara\b|\bfrom\b[^?]{0,20}\bto\b/.test(text)) return 'ambiguous'
+  const dirs = new Set(found.map((f) => f.dir))
+  const years = [...new Set(found.map((f) => f.year))]
+  if (dirs.size === 1) return { direction: (found[0].dir ?? 'in') as Direction, years }
+  return 'ambiguous'
+}
+
+const meets = (actualYear: number, c: YearConstraint): boolean | null => {
+  if (c.direction === 'in') return c.years.includes(actualYear)
+  if (c.years.length !== 1) return null
+  const y = c.years[0]
+  if (c.direction === 'before') return actualYear < y
+  if (c.direction === 'after') return actualYear > y
+  return actualYear <= y
+}
 
 export type DegreeOutcome = { answer: string } | { ask: true } | null
 
+/** Baris gelar yang dimaksud pertanyaan: "first degree" = mulai paling awal; "bachelor"/"undergrad" = baris jenjang sarjana. */
+function targetDegreeRow(rows: readonly any[], label: string): any | null {
+  const uni = rows.filter((r) => r && String(r.institution ?? '').trim() && !isHighSchoolEducation(r))
+  if (uni.length === 0) return null
+  const byStart = [...uni].sort((a, b) => (educationYear(a.start_year) || 9999) - (educationYear(b.start_year) || 9999))
+  if (/\bfirst\b/.test(label)) return byStart[0]
+  const bachelors = byStart.filter((r) => isBachelorLevel(degreeLevel(r.degree)))
+  if (bachelors.length > 0) return bachelors[0]
+  // Satu-satunya baris kuliah tanpa jenjang yang terbaca bisa saja bukan sarjana: tidak ditebak.
+  return null
+}
+
 /**
- * Jawaban deterministik untuk pertanyaan "pendidikan tertinggi yang diselesaikan": baris selesai terakhir, bukan gelar yang
- * sedang berjalan. `null` berarti bukan pertanyaan jenis ini. `{ ask: true }`: data tidak cukup, kolom ditanyakan ke pengguna.
+ * Jawaban deterministik untuk pertanyaan pendidikan yang membedakan selesai dari berjalan. `null` berarti bukan pertanyaan
+ * jenis ini (pemanggil memakai jalur lain). `{ ask: true }` berarti jawabannya tidak bisa dipastikan dari data: kolom
+ * menjadi pertanyaan untuk pengguna dan tidak diserahkan ke model.
+ *
+ * Aturan "gelar pertama selesai ...":
+ *   - Tahun lulus hanya dari `end_year`. Gelar yang masih berjalan tanpa `end_year` tidak ditebak (bukan mulai + 4): ditanyakan.
+ *   - Gelar selesai: bandingkan `end_year` dengan arah pertanyaan (sebelum, sesudah, pada, paling lambat).
+ *   - Gelar berjalan, pertanyaan berbunyi "expected/akan": `end_year` dipakai sebagai perkiraan lulus.
+ *   - Gelar berjalan, pertanyaan berbunyi "selesai/completed": belum selesai, jadi "sebelum" dan "pada" tahun itu = No;
+ *     "paling lambat" tahun setelah perkiraan lulus tidak pasti (hanya perkiraan), ditanyakan.
+ *   - Pertanyaan "pendidikan tertinggi yang diselesaikan": baris selesai terakhir, bukan gelar yang berjalan.
  */
 export function degreeQuestionOutcome(args: {
   kind: string
@@ -116,13 +190,48 @@ export function degreeQuestionOutcome(args: {
   rows: readonly any[] | null | undefined
 }): DegreeOutcome {
   const rows = Array.isArray(args.rows) ? args.rows : []
-  const normalized = args.label.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
-  const asksHighest = HIGHEST_EDUCATION_RE.test(normalized) || (COMPLETED_EDUCATION_RE.test(normalized) && !FIRST_OR_BACHELOR_RE.test(normalized))
-  if (!asksHighest || (args.kind !== 'select' && args.kind !== 'radio' && args.kind !== 'text')) return null
-  const row = highestCompletedEducation(rows)
+  const label = args.label.toLowerCase()
+  const normalized = label.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
+
+  if ((args.kind === 'select' || args.kind === 'radio' || args.kind === 'text') && (HIGHEST_EDUCATION_RE.test(normalized) || (COMPLETED_EDUCATION_RE.test(normalized) && !DEGREE_COMPLETION_RE.test(normalized)))) {
+    const row = highestCompletedEducation(rows)
+    if (!row) return { ask: true }
+    const degree = String(row.degree ?? '').trim()
+    if (args.kind === 'text') return degree ? { answer: degree } : { ask: true }
+    const option = degreeOptionFor(degree, args.options)
+    return option ? { answer: option } : { ask: true }
+  }
+
+  if (args.kind !== 'select' && args.kind !== 'radio') return null
+  if (!DEGREE_COMPLETION_RE.test(normalized)) return null
+
+  const yesNo = args.options.length === 0 || (matchOptionStrict('Yes', [...args.options]) !== null && matchOptionStrict('No', [...args.options]) !== null)
+  if (!yesNo) return null
+  const say = (v: 'Yes' | 'No') => ({ answer: v })
+
+  const row = targetDegreeRow(rows, normalized)
   if (!row) return { ask: true }
-  const degree = String(row.degree ?? '').trim()
-  if (args.kind === 'text') return degree ? { answer: degree } : { ask: true }
-  const option = degreeOptionFor(degree, args.options)
-  return option ? { answer: option } : { ask: true }
+  const ongoing = row.is_current === true
+  const endYear = educationYear(row.end_year)
+  const constraint = parseYearConstraint(label)
+
+  if (constraint === 'ambiguous') return { ask: true }
+  if (constraint === null) {
+    // Tanpa tahun: "sudah selesai?" dijawab dari status baris.
+    if (ongoing) return say('No')
+    return endYear ? say('Yes') : { ask: true }
+  }
+  if (!endYear) return { ask: true }
+
+  const expected = EXPECTED_RE.test(label)
+  if (!ongoing || expected) {
+    const ok = meets(endYear, constraint)
+    return ok === null ? { ask: true } : say(ok ? 'Yes' : 'No')
+  }
+  // Gelar berjalan ditanya sebagai "sudah selesai".
+  const y = constraint.years[0]
+  if (constraint.direction === 'in') return say('No')
+  if (constraint.direction === 'before') return y <= endYear ? say('No') : { ask: true }
+  if (constraint.direction === 'by') return y < endYear ? say('No') : { ask: true }
+  return { ask: true }
 }

@@ -1,17 +1,100 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { degreeLevel, degreeOptionFor, degreeQuestionOutcome, highestCompletedEducation } from '../services/degree-facts.js'
+import {
+  degreeLevel,
+  degreeOptionFor,
+  degreeQuestionOutcome,
+  highestCompletedEducation,
+  parseYearConstraint,
+} from '../services/degree-facts.js'
 import { runPlanner } from './helpers/plannerHarness.ts'
 
 /**
- * Pertanyaan pendidikan: gelar yang masih berjalan tidak dianggap selesai; D4 setara sarjana (terapan), bukan associate.
+ * Pertanyaan pendidikan: arah (sebelum, sesudah, pada, paling lambat) dan tahun dibaca dari label; gelar yang masih
+ * berjalan tidak dianggap selesai; D4 setara sarjana (terapan), bukan associate; tahun lulus tidak ditebak.
  */
 
 const SCHOOL = { institution: 'SMA Negeri 1', degree: 'SMA', start_year: 2019, end_year: 2022, is_current: false }
 const D4_ONGOING = { institution: 'Politeknik Negeri X', degree: 'D4 Teknik Informatika', start_year: 2023, end_year: 2027, is_current: true }
+const D4_NO_END = { ...D4_ONGOING, end_year: null }
 const S1_DONE = { institution: 'Universitas A', degree: 'S1 Sistem Informasi', start_year: 2018, end_year: 2022, is_current: false }
 
 const outcome = (label: string, rows: any[], options: string[] = ['Yes', 'No'], kind = 'select') => degreeQuestionOutcome({ kind, label, options, rows })
+
+test('parseYearConstraint: arah dan tahun dari label', () => {
+  assert.deepEqual(parseYearConstraint('completed before 2027?'), { direction: 'before', years: [2027] })
+  assert.deepEqual(parseYearConstraint('expected to graduate after 2026'), { direction: 'after', years: [2026] })
+  assert.deepEqual(parseYearConstraint('completed in 2027'), { direction: 'in', years: [2027] })
+  assert.deepEqual(parseYearConstraint('completed by 2028'), { direction: 'by', years: [2028] })
+  assert.deepEqual(parseYearConstraint('completed no later than 2028'), { direction: 'by', years: [2028] })
+  assert.deepEqual(parseYearConstraint('completed in 2026 or 2027'), { direction: 'in', years: [2026, 2027] })
+  assert.deepEqual(parseYearConstraint('selesai pada tahun 2025'), { direction: 'in', years: [2025] })
+  assert.deepEqual(parseYearConstraint('lulus sebelum 2024'), { direction: 'before', years: [2024] })
+  assert.equal(parseYearConstraint('completed between 2020 and 2024'), 'ambiguous')
+  assert.equal(parseYearConstraint('completed after 2020 but before 2024'), 'ambiguous')
+  assert.equal(parseYearConstraint('have you completed your degree?'), null)
+})
+
+test('D4 berjalan sampai 2027: "completed before 2027" = No, "expected to graduate after 2026" = Yes, "completed in 2027" = No', () => {
+  const rows = [D4_ONGOING, SCHOOL]
+  assert.deepEqual(outcome('Has your first degree been completed before 2027?', rows), { answer: 'No' })
+  assert.deepEqual(outcome('Is your first degree expected to graduate after 2026?', rows), { answer: 'Yes' })
+  assert.deepEqual(outcome('Did you complete your first degree in 2027?', rows), { answer: 'No' })
+})
+
+test('D4 berjalan: "completed by 2028" tidak pasti = ditanyakan; bila formulir menulis "expected" dijawab dari perkiraan lulus', () => {
+  const rows = [D4_ONGOING]
+  assert.deepEqual(outcome('Did you complete your first degree by 2028?', rows), { ask: true })
+  assert.deepEqual(outcome('Is your first degree expected to be completed by 2028?', rows), { answer: 'Yes' })
+  assert.deepEqual(outcome('Is your first degree expected to be completed by 2026?', rows), { answer: 'No' })
+  assert.deepEqual(outcome('Please confirm that your first university degree (bachelor or undergrad) completed, or is expected to complete, in 2026 or 2027.', rows), {
+    answer: 'Yes',
+  })
+  assert.deepEqual(outcome('Please confirm that your first university degree (bachelor or undergrad) completed, or is expected to complete, in 2024 or 2025.', rows), {
+    answer: 'No',
+  })
+})
+
+test('gelar berjalan tanpa end_year tidak ditebak (bukan tahun mulai + 4): ditanyakan', () => {
+  assert.deepEqual(outcome('Did you complete your first degree in 2027?', [D4_NO_END]), { ask: true })
+  assert.deepEqual(
+    outcome('Please confirm that your first university degree (bachelor or undergrad) completed, or is expected to complete, in 2026 or 2027.', [
+      { ...D4_NO_END, degree: 'B.Sc.', start_year: 2023 },
+    ]),
+    { ask: true }
+  )
+  // Tanpa tahun di label: gelar berjalan belum selesai, tidak perlu menebak tahun.
+  assert.deepEqual(outcome('Have you completed your first degree?', [D4_NO_END]), { answer: 'No' })
+})
+
+test('gelar selesai dibandingkan dengan end_year menurut arah; tanpa end_year ditanyakan', () => {
+  const rows = [S1_DONE]
+  assert.deepEqual(outcome('Did you complete your first degree before 2023?', rows), { answer: 'Yes' })
+  assert.deepEqual(outcome('Did you complete your first degree before 2022?', rows), { answer: 'No' })
+  assert.deepEqual(outcome('Did you complete your first degree after 2021?', rows), { answer: 'Yes' })
+  assert.deepEqual(outcome('Did you complete your first degree after 2022?', rows), { answer: 'No' })
+  assert.deepEqual(outcome('Did you complete your first degree in 2022?', rows), { answer: 'Yes' })
+  assert.deepEqual(outcome('Did you complete your first degree by 2022?', rows), { answer: 'Yes' })
+  assert.deepEqual(outcome('Did you complete your first degree by 2021?', rows), { answer: 'No' })
+  assert.deepEqual(outcome('Have you completed your first degree?', rows), { answer: 'Yes' })
+  assert.deepEqual(outcome('Did you complete your first degree in 2022?', [{ ...S1_DONE, end_year: null }]), { ask: true })
+  assert.deepEqual(outcome('Did you complete your first degree between 2020 and 2024?', rows), { ask: true })
+})
+
+test('"first degree" memakai baris kuliah yang mulai paling awal, bukan yang terbaru; "bachelor" memakai baris sarjana', () => {
+  const master = { institution: 'Universitas B', degree: 'M.Sc.', start_year: 2023, end_year: 2026, is_current: true }
+  assert.deepEqual(outcome('Did you complete your first degree before 2023?', [master, S1_DONE]), { answer: 'Yes' })
+  assert.deepEqual(outcome('Did you complete your bachelor degree before 2023?', [master, S1_DONE]), { answer: 'Yes' })
+  // Hanya gelar magister: tidak ada baris sarjana, jadi pertanyaan "bachelor" tidak ditebak.
+  assert.deepEqual(outcome('Did you complete your bachelor degree before 2023?', [master]), { ask: true })
+  assert.deepEqual(outcome('Did you complete your first degree before 2023?', []), { ask: true })
+})
+
+test('bukan pertanyaan gelar-selesai atau pilihan bukan Yes/No: tidak disentuh', () => {
+  assert.equal(outcome('What is your favorite color?', [D4_ONGOING]), null)
+  assert.equal(outcome('Expected graduation year of your bachelor degree completed', [D4_ONGOING], ['2025', '2026', '2027']), null)
+  assert.equal(outcome('Did you complete your first degree in 2027?', [D4_ONGOING], ['Yes', 'No'], 'checkbox'), null)
+})
 
 test('degreeLevel: D4 setara sarjana terapan, D3 diploma, jenjang lain dikenali, teks asing null', () => {
   assert.equal(degreeLevel('D4 Teknik Informatika'), 'applied_bachelor')
@@ -64,6 +147,19 @@ test('"highest education completed": pilihan dari gelar selesai terakhir, bukan 
 // ---- lewat planner ------------------------------------------------------------------------------------------------
 
 const GRAD_LABEL = 'Please confirm that your first university degree (bachelor or undergrad) completed, or is expected to complete, in 2026 or 2027.*'
+
+test('planner: end_year 2027 gelar berjalan menjawab Yes; tanpa end_year menjadi pertanyaan dan tidak dilempar ke model', async () => {
+  const control = { controlId: 'grad', kind: 'select', label: GRAD_LABEL, options: ['Yes', 'No'], required: true }
+  const withYear = await runPlanner({ education: [{ ...D4_ONGOING, degree: 'B.Sc.' }], controls: [control], ai: { actions: [{ controlId: 'grad', value: 'Yes' }] } })
+  assert.equal(withYear.byId.grad.value, 'Yes')
+  assert.equal(withYear.byId.grad.source, 'fact')
+
+  // Model yang menjawab "Yes" untuk gelar tanpa tahun lulus tidak didengar: kolom dilepas dari model.
+  const noYear = await runPlanner({ education: [{ ...D4_NO_END, degree: 'B.Sc.' }], controls: [control], ai: { actions: [{ controlId: 'grad', value: 'Yes' }] } })
+  assert.equal(noYear.byId.grad, undefined)
+  assert.ok(noYear.asked.some((q) => /first university degree/i.test(q)), JSON.stringify(noYear.asked))
+  assert.ok(!noYear.requests.some((r) => r.user.includes('"controlId":"grad"')), 'kolom tidak ikut dikirim ke model')
+})
 
 test('planner: pilihan "Degree" untuk D4 adalah Bachelor\'s, "highest completed" memakai SMA selama D4 berjalan', async () => {
   const { byId } = await runPlanner({

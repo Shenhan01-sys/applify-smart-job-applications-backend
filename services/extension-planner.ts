@@ -1118,24 +1118,6 @@ function directFactMatch(control: SanitizedExtControl, tokens: Record<string, st
   const hay = `${control.groupLabel} ${control.label} ${control.name} ${control.placeholder}`.toLowerCase()
   const rawQuestionLabel = controlQuestionLabel(control).toLowerCase()
   const questionLabel = normalizeLabelText(rawQuestionLabel)
-  if (
-    !isInstitutionControl(control) &&
-    (control.kind === 'select' || control.kind === 'radio') &&
-    /\b(?:first(?: university)? degree|bachelor|undergrad\w*)\b[^?]{0,80}\b(?:complet\w*|graduat\w*)\b/.test(questionLabel)
-  ) {
-    const years = [...rawQuestionLabel.matchAll(/\b(202\d)\b/g)].map((m) => Number(m[1]))
-    const degNorm = (tokens.degree ?? '').replace(/\./g, '')
-    const isBachelor = /\b(?:bsc|bs|ba|beng|btech|bcom|bba|skom|ssi|st|se|s1|sarjana|bachelor|undergrad)\b/i.test(degNorm)
-    const expectedYear = tokens.graduation_year
-      ? Number(tokens.graduation_year)
-      : tokens.education_ongoing === 'true' && isBachelor && tokens.education_start_year
-        ? Number(tokens.education_start_year) + 4
-        : null
-    if (expectedYear && years.length > 0) {
-      const yesNo = years.includes(expectedYear) ? 'Yes' : 'No'
-      return control.options.length > 0 ? matchOptionStrict(yesNo, control.options) : yesNo
-    }
-  }
   if (control.kind === 'checkbox' || control.kind === 'radio') return null
   // Nama institusi hanya dari tabel `education` (`planInstitutionAnswers`), tidak pernah dari kecocokan label di sini.
   if (isInstitutionControl(control)) return null
@@ -1898,9 +1880,9 @@ export class ExtensionPlanner {
       if (matched) addAction(c, matched, 'fact')
     }
 
-    // 1c. "Pendidikan tertinggi yang diselesaikan" dijawab dari baris pendidikan yang SUDAH selesai, bukan gelar yang berjalan.
-    //     Bila datanya tidak cukup (belum ada yang selesai, jenjang tak cocok dengan pilihan), kolom dilepas dari model dan
-    //     menjadi pertanyaan untuk pengguna.
+    // 1c. Pertanyaan pendidikan yang membedakan selesai dari berjalan ("gelar pertama selesai sebelum/sesudah tahun X",
+    //     "pendidikan tertinggi yang diselesaikan"). Dijawab dari tabel `education` atau, bila datanya tidak cukup
+    //     (gelar berjalan tanpa tahun lulus, jenjang tak dikenal), dilepas dari model dan menjadi pertanyaan untuk pengguna.
     for (const c of isRetry ? [] : fillable) {
       if (plannedControlIds.has(c.controlId) || noAiControlIds.has(c.controlId) || isInstitutionControl(c) || isGuardedCheckbox(c)) continue
       const outcome = degreeQuestionOutcome({

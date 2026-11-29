@@ -226,7 +226,9 @@ test('ExtensionPlanner: profil Canonical (B.Sc., Information Systems, IPK 3.79/4
   const byId = Object.fromEntries(res.actions.map((a) => [a.controlId, a.value]))
   assert.equal(byId.c_phone_cc, 'Indonesia')
   assert.equal(byId.c_deg, "Bachelor's Degree")
-  assert.equal(byId.c_grad27, 'Yes')
+  // Gelar masih berjalan dan end_year kosong: tahun lulus tidak ditebak (bukan mulai + 4), kolom menjadi pertanyaan.
+  assert.equal(byId.c_grad27, undefined)
+  assert.ok(res.pendingQuestions.some((q) => /first university degree/i.test(q.label)), JSON.stringify(res.pendingQuestions))
   assert.equal(byId.c_gpa, 'GPA score of 3.79/4 (predicted/current)')
   assert.equal(byId.c_langs, 'Python')
   assert.equal(byId.c_areas, 'Databases')
