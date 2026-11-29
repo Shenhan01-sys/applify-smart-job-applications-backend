@@ -65,6 +65,12 @@ export const EXT_PLAN_RATE_PER_MINUTE = 15
 export const EXT_PLAN_WINDOW_MS = 60_000
 /** Batas waktu satu panggilan LLM perencana, agar tidak menggantung sampai batas bawaan 90 detik. */
 export const EXT_PLAN_LLM_TIMEOUT_MS = 20_000
+/**
+ * Batas waktu seluruh permintaan perencanaan di server. Ekstensi menunggu paling lama `PLAN_FORM_TIMEOUT_MS` (45 detik), jadi
+ * server selalu menjawab sebelum itu: bila anggaran LLM habis, hasilnya rencana deterministik plus pertanyaan (`aiError`),
+ * bukan permintaan yang menggantung. Anggaran LLM (`EXT_PLAN_LLM_TIMEOUT_MS`) tetap 20 detik.
+ */
+export const EXT_PLAN_REQUEST_TIMEOUT_MS = 35_000
 /** Cache konteks statis lamaran: hanya dipakai selama satu sesi pengisian. */
 export const EXT_CONTEXT_CACHE_TTL_MS = 90_000
 export const EXT_CONTEXT_CACHE_MAX = 200
@@ -1501,6 +1507,26 @@ export function buildGroundingFactsText(args: {
   return parts.filter(Boolean).join('\n')
 }
 
+/** Seluruh permintaan melewati batas `EXT_PLAN_REQUEST_TIMEOUT_MS` sebelum rencana deterministik selesai (mis. database menggantung). */
+export class ExtensionPlanTimeoutError extends Error {
+  readonly statusCode = 504
+  readonly code = 'plan_timeout'
+  constructor() {
+    super('Perencanaan formulir terlalu lama. Coba lagi sebentar lagi.')
+  }
+}
+
+/** Balapkan `work` dengan batas waktu. Janji yang kalah tidak boleh menjadi penolakan yang tak tertangani. */
+function raceWithTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): Promise<T> {
+  work.catch(() => undefined)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(onTimeout()), Math.max(0, ms))
+    timer.unref?.()
+  })
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer))
+}
+
 export class ExtensionPlanRateLimitError extends Error {
   readonly statusCode = 429
   readonly code = 'rate_limited'
@@ -1545,6 +1571,35 @@ export function invalidatePlannerContextCache(userId?: string): void {
   userGenerations.clear()
 }
 
+export interface PlanFormArgs {
+  db: GuardDb
+  userId: string
+  userEmail?: string
+  jobId: string
+  /**
+   * Persetujuan lamaran yang sedang diisi (sudah diverifikasi pemanggil). Hanya dengan ini jawaban persetujuan dari
+   * panel untuk persetujuan INI bisa mencentang kotak syarat; tanpa ini kotak itu selalu menjadi pertanyaan.
+   */
+  approvalId?: string
+  coverLetter?: string | null
+  pageUrl: string
+  noticeText?: string
+  hasPasswordInput?: boolean
+  hasCaptchaIframe?: boolean
+  /** Konteks halaman baru dari ekstensi. Semua bersifat opsional untuk kompatibilitas payload lama. */
+  hasOpeningCta?: boolean
+  formRootFound?: boolean
+  sectionHeadings?: unknown
+  validationErrors?: unknown
+  rawControls: unknown
+  /**
+   * Putaran kedua dari ekstensi: kode alasan per kontrol yang gagal menempel sesudah dibaca ulang. Dengan petunjuk
+   * yang valid, hanya kontrol berpetunjuk yang direncanakan, jawaban tersimpan dan fakta tidak dipakai ulang (nilai
+   * itu sudah gagal), dan model diberi petunjuknya.
+   */
+  retryHints?: unknown
+}
+
 export class ExtensionPlanner {
   private readonly hits = new Map<string, number[]>()
 
@@ -1552,7 +1607,8 @@ export class ExtensionPlanner {
     private readonly completeJson: (req: CompleteJsonRequest) => Promise<{ text: string; model: string }> = (req) =>
       aiPipelineService.completeJson(req),
     private readonly now: () => number = Date.now,
-    private readonly llmTimeoutMs: number = EXT_PLAN_LLM_TIMEOUT_MS
+    private readonly llmTimeoutMs: number = EXT_PLAN_LLM_TIMEOUT_MS,
+    private readonly requestTimeoutMs: number = EXT_PLAN_REQUEST_TIMEOUT_MS
   ) {}
 
   /** Delapan kueri statis per lamaran. user_form_answers sengaja tidak masuk cache dan dibaca segar oleh pemanggil. */
@@ -1617,34 +1673,17 @@ export class ExtensionPlanner {
     this.hits.set(userId, recent)
   }
 
-  async planForm(args: {
-    db: GuardDb
-    userId: string
-    userEmail?: string
-    jobId: string
-    /**
-     * Persetujuan lamaran yang sedang diisi (sudah diverifikasi pemanggil). Hanya dengan ini jawaban persetujuan dari
-     * panel untuk persetujuan INI bisa mencentang kotak syarat; tanpa ini kotak itu selalu menjadi pertanyaan.
-     */
-    approvalId?: string
-    coverLetter?: string | null
-    pageUrl: string
-    noticeText?: string
-    hasPasswordInput?: boolean
-    hasCaptchaIframe?: boolean
-    /** Konteks halaman baru dari ekstensi. Semua bersifat opsional untuk kompatibilitas payload lama. */
-    hasOpeningCta?: boolean
-    formRootFound?: boolean
-    sectionHeadings?: unknown
-    validationErrors?: unknown
-    rawControls: unknown
-    /**
-     * Putaran kedua dari ekstensi: kode alasan per kontrol yang gagal menempel sesudah dibaca ulang. Dengan petunjuk
-     * yang valid, hanya kontrol berpetunjuk yang direncanakan, jawaban tersimpan dan fakta tidak dipakai ulang (nilai
-     * itu sudah gagal), dan model diberi petunjuknya.
-     */
-    retryHints?: unknown
-  }): Promise<PlanExtensionResult> {
+  /**
+   * Rencanakan pengisian formulir. Seluruh permintaan dibatasi `requestTimeoutMs`: panggilan LLM paling lama `llmTimeoutMs`
+   * (dan tidak melewati sisa waktu permintaan); bila habis, hasilnya rencana deterministik dengan `aiError: 'ai_failed'`
+   * dan kolom yang belum terjawab menjadi pertanyaan. Bagian lain yang menggantung (database) menghasilkan 504 `plan_timeout`.
+   */
+  async planForm(args: PlanFormArgs): Promise<PlanExtensionResult> {
+    const deadlineAt = Date.now() + this.requestTimeoutMs
+    return raceWithTimeout(this.planFormWithin(args, deadlineAt), this.requestTimeoutMs, () => new ExtensionPlanTimeoutError())
+  }
+
+  private async planFormWithin(args: PlanFormArgs, deadlineAt: number): Promise<PlanExtensionResult> {
     const { db, userId, jobId } = args
     const pageUrl = sanitizeHttpUrl(args.pageUrl)
     if (!pageUrl) throw new Error('pageUrl tidak valid')
@@ -2060,14 +2099,22 @@ export class ExtensionPlanner {
       })()
 
       try {
-        const res = await this.completeJson({
-          system: systemPrompt,
-          user: userPrompt,
-          userId,
-          maxTokens: 2200,
-          temperature: 0.2,
-          deadlineAt: Date.now() + this.llmTimeoutMs,
-        })
+        // Anggaran LLM = batas LLM, tetapi tidak melewati sisa waktu permintaan (dikurangi sedikit untuk menyusun jawaban).
+        const margin = Math.min(250, Math.floor(this.requestTimeoutMs / 10))
+        const llmBudgetMs = Math.min(this.llmTimeoutMs, deadlineAt - Date.now() - margin)
+        if (llmBudgetMs <= 0) throw new Error('llm_budget_exhausted')
+        const res = await raceWithTimeout(
+          this.completeJson({
+            system: systemPrompt,
+            user: userPrompt,
+            userId,
+            maxTokens: 2200,
+            temperature: 0.2,
+            deadlineAt: Date.now() + llmBudgetMs,
+          }),
+          llmBudgetMs,
+          () => new Error('llm_timeout')
+        )
         usedModel = res.model
         const cleaned = stripCodeFence(stripReasoning(res.text).text)
         const start = cleaned.indexOf('{')
