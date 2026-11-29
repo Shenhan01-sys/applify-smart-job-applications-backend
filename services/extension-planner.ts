@@ -329,11 +329,19 @@ function sanitizeControlHints(rec: Record<string, unknown>, kind: ExtControlKind
 export const escapeAngle = (text: string): string => text.replace(/</g, '\\u003c')
 
 export function sanitizeExtensionControls(rawControls: unknown): SanitizedExtControl[] {
-  if (!Array.isArray(rawControls)) return []
+  return sanitizeExtensionControlsWithOverflow(rawControls).controls
+}
+
+/**
+ * Seperti `sanitizeExtensionControls`, tetapi juga menghitung kontrol sah yang dibuang karena melebihi `EXT_MAX_CONTROLS`
+ * (`dropped`), supaya perencana bisa memberi tahu pengguna bahwa kolom terakhir tidak diproses, bukan membuangnya diam-diam.
+ */
+export function sanitizeExtensionControlsWithOverflow(rawControls: unknown): { controls: SanitizedExtControl[]; dropped: number } {
+  if (!Array.isArray(rawControls)) return { controls: [], dropped: 0 }
   const out: SanitizedExtControl[] = []
   const seenIds = new Set<string>()
+  let dropped = 0
   for (const item of rawControls) {
-    if (out.length >= EXT_MAX_CONTROLS) break
     if (!item || typeof item !== 'object') continue
     const rec = item as Record<string, unknown>
     const controlId = cleanLine(rec.controlId, 120)
@@ -343,6 +351,13 @@ export function sanitizeExtensionControls(rawControls: unknown): SanitizedExtCon
     const inputType = cleanLine(rec.inputType, 40).toLowerCase()
     // Jangan pernah menerima nilai atau kontrol bertipe password di backend.
     if (inputType === 'password') continue
+
+    // Batas jumlah kontrol: yang sah tetapi melebihi batas dihitung, tidak diproses.
+    if (out.length >= EXT_MAX_CONTROLS) {
+      seenIds.add(controlId)
+      dropped++
+      continue
+    }
 
     const rawOptions = Array.isArray(rec.options) ? rec.options : []
     const options: string[] = []
@@ -381,7 +396,7 @@ export function sanitizeExtensionControls(rawControls: unknown): SanitizedExtCon
       ...(repeaterIndex !== undefined ? { repeaterIndex } : {}),
     })
   }
-  return out
+  return { controls: out, dropped }
 }
 
 /**
@@ -1694,7 +1709,10 @@ export class ExtensionPlanner {
       })
     }
 
-    const allControls = sanitizeExtensionControls(args.rawControls)
+    const { controls: allControls, dropped: droppedControls } = sanitizeExtensionControlsWithOverflow(args.rawControls)
+    if (droppedControls > 0) {
+      console.warn('[extension-planner] formulir terlalu panjang, kolom terakhir tidak diproses', { kept: allControls.length, dropped: droppedControls })
+    }
     const retryHints = sanitizeRetryHints(args.retryHints, allControls)
     const isRetry = retryHints.size > 0
     // Putaran kedua hanya merencanakan kontrol berpetunjuk; kontrol lain di kiriman diabaikan. Sakelar mode (`toggle`,
@@ -2287,7 +2305,7 @@ export class ExtensionPlanner {
     const resumeTarget = fileTargets.find((t) => t.kind === 'resume') ?? null
     return {
       blocked: null,
-      note: null,
+      note: droppedControls > 0 ? `Formulir sangat panjang; ${droppedControls} kolom terakhir tidak diproses, isi sendiri.` : null,
       actions,
       fileControlId: resumeTarget?.controlId ?? null,
       resumeUrl: resumeTarget ? resumeUrl : null,
