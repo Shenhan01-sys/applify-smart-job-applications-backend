@@ -235,3 +235,66 @@ export function degreeQuestionOutcome(args: {
   if (constraint.direction === 'by') return y < endYear ? say('No') : { ask: true }
   return { ask: true }
 }
+
+// ---- IPK / GPA ------------------------------------------------------------------------------------------------------
+
+export interface GpaFacts {
+  /** Nilai IPK apa adanya dari profil ("3.79"). */
+  value: string
+  /** Skala nilai tersimpan (4 bila `max_gpa` kosong). */
+  scale: number
+  /** Gelar yang IPK-nya diambil masih berjalan: nilainya sementara, bukan akhir. */
+  ongoing: boolean
+}
+
+/** Skala untuk teks: "4.00" untuk skala kecil, bilangan bulat apa adanya untuk skala besar ("100"). */
+export const formatGpaScale = (scale: number): string => (scale <= 10 ? scale.toFixed(2) : String(scale))
+
+/** Bentuk teks polos "3.79/4.00". */
+export const formatGpaText = (g: Pick<GpaFacts, 'value' | 'scale'>): string => `${g.value}/${formatGpaScale(g.scale)}`
+
+/** Label yang menanyakan IPK/GPA atau hasil gelar universitas (bukan IPK SMA). */
+const GPA_QUESTION_RE = /\b(?:university )?degree result\b|\bgpa score\b|\b(?:gpa|ipk)\b/
+/** Label yang menuntut nilai AKHIR. Tidak berlaku bila label juga menerima nilai sementara atau perkiraan. */
+const FINAL_GPA_RE = /\b(?:final|graduat\w*|ipk akhir|ipk lulus|nilai akhir|upon graduation|at graduation)\b/
+const INTERIM_OK_RE =
+  /\b(?:current|currently|sementara|saat ini|so far|to date|expected|predicted|anticipated|estimat\w*|interim|ongoing|not yet graduated|yet to graduate|belum lulus)\b/
+
+/** Skala yang disebut kolom ("/4", "out of 100", "skala 5", "4.0 scale", "0-4"). */
+function statedScales(context: string): number[] {
+  const text = context.toLowerCase()
+  const out: number[] = []
+  const num = (raw: string): number => Number(raw.replace(',', '.'))
+  for (const m of text.matchAll(/(?:\/|\bout of\b|\bdari\b|\bskala\b|\bscale(?: of)?\b|\bmax(?:imum)?(?: of)?\b|\b0(?:[.,]0+)?\s*(?:-|–|to|sampai|s\.?d\.?)\s*)\s*(\d+(?:[.,]\d+)?)/g)) out.push(num(m[1]))
+  for (const m of text.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:-?point\s+)?(?:scale|skala)\b/g)) out.push(num(m[1]))
+  return out.filter((n) => Number.isFinite(n) && n > 0)
+}
+
+/**
+ * Jawaban deterministik untuk kolom IPK/GPA. `null` = bukan kolom IPK. `{ ask: true }` = tidak bisa dijawab jujur:
+ * tanpa IPK di profil, skala kolom berbeda dari skala tersimpan (tidak dikonversi diam-diam), atau kolom menuntut nilai
+ * akhir sedangkan gelarnya masih berjalan.
+ *   - kolom angka (`type=number`, `inputmode` numerik): hanya nilainya ("3.79");
+ *   - kolom teks: "3.79/4.00".
+ */
+export function gpaQuestionOutcome(args: {
+  kind: string
+  inputType: string
+  inputMode?: string
+  /** Label pertanyaan (huruf biasa). */
+  label: string
+  /** Label, placeholder, dan teks bantuan kolom: tempat skala bisa disebut. */
+  context: string
+  gpa: GpaFacts | null
+}): DegreeOutcome {
+  if (args.kind !== 'text' && args.kind !== 'textarea') return null
+  const normalized = args.label.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!GPA_QUESTION_RE.test(normalized) || /\bhigh school\b|\bsma\b|\bsmk\b/.test(normalized)) return null
+  const gpa = args.gpa
+  if (!gpa) return { ask: true }
+  if (gpa.ongoing && FINAL_GPA_RE.test(normalized) && !INTERIM_OK_RE.test(normalized)) return { ask: true }
+  const scales = statedScales(args.context)
+  if (scales.some((s) => Math.abs(s - gpa.scale) > 1e-9)) return { ask: true }
+  const numeric = args.inputType === 'number' || args.inputMode === 'decimal' || args.inputMode === 'numeric'
+  return { answer: numeric ? gpa.value : formatGpaText(gpa) }
+}

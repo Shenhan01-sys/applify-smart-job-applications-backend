@@ -13,7 +13,15 @@ import { positiveSettingNumber } from './form-autofill.service.js'
 import { cityFromLocation, countryFromLocation, isUnconfirmedVisaDefault } from './applicant-fallbacks.js'
 import { isYesLike, workAuthorizationFromUsCitizenship } from './us-work-authorization.js'
 import { matchOptionStrict, normalizeOptionText } from './option-match.js'
-import { degreeOptionFor, degreeQuestionOutcome, educationYear, isHighSchoolEducation } from './degree-facts.js'
+import {
+  degreeOptionFor,
+  degreeQuestionOutcome,
+  educationYear,
+  formatGpaText,
+  gpaQuestionOutcome,
+  isHighSchoolEducation,
+  type GpaFacts,
+} from './degree-facts.js'
 import { classifyPersonalFact } from './personal-fact-extras.js'
 import { isLinkedInUrl, sanitizeHttpUrl } from './apply-channel.js'
 import { EXTERNAL_AUTH_PORTAL_MAP } from './domain-manifest.generated.js'
@@ -986,8 +994,11 @@ function buildFactTokens(args: {
     put('degree', cleanLine(university.degree ?? '', 120))
     put('field_of_study', cleanLine(university.field_of_study ?? '', 120))
     if (university.gpa !== null && university.gpa !== undefined && String(university.gpa).trim() !== '') {
-      const maxGpa = university.max_gpa !== null && university.max_gpa !== undefined ? university.max_gpa : 4
-      put('gpa', `${String(university.gpa).trim()}/${String(maxGpa).trim()}`)
+      const maxGpa = Number(university.max_gpa !== null && university.max_gpa !== undefined ? university.max_gpa : 4)
+      const scale = Number.isFinite(maxGpa) && maxGpa > 0 ? maxGpa : 4
+      put('gpa_value', String(university.gpa).trim())
+      put('gpa_scale', String(scale))
+      put('gpa', formatGpaText({ value: String(university.gpa).trim(), scale }))
     }
     if (university.is_current === true) put('education_ongoing', 'true')
     const startYear = educationYear(university.start_year)
@@ -1171,14 +1182,6 @@ function directFactMatch(control: SanitizedExtControl, tokens: Record<string, st
     control.kind !== 'textarea'
   ) {
     return tokens.field_of_study
-  }
-  if (
-    tokens.gpa &&
-    (control.kind === 'textarea' || control.kind === 'text') &&
-    (/\b(?:university )?degree result\b|\bgpa score\b/.test(questionLabel) ||
-      (/\b(?:gpa|ipk)\b/.test(questionLabel) && !/\bhigh school\b/.test(questionLabel)))
-  ) {
-    return `GPA score of ${tokens.gpa}${tokens.education_ongoing === 'true' ? ' (predicted/current)' : ''}`
   }
   if (/\b(cover letter|surat lamaran)\b/.test(hay) && control.kind === 'textarea') return tokens.cover_letter ?? null
   return null
@@ -1880,20 +1883,36 @@ export class ExtensionPlanner {
       if (matched) addAction(c, matched, 'fact')
     }
 
+    const gpaFacts: GpaFacts | null = tokens.gpa_value
+      ? { value: tokens.gpa_value, scale: Number(tokens.gpa_scale) || 4, ongoing: tokens.education_ongoing === 'true' }
+      : null
     // 1c. Pertanyaan pendidikan yang membedakan selesai dari berjalan ("gelar pertama selesai sebelum/sesudah tahun X",
     //     "pendidikan tertinggi yang diselesaikan"). Dijawab dari tabel `education` atau, bila datanya tidak cukup
     //     (gelar berjalan tanpa tahun lulus, jenjang tak dikenal), dilepas dari model dan menjadi pertanyaan untuk pengguna.
     for (const c of isRetry ? [] : fillable) {
       if (plannedControlIds.has(c.controlId) || noAiControlIds.has(c.controlId) || isInstitutionControl(c) || isGuardedCheckbox(c)) continue
-      const outcome = degreeQuestionOutcome({
-        kind: c.kind,
-        label: controlQuestionLabel(c),
-        options: c.options,
-        rows: Array.isArray(educationRows) ? educationRows : null,
-      })
+      const outcome =
+        degreeQuestionOutcome({
+          kind: c.kind,
+          label: controlQuestionLabel(c),
+          options: c.options,
+          rows: Array.isArray(educationRows) ? educationRows : null,
+        }) ??
+        gpaQuestionOutcome({
+          kind: c.kind,
+          inputType: c.inputType,
+          inputMode: c.inputMode,
+          label: controlQuestionLabel(c),
+          context: `${c.label} ${c.placeholder} ${c.helperText ?? ''} ${c.groupLabel}`,
+          gpa: gpaFacts,
+        })
       if (!outcome) continue
       const matched =
-        'answer' in outcome ? (c.kind === 'text' ? fitToConstraints(c, outcome.answer) : matchOption(outcome.answer, c.options)) : null
+        'answer' in outcome
+          ? c.kind === 'select' || c.kind === 'radio'
+            ? matchOption(outcome.answer, c.options)
+            : fitToConstraints(c, outcome.answer)
+          : null
       if (matched) addAction(c, matched, 'fact')
       else noAiControlIds.add(c.controlId)
     }
