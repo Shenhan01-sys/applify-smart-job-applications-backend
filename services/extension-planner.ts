@@ -15,6 +15,7 @@ import { isYesLike, workAuthorizationFromUsCitizenship } from './us-work-authori
 import { matchOptionStrict, normalizeOptionText } from './option-match.js'
 import { AMBIGUOUS_SKILL_TOKENS, hasWholeToken, synonymsOf } from './skill-tokens.js'
 import { checkEssayGrounding } from './essay-grounding.js'
+import { salaryTokenAllowedForField } from './salary-currency.js'
 import {
   degreeOptionFor,
   degreeQuestionOutcome,
@@ -1070,7 +1071,9 @@ function buildFactTokens(args: {
       : '',
     tokens.work_authorization ? `Izin kerja: ${tokens.work_authorization} -> token {{work_authorization}}` : '',
     tokens.require_visa ? `Butuh sponsor visa: ${tokens.require_visa} -> token {{require_visa}}` : '',
-    tokens.expected_salary ? `Ekspektasi gaji: tersedia, gunakan token {{expected_salary}} (angkanya tidak ditulis di sini)` : '',
+    tokens.expected_salary
+      ? `Ekspektasi gaji: tersedia dalam rupiah (IDR), gunakan token {{expected_salary}} hanya bila kolom menyebut rupiah/IDR/Rp (angkanya tidak ditulis di sini)`
+      : '',
     tokens.linkedin_url ? `LinkedIn URL: token {{linkedin_url}}` : '',
     tokens.portfolio_url ? `Portfolio URL: token {{portfolio_url}}` : '',
     tokens.github_url ? `GitHub URL: token {{github_url}}` : '',
@@ -2114,6 +2117,9 @@ export class ExtensionPlanner {
             // U2B-07: email, telepon, dan gaji hanya untuk kolom yang menanyakannya. Aksi AI yang menaruhnya di kolom
             // lain (mis. textarea bebas berlabel manipulatif) dibuang, kolomnya jadi pertanyaan untuk pengguna.
             if (misplacedSensitiveToken(a.value, c)) continue
+            // Gaji tersimpan hanya angka: {{expected_salary}} diisi hanya bila mata uang kolom sama dengan mata uang gaji tersimpan,
+            // atau kolom tidak menyebut mata uang dan gaji tersimpan punya mata uang eksplisit. Selain itu ditanyakan.
+            if (/\{\{\s*expected_salary\s*\}\}/i.test(a.value) && !salaryTokenAllowedForField(c, settings)) continue
             const resolved = resolveTokens(a.value.trim(), tokens)
             if (!resolved || hasUnresolvedToken(resolved)) continue
 

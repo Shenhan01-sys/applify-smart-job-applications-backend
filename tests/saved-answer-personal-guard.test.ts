@@ -338,7 +338,8 @@ test('perencana: gaji, usia, dan tanggal lahir adalah fakta pribadi: jawaban kar
 test('perencana: token profil {{expected_salary}} tetap boleh mengisi kolom ekspektasi gaji', async () => {
   const { byId } = await plan({
     saved: [],
-    controls: [{ controlId: 'c_sal', kind: 'text', label: 'Expected salary', required: true }],
+    // Gaji tersimpan hanya angka (rupiah): kolom harus menyebut mata uang yang sama (lihat extension-planner-salary-currency.test.ts).
+    controls: [{ controlId: 'c_sal', kind: 'text', label: 'Expected salary (IDR)', required: true }],
     llm: [{ controlId: 'c_sal', value: '{{expected_salary}}' }],
     settings: { desired_salary: 9000000 },
   })

@@ -134,8 +134,8 @@ test('kolom kontak dan gaji yang sah tetap diisi AI dengan token yang sama; toke
     base({ controlId: 'p1', label: 'Kontak' }),
     base({ controlId: 'p2', label: 'Nomor WA', inputType: 'tel' }),
     base({ controlId: 'e2', label: 'Alamat surat', inputType: 'email' }),
-    base({ controlId: 's1', label: 'Salary expectation (per month)' }),
-    base({ controlId: 's2', label: 'Ekspektasi gaji' }),
+    base({ controlId: 's1', label: 'Salary expectation (IDR per month)' }),
+    base({ controlId: 's2', label: 'Ekspektasi gaji (Rp)' }),
     base({ controlId: 'n1', kind: 'textarea', label: 'Tell us about yourself' }),
   ]
   const p = await plan(controls, {
