@@ -11,6 +11,7 @@ import { APPLICATION_STATUSES, notifyApplicationStatus, type ApplicationStatus }
 import { notificationDispatcher } from './notification-dispatcher.service.js'
 import { notificationsService } from './notifications.service.js'
 import { runDetached, type AfterReply } from './after-reply.js'
+import { ALREADY_APPLIED_CODE, DuplicateCheckError, duplicateApplicationMessage, findSubmittedDuplicate } from './duplicate-application-guard.js'
 
 /**
  * Penjaga & pelapor eksekusi Ekstensi Browser Applify (`pending-approvals`, `authorize-submit`, `report-run`).
@@ -479,6 +480,25 @@ export async function authorizeExtensionSubmit(
       'page_mismatch',
       'Halaman aktif bukan halaman lamaran lowongan ini. Buka halaman lamaran lowongan yang disetujui, lalu coba lagi.'
     )
+  }
+
+  // Lamaran ganda: pengguna sudah mengirim ke lowongan atau perusahaan yang sama. Ditolak sebelum klaim diambil.
+  const displayCompany = String(job?.company ?? check.row.company ?? '').trim() || null
+  let duplicate: Awaited<ReturnType<typeof findSubmittedDuplicate>>
+  try {
+    duplicate = await findSubmittedDuplicate(db, userId, {
+      jobId: check.row.job_id ?? input.jobId,
+      company: displayCompany,
+      excludeApplicationId: check.row.application_id ?? null,
+    })
+  } catch (err) {
+    if (err instanceof DuplicateCheckError) {
+      throw new ExtensionRunnerError(500, 'duplicate_check_failed', 'Gagal memeriksa lamaran sebelumnya. Pengiriman ditolak demi keamanan.')
+    }
+    throw err
+  }
+  if (duplicate) {
+    throw new ExtensionRunnerError(409, ALREADY_APPLIED_CODE, duplicateApplicationMessage(duplicate, displayCompany))
   }
 
   const quota = await checkExtensionDailyQuota(db, userId, now)

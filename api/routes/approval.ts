@@ -17,6 +17,7 @@ import { afterReplyFor, runAfterReplyTasks } from '../../services/after-reply.js
 import { isUuid } from '../../services/uuid.js'
 import { ClaimRecoveryError, getClaimStatuses, resolveLockedClaim, type ClaimResolution } from '../../services/approval-claim-recovery.js'
 import { isJobAccessibleToUser, selectJobWithVisibility } from '../../services/private-job-access.js'
+import { ALREADY_APPLIED_CODE, DuplicateCheckError, duplicateApplicationMessage, findSubmittedDuplicate } from '../../services/duplicate-application-guard.js'
 
 /** Masa berlaku permintaan persetujuan sejak dibuat: 24 jam (nilainya di services/approval-shared.ts). */
 export { APPROVAL_TTL_MS }
@@ -472,6 +473,26 @@ export async function approvalRoutes(
       dispatchTarget = approvalDispatchTarget(classified)
     } catch {
       dispatchTarget = 'worker'
+    }
+
+    // Lamaran ganda: persetujuan yang masuk antrean worker atau ekstensi = izin kirim sungguhan. Bila pengguna sudah
+    // mengirim ke lowongan atau perusahaan yang sama, persetujuan ditolak dan tetap `pending` (bisa ditolak atau ditutup).
+    if (dispatchTarget === 'worker' || dispatchTarget === 'extension') {
+      try {
+        const duplicate = await findSubmittedDuplicate(db, userId, {
+          jobId: String(requestData.job_id),
+          company: typeof requestData.company === 'string' ? requestData.company : null,
+          excludeApplicationId: requestData.application_id ?? null,
+        })
+        if (duplicate) {
+          return reply
+            .status(409)
+            .send({ error: duplicateApplicationMessage(duplicate, requestData.company), code: ALREADY_APPLIED_CODE })
+        }
+      } catch (err) {
+        if (err instanceof DuplicateCheckError) return failServer(request, reply, err, 'duplicate_check_failed')
+        throw err
+      }
     }
 
     // Update status to approved. Guarded on status 'pending' so a double click (or two tabs) approves,
