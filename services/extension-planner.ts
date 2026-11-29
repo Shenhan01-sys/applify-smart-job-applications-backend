@@ -1250,33 +1250,127 @@ const SKILL_CHECKBOX_GROUP_RE =
   /\b(?:programming languages?|areas? of engineering|engineering areas?|skills?|technolog(?:y|ies)|tech stack|tools?|frameworks?|interests?)\b/i
 const SKILL_GROUP_CAP_RE = /(?:choose|select|pick|pilih)\s+(?:up\s+to|maksimal|at\s+most)\s+(one|two|three|four|five|\d+)\b/i
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 }
-const SKILL_LABEL_ALIASES: Record<string, readonly string[]> = {
-  golang: ['go', 'golang'],
-  'web back-end': ['fastapi', 'laravel', 'node.js', 'nodejs', 'php', 'backend', 'back-end', 'api', 'full-stack', 'fullstack'],
-  'web front-end': ['react', 'next.js', 'nextjs', 'frontend', 'front-end', 'typescript', 'full-stack', 'fullstack'],
-  databases: ['sql', 'mysql', 'postgresql', 'postgres', 'oracle db', 'mongodb', 'supabase', 'redis', 'database', 'databases'],
-  'ai/ml': ['ai/ml', 'llm', 'gemini', 'xgboost', 'yolov8', 'machine learning', 'ai', 'ml', 'groq', 'openrouter', 'langfuse'],
-  'data science': ['data science', 'xgboost', 'timesfm', 'pandas', 'python', 'sql'],
-  cloud: ['cloud', 'aws', 'gcp', 'azure', 'supabase'],
+/**
+ * Token pendek atau kata biasa yang mudah cocok dengan teks lain ("go-to-market", "AI tools", "API", "R&D", "Swift delivery").
+ * Pilihan seperti ini hanya dicentang bila pengguna menulisnya persis di daftar skill; deskripsi pengalaman tidak cukup.
+ */
+const AMBIGUOUS_SKILL_TOKENS: ReadonlySet<string> = new Set([
+  'go', 'r', 'c', 'ai', 'ml', 'js', 'ts', 'api', 'ui', 'ux', 'qa', 'bi', 'it', 'swift', 'spark', 'express', 'next', 'dart', 'julia',
+  'react', 'rails', 'spring', 'node',
+])
+
+/** Padanan nama yang sama persis untuk satu teknologi. Pencocokan padanan tetap tunduk pada aturan token ambigu. */
+const SKILL_SYNONYM_GROUPS: readonly (readonly string[])[] = [
+  ['js', 'javascript'],
+  ['ts', 'typescript'],
+  ['postgres', 'postgresql'],
+  ['mongo', 'mongodb'],
+  ['node', 'node.js', 'nodejs'],
+  ['golang', 'go'],
+  ['c#', 'csharp', 'c sharp'],
+  ['c++', 'cpp'],
+  ['k8s', 'kubernetes'],
+  ['react', 'reactjs', 'react.js'],
+  ['vue', 'vuejs', 'vue.js'],
+  ['next.js', 'nextjs'],
+]
+
+/**
+ * Pilihan berupa kategori ("Web Back-end", "Databases", "AI/ML"). Anggota `tech` adalah nama teknologi yang jelas dan boleh
+ * dibuktikan dari daftar skill atau dari teks pengalaman; anggota `generic` adalah kata umum yang hanya dihitung bila
+ * pengguna menuliskannya sebagai skill. Tidak ada nama yang khusus untuk satu pengguna.
+ */
+const SKILL_CATEGORY_MEMBERS: Record<string, { tech: readonly string[]; generic: readonly string[] }> = {
+  'web back-end': {
+    tech: ['fastapi', 'django', 'flask', 'laravel', 'node.js', 'nodejs', 'spring boot', 'nestjs', 'rails', 'ruby on rails', 'php', 'asp.net'],
+    generic: ['backend', 'back-end', 'back end', 'full-stack', 'fullstack', 'express', 'api'],
+  },
+  'web front-end': {
+    tech: ['react', 'vue', 'angular', 'svelte', 'next.js', 'nextjs', 'tailwind', 'html', 'css'],
+    generic: ['frontend', 'front-end', 'front end', 'full-stack', 'fullstack'],
+  },
+  databases: {
+    tech: ['sql', 'mysql', 'postgresql', 'postgres', 'mongodb', 'redis', 'sqlite', 'mariadb', 'oracle db', 'cassandra'],
+    generic: ['database', 'databases'],
+  },
+  'ai/ml': {
+    tech: ['machine learning', 'deep learning', 'llm', 'nlp', 'computer vision', 'pytorch', 'tensorflow', 'scikit-learn', 'keras', 'generative ai'],
+    generic: ['ai', 'ml', 'artificial intelligence'],
+  },
+  'data science': {
+    tech: ['data science', 'pandas', 'numpy', 'scikit-learn', 'jupyter'],
+    generic: ['data analysis', 'data analytics', 'statistics'],
+  },
+  cloud: {
+    tech: ['aws', 'gcp', 'azure', 'google cloud'],
+    generic: ['cloud', 'cloud computing'],
+  },
 }
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function scoreSkillLabel(
-  label: string,
-  skillSet: ReadonlySet<string>,
-  evidenceLower: string
-): number {
-  const lbl = label.trim().toLowerCase()
+/** Token utuh: tidak menempel pada huruf, angka, "+", atau "#" ("java" tidak cocok dengan "javascript", "c" tidak dengan "c++"). */
+function hasWholeToken(textLower: string, token: string): boolean {
+  if (!token || !textLower) return false
+  return new RegExp(`(?<![a-z0-9+#])${escapeRegex(token)}(?![a-z0-9+#])`, 'i').test(textLower)
+}
+
+export interface SkillEvidence {
+  /** Skill eksplisit dari profil (`user_skills`), huruf kecil. */
+  skillSet: ReadonlySet<string>
+  /** Skill eksplisit digabung, untuk pencarian token utuh pada entri yang berupa frasa. */
+  skillsText: string
+  /** Judul peran dan deskripsi pengalaman, huruf kecil. Bukti lemah: hanya untuk nama teknologi yang jelas. */
+  experienceText: string
+}
+
+export function buildSkillEvidence(
+  skills: readonly string[],
+  workRows: readonly any[] | null | undefined,
+  profile: Record<string, any> | null | undefined
+): SkillEvidence {
+  const entries = skills.map((s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean)
+  const experience = [
+    typeof profile?.current_title === 'string' ? profile.current_title : '',
+    ...(Array.isArray(workRows) ? workRows.map((w) => `${w?.role_title ?? ''} ${w?.description ?? ''}`) : []),
+  ]
+  return { skillSet: new Set(entries), skillsText: entries.join(' | '), experienceText: experience.join(' | ').toLowerCase() }
+}
+
+/** `token` terbukti dari skill eksplisit (entri sama persis; entri frasa boleh memuat token utuh bila token bukan token ambigu). */
+function inSkills(ev: SkillEvidence, token: string): boolean {
+  if (ev.skillSet.has(token)) return true
+  return !AMBIGUOUS_SKILL_TOKENS.has(token) && token.length >= 3 && hasWholeToken(ev.skillsText, token)
+}
+
+/** `token` terbukti dari teks pengalaman. Token ambigu tidak pernah cocok di sini. */
+function inExperience(ev: SkillEvidence, token: string): boolean {
+  return !AMBIGUOUS_SKILL_TOKENS.has(token) && token.length >= 2 && hasWholeToken(ev.experienceText, token)
+}
+
+/**
+ * Skor satu pilihan skill terhadap bukti profil. 0 = tidak dicentang.
+ *   3: pilihan sama persis dengan satu skill eksplisit;
+ *   2: padanan nama yang sama persis, atau anggota kategori, ada di daftar skill eksplisit;
+ *   1: nama teknologi yang jelas (bukan token ambigu) tertulis utuh di teks pengalaman.
+ */
+export function scoreSkillLabel(label: string, ev: SkillEvidence): number {
+  const lbl = label.trim().toLowerCase().replace(/\s+/g, ' ')
   if (!lbl) return 0
+  if (ev.skillSet.has(lbl)) return 3
   let score = 0
-  if (skillSet.has(lbl)) score += 3
-  const aliases = SKILL_LABEL_ALIASES[lbl] ?? [lbl]
-  for (const kw of aliases) {
-    if (skillSet.has(kw)) score += 2
-    else if (kw.length >= 2 && new RegExp(`(?:^|[^a-z0-9+])${escapeRegex(kw)}(?:$|[^a-z0-9+])`, 'i').test(evidenceLower)) score += 1
+  const names = [lbl, ...(SKILL_SYNONYM_GROUPS.find((g) => g.includes(lbl))?.filter((n) => n !== lbl) ?? [])]
+  for (const name of names) {
+    if (name !== lbl && ev.skillSet.has(name)) score = Math.max(score, 2)
+    else if (name === lbl && !AMBIGUOUS_SKILL_TOKENS.has(lbl) && inSkills(ev, name)) score = Math.max(score, 2)
+    if (inExperience(ev, name)) score = Math.max(score, 1)
+  }
+  const category = SKILL_CATEGORY_MEMBERS[lbl]
+  if (category) {
+    if (category.tech.some((m) => inSkills(ev, m)) || category.generic.some((m) => ev.skillSet.has(m))) score = Math.max(score, 2)
+    else if (category.tech.some((m) => inExperience(ev, m))) score = Math.max(score, 1)
   }
   return score
 }
@@ -1290,14 +1384,8 @@ function planSkillCheckboxes(
   noAiControlIds: ReadonlySet<string>,
   addAction: (c: FillableControl, value: boolean | string, source: 'fact') => void
 ): void {
-  const evidenceParts = [
-    ...skills,
-    typeof profile?.current_title === 'string' ? profile.current_title : '',
-    ...(Array.isArray(workRows) ? workRows.map((w) => `${w?.role_title ?? ''} ${w?.description ?? ''}`) : []),
-  ]
-  const evidenceLower = evidenceParts.join(' | ').toLowerCase()
-  const skillSet = new Set(skills.map((s) => s.trim().toLowerCase()).filter(Boolean))
-  if (skillSet.size === 0) return
+  const evidence = buildSkillEvidence(skills, workRows, profile)
+  if (evidence.skillSet.size === 0) return
 
   // 1) Grup kotak centang yang diekstrak `extractControls` sebagai satu `radio` ber-opsi (seperti di Greenhouse).
   for (const c of fillable) {
@@ -1308,7 +1396,7 @@ function planSkillCheckboxes(
     let bestOpt: string | null = null
     let bestScore = 0
     for (const opt of c.options) {
-      const s = scoreSkillLabel(opt, skillSet, evidenceLower)
+      const s = scoreSkillLabel(opt, evidence)
       if (s > bestScore) {
         bestScore = s
         bestOpt = opt
@@ -1340,7 +1428,7 @@ function planSkillCheckboxes(
 
     const scored = boxes
       .filter((box) => box.checked !== true && box.currentValue !== 'true')
-      .map((box) => ({ box, score: scoreSkillLabel(controlQuestionLabel(box), skillSet, evidenceLower) }))
+      .map((box) => ({ box, score: scoreSkillLabel(controlQuestionLabel(box), evidence) }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
     for (const { box } of scored) {
