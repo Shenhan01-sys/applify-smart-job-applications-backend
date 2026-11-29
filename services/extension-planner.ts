@@ -13,6 +13,7 @@ import { positiveSettingNumber } from './form-autofill.service.js'
 import { cityFromLocation, countryFromLocation, isUnconfirmedVisaDefault } from './applicant-fallbacks.js'
 import { isYesLike, workAuthorizationFromUsCitizenship } from './us-work-authorization.js'
 import { matchOptionStrict, normalizeOptionText } from './option-match.js'
+import { degreeOptionFor, degreeQuestionOutcome, educationYear, isHighSchoolEducation } from './degree-facts.js'
 import { classifyPersonalFact } from './personal-fact-extras.js'
 import { isLinkedInUrl, sanitizeHttpUrl } from './apply-channel.js'
 import { EXTERNAL_AUTH_PORTAL_MAP } from './domain-manifest.generated.js'
@@ -827,22 +828,6 @@ export function latestWorkExperience(rows: any[] | null): any | null {
   return usable[0] ?? null
 }
 
-/**
- * Baris pendidikan setingkat SMA (kolom `degree` teks bebas, mis. "SMA/IPA", "High School Diploma", "SMK"), atau
- * institusi yang namanya diawali SMA/SMK/SMAN/SMKN. Dipisahkan dari kuliah supaya pertanyaan "University" tidak terisi nama SMA.
- * "MA" sengaja tidak dihitung: bisa berarti Master of Arts.
- */
-const HIGH_SCHOOL_DEGREE_RE = /\b(?:high school|senior high|secondary school|sma|smk|sekolah menengah|ged|a-levels?)\b/i
-const HIGH_SCHOOL_INSTITUTION_RE = /^(?:sman?|smkn?|smak)\b|\bhigh school\b/i
-const isHighSchoolEducation = (r: any): boolean =>
-  HIGH_SCHOOL_DEGREE_RE.test(String(r?.degree ?? '')) || HIGH_SCHOOL_INSTITUTION_RE.test(String(r?.institution ?? '').trim())
-
-/** Tahun empat digit yang masuk akal dari kolom integer `start_year`/`end_year`, atau 0 bila tidak ada. */
-const educationYear = (v: unknown): number => {
-  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d{4}$/.test(v.trim()) ? Number(v) : NaN
-  return Number.isInteger(n) && n >= 1900 && n <= 2100 ? n : 0
-}
-
 /** Urutan pendidikan: yang sedang berjalan lebih dulu, lalu tahun lulus (atau perkiraan) terbesar, lalu tahun masuk terbesar. */
 function sortEducation(rows: any[]): any[] {
   return rows.sort((a, b) => {
@@ -1196,36 +1181,7 @@ function directFactMatch(control: SanitizedExtControl, tokens: Record<string, st
     control.kind === 'select' &&
     control.options.length > 0
   ) {
-    const direct = matchOptionStrict(tokens.degree, control.options)
-    if (direct) return direct
-    const normalizedDeg = tokens.degree.replace(/\./g, '')
-    const levelToken = normalizedDeg
-      .match(/\b(bsc|bs|ba|beng|btech|bcom|bba|skom|ssi|st|se|s1|sarjana|bachelor|undergraduate|msc|ms|ma|meng|mba|s2|magister|master|d3|d4|diploma|associate|sma|smk|phd|doctor|s3)\b/i)?.[1]
-      ?.toLowerCase()
-    if (levelToken) {
-      const aliased = matchOptionStrict(levelToken, control.options)
-      if (aliased) return aliased
-      const bachelorChoices = ["Bachelor's Degree", 'Bachelors']
-      const masterChoices = ["Master's Degree", 'Masters']
-      const assocChoices = ["Associate's Degree", 'Associates', 'Technical Diploma']
-      const phdChoices = ['Doctor of Philosophy (Ph.D.)', 'Doctorate']
-      const canonicalByLevel: Record<string, readonly string[]> = {
-        bsc: bachelorChoices, bs: bachelorChoices, ba: bachelorChoices, beng: bachelorChoices,
-        btech: bachelorChoices, bcom: bachelorChoices, bba: bachelorChoices, skom: bachelorChoices,
-        ssi: bachelorChoices, st: bachelorChoices, se: bachelorChoices, s1: bachelorChoices,
-        sarjana: bachelorChoices, bachelor: bachelorChoices, undergraduate: bachelorChoices,
-        msc: masterChoices, ms: masterChoices, ma: masterChoices, meng: masterChoices,
-        mba: ["Master of Business Administration (M.B.A.)", ...masterChoices], s2: masterChoices,
-        magister: masterChoices, master: masterChoices,
-        d3: assocChoices, d4: assocChoices, diploma: assocChoices, associate: assocChoices,
-        sma: ['High School'], smk: ['High School'],
-        phd: phdChoices, doctor: phdChoices, s3: phdChoices,
-      }
-      for (const cand of canonicalByLevel[levelToken] ?? []) {
-        const hit = matchOptionStrict(cand, control.options)
-        if (hit) return hit
-      }
-    }
+    return degreeOptionFor(tokens.degree, control.options)
   }
   if (
     tokens.field_of_study &&
@@ -1940,6 +1896,24 @@ export class ExtensionPlanner {
       if (!inst.answer) continue
       const matched = c.kind === 'select' ? matchOption(inst.answer, c.options) : fitToConstraints(c, inst.answer)
       if (matched) addAction(c, matched, 'fact')
+    }
+
+    // 1c. "Pendidikan tertinggi yang diselesaikan" dijawab dari baris pendidikan yang SUDAH selesai, bukan gelar yang berjalan.
+    //     Bila datanya tidak cukup (belum ada yang selesai, jenjang tak cocok dengan pilihan), kolom dilepas dari model dan
+    //     menjadi pertanyaan untuk pengguna.
+    for (const c of isRetry ? [] : fillable) {
+      if (plannedControlIds.has(c.controlId) || noAiControlIds.has(c.controlId) || isInstitutionControl(c) || isGuardedCheckbox(c)) continue
+      const outcome = degreeQuestionOutcome({
+        kind: c.kind,
+        label: controlQuestionLabel(c),
+        options: c.options,
+        rows: Array.isArray(educationRows) ? educationRows : null,
+      })
+      if (!outcome) continue
+      const matched =
+        'answer' in outcome ? (c.kind === 'text' ? fitToConstraints(c, outcome.answer) : matchOption(outcome.answer, c.options)) : null
+      if (matched) addAction(c, matched, 'fact')
+      else noAiControlIds.add(c.controlId)
     }
 
     // 2. Pencocokan faktual deterministik sebelum memanggil model (juga dilewati pada putaran kedua).
