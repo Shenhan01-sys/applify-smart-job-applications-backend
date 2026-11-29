@@ -13,6 +13,8 @@ import { positiveSettingNumber } from './form-autofill.service.js'
 import { cityFromLocation, countryFromLocation, isUnconfirmedVisaDefault } from './applicant-fallbacks.js'
 import { isYesLike, workAuthorizationFromUsCitizenship } from './us-work-authorization.js'
 import { matchOptionStrict, normalizeOptionText } from './option-match.js'
+import { AMBIGUOUS_SKILL_TOKENS, hasWholeToken, synonymsOf } from './skill-tokens.js'
+import { checkEssayGrounding } from './essay-grounding.js'
 import {
   degreeOptionFor,
   degreeQuestionOutcome,
@@ -1205,31 +1207,6 @@ const SKILL_CHECKBOX_GROUP_RE =
 const SKILL_GROUP_CAP_RE = /(?:choose|select|pick|pilih)\s+(?:up\s+to|maksimal|at\s+most)\s+(one|two|three|four|five|\d+)\b/i
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 }
 /**
- * Token pendek atau kata biasa yang mudah cocok dengan teks lain ("go-to-market", "AI tools", "API", "R&D", "Swift delivery").
- * Pilihan seperti ini hanya dicentang bila pengguna menulisnya persis di daftar skill; deskripsi pengalaman tidak cukup.
- */
-const AMBIGUOUS_SKILL_TOKENS: ReadonlySet<string> = new Set([
-  'go', 'r', 'c', 'ai', 'ml', 'js', 'ts', 'api', 'ui', 'ux', 'qa', 'bi', 'it', 'swift', 'spark', 'express', 'next', 'dart', 'julia',
-  'react', 'rails', 'spring', 'node',
-])
-
-/** Padanan nama yang sama persis untuk satu teknologi. Pencocokan padanan tetap tunduk pada aturan token ambigu. */
-const SKILL_SYNONYM_GROUPS: readonly (readonly string[])[] = [
-  ['js', 'javascript'],
-  ['ts', 'typescript'],
-  ['postgres', 'postgresql'],
-  ['mongo', 'mongodb'],
-  ['node', 'node.js', 'nodejs'],
-  ['golang', 'go'],
-  ['c#', 'csharp', 'c sharp'],
-  ['c++', 'cpp'],
-  ['k8s', 'kubernetes'],
-  ['react', 'reactjs', 'react.js'],
-  ['vue', 'vuejs', 'vue.js'],
-  ['next.js', 'nextjs'],
-]
-
-/**
  * Pilihan berupa kategori ("Web Back-end", "Databases", "AI/ML"). Anggota `tech` adalah nama teknologi yang jelas dan boleh
  * dibuktikan dari daftar skill atau dari teks pengalaman; anggota `generic` adalah kata umum yang hanya dihitung bila
  * pengguna menuliskannya sebagai skill. Tidak ada nama yang khusus untuk satu pengguna.
@@ -1259,16 +1236,6 @@ const SKILL_CATEGORY_MEMBERS: Record<string, { tech: readonly string[]; generic:
     tech: ['aws', 'gcp', 'azure', 'google cloud'],
     generic: ['cloud', 'cloud computing'],
   },
-}
-
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-/** Token utuh: tidak menempel pada huruf, angka, "+", atau "#" ("java" tidak cocok dengan "javascript", "c" tidak dengan "c++"). */
-function hasWholeToken(textLower: string, token: string): boolean {
-  if (!token || !textLower) return false
-  return new RegExp(`(?<![a-z0-9+#])${escapeRegex(token)}(?![a-z0-9+#])`, 'i').test(textLower)
 }
 
 export interface SkillEvidence {
@@ -1315,7 +1282,7 @@ export function scoreSkillLabel(label: string, ev: SkillEvidence): number {
   if (!lbl) return 0
   if (ev.skillSet.has(lbl)) return 3
   let score = 0
-  const names = [lbl, ...(SKILL_SYNONYM_GROUPS.find((g) => g.includes(lbl))?.filter((n) => n !== lbl) ?? [])]
+  const names = [lbl, ...synonymsOf(lbl).filter((n) => n !== lbl)]
   for (const name of names) {
     if (name !== lbl && ev.skillSet.has(name)) score = Math.max(score, 2)
     else if (name === lbl && !AMBIGUOUS_SKILL_TOKENS.has(lbl) && inSkills(ev, name)) score = Math.max(score, 2)
@@ -1497,6 +1464,38 @@ export function sanitizeSecretSkips(raw: unknown): ExtPendingQuestion[] {
     out.push({ key, label, kind: 'secret_skip', required: requiredOf(rec) })
   }
   return out
+}
+
+/** Token profil yang boleh menjadi dasar klaim di jawaban esai (nama, tempat, ringkasan, peran, sekolah). */
+const GROUNDING_TOKEN_KEYS = [
+  'full_name', 'first_name', 'last_name', 'city', 'country', 'location', 'summary', 'cover_letter', 'latest_role_title', 'latest_company',
+  'latest_role_description', 'school_name', 'degree', 'field_of_study', 'high_school_name',
+] as const
+
+/**
+ * Teks fakta kandidat untuk pemeriksaan landasan jawaban esai (`checkEssayGrounding`): skill, riwayat kerja, pendidikan,
+ * sertifikasi dan penghargaan, ringkasan, surat lamaran, dan jawaban tersimpan pengguna sendiri.
+ */
+export function buildGroundingFactsText(args: {
+  profile: Record<string, any> | null
+  settings: Record<string, any> | null
+  skills: readonly string[]
+  workRows: readonly any[] | null
+  educationRows: readonly any[] | null
+  achievementRows: readonly any[] | null
+  tokens: Record<string, string>
+  savedAnswers: readonly string[]
+}): string {
+  const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+  const parts: string[] = [...args.skills]
+  for (const k of ['full_name', 'headline', 'current_title', 'summary', 'location']) parts.push(str(args.profile?.[k]))
+  for (const k of ['recent_employer', 'linkedin_headline', 'linkedin_summary', 'cover_letter']) parts.push(str(args.settings?.[k]))
+  for (const w of args.workRows ?? []) parts.push(`${str(w?.role_title)} ${str(w?.company_name)} ${str(w?.description)}`)
+  for (const e of args.educationRows ?? []) parts.push(`${str(e?.institution)} ${str(e?.degree)} ${str(e?.field_of_study)}`)
+  for (const a of args.achievementRows ?? []) parts.push(`${str(a?.title)} ${str(a?.category)} ${str(a?.issuer)}`)
+  for (const k of GROUNDING_TOKEN_KEYS) parts.push(args.tokens[k] ?? '')
+  parts.push(...args.savedAnswers)
+  return parts.filter(Boolean).join('\n')
 }
 
 export class ExtensionPlanRateLimitError extends Error {
@@ -2038,6 +2037,25 @@ export class ExtensionPlanner {
         `</untrusted_form_controls>`,
       ].join('\n')
 
+      // Landasan fakta untuk jawaban esai buatan model (langkah 3): klaim yang tidak ada di profil membuat jawaban ditolak.
+      const groundingFacts = buildGroundingFactsText({
+        profile: profile ?? null,
+        settings: settings ?? null,
+        skills,
+        workRows: Array.isArray(workRows) ? workRows : null,
+        educationRows: Array.isArray(educationRows) ? educationRows : null,
+        achievementRows: Array.isArray(achievementRows) ? achievementRows : null,
+        tokens,
+        savedAnswers: savedEntries.map((e) => e.answer),
+      })
+      const groundingJobText = [job?.title, job?.company, job?.location].map((v) => cleanLine(v, 160)).filter(Boolean).join(' | ')
+      const groundingYears = (() => {
+        const sources = [Number(tokens.years_of_experience), deriveExperienceYears(Array.isArray(workRows) ? workRows : null)?.years, Number(profile?.experience_years)]
+        const out = new Set<number>()
+        for (const n of sources) if (typeof n === 'number' && Number.isFinite(n) && n > 0) [n, Math.floor(n), Math.round(n)].forEach((x) => out.add(x))
+        return [...out]
+      })()
+
       try {
         const res = await this.completeJson({
           system: systemPrompt,
@@ -2104,6 +2122,23 @@ export class ExtensionPlanner {
                 ? matchOption(resolved, c.options)
                 : fitToConstraints(c, resolved.slice(0, 4000))
             if (!finalVal) continue
+
+            // Jawaban teks bebas buatan model harus berlandas profil: lama pengalaman, ukuran tim, kepemimpinan, teknologi,
+            // gelar, sertifikasi, dan nama perusahaan yang tidak ada di fakta kandidat membuat jawaban ditolak (jadi pertanyaan).
+            // Jawaban yang hanya berisi satu token profil atau jawaban tersimpan milik pengguna sendiri tidak diperiksa.
+            if ((c.kind === 'text' || c.kind === 'textarea') && !/^\{\{\s*[a-z0-9_]+\s*\}\}$/i.test(a.value.trim())) {
+              const grounding = checkEssayGrounding({
+                answer: finalVal,
+                factsText: groundingFacts,
+                jobText: groundingJobText,
+                allowedYears: groundingYears,
+                question: fieldLabel,
+              })
+              if (!grounding.ok) {
+                console.warn('[extension-planner] jawaban model ditolak karena klaim tanpa dasar di profil', { controlId: id, reasons: grounding.reasons })
+                continue
+              }
+            }
 
             addAction(c, finalVal, 'ai')
           }

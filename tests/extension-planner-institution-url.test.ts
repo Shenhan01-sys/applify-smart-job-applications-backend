@@ -327,6 +327,8 @@ test('blok pendidikan berulang melebihi baris profil (repeaterIndex) tidak diisi
   const { byId, prompt } = await plan({
     jobId: 'job-overflow',
     controls,
+    // Jurusan ada di profil: jawaban model berlandas fakta, jadi lolos pemeriksaan klaim.
+    education: EDUCATION.map((e) => ({ ...e, field_of_study: 'Informatics' })),
     ai: { actions: controls.map((c) => ({ controlId: c.controlId, value: 'Informatics' })) },
   })
   assert.equal(byId.m1?.value, 'Informatics')
