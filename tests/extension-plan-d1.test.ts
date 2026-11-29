@@ -319,7 +319,7 @@ test('neutralPhoneNumber: kode negara ditambahkan, pemisah dibuang, bentuk yang 
 
 test('telepon: token {{phone}} dan kolom tel berisi nomor netral dengan kode negara', async () => {
   const { res } = await plan(
-    [base({ controlId: 'p1', label: 'No. HP', inputType: 'tel' }), base({ controlId: 'p2', label: 'Kontak darurat' })],
+    [base({ controlId: 'p1', label: 'No. HP', inputType: 'tel' }), base({ controlId: 'p2', label: 'Kontak' })],
     { aiText: ai({ controlId: 'p2', value: '{{phone}}' }) }
   )
   assert.equal(valueOf(res, 'p1'), '+6281234567890')

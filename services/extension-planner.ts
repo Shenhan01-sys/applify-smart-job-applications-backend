@@ -796,6 +796,19 @@ const SUMMARY_LABEL_RE =
 const CANDIDATE_NAME_LABEL_RE = /^(?:(?:full|your|applicant|candidate|legal) )?name$|^nama(?: (?:lengkap|anda|kamu|pelamar))?$/
 const NON_CANDIDATE_NAME_CONTEXT_RE = /\b(?:company|perusahaan|employer|school|high school|university|institution|college|emergency|reference|referee|supervisor|manager|parent|guardian|spouse|contact|project|file)\b/
 
+/**
+ * Kolom yang menanyakan data ORANG LAIN, bukan pelamar: kontak darurat, referensi (referee), wali, pasangan. Judul bagian,
+ * judul grup, label, dan atribut kolom diperiksa, bukan hanya label: kolom "Name" di bawah "Emergency contact" bukan nama pelamar.
+ * "relationship" dan "hubungan" sengaja tidak dihitung: "Relationship status" adalah pertanyaan tentang pelamar.
+ */
+export const OTHER_PERSON_CONTEXT_RE =
+  /\b(?:emergency|references?|referees?|referensi|kontak darurat|darurat|penjamin|guarantor|next of kin|nominee|dependents?|spouse|suami|istri|isteri|orang tua|wali|guardians?|parents?|relatives?)\b/
+
+export function isOtherPersonControl(c: SanitizedExtControl): boolean {
+  const own = [c.sectionHeading, c.groupHeading, c.groupLabel, c.label, c.placeholder, c.helperText].map((t) => String(t ?? '')).join(' ')
+  return OTHER_PERSON_CONTEXT_RE.test(`${own} ${splitWords(`${c.name} ${c.elementId ?? ''}`)}`.toLowerCase())
+}
+
 const normalizeLabelText = (text: string): string =>
   text
     .normalize('NFKD')
@@ -1688,6 +1701,9 @@ export class ExtensionPlanner {
     const fileControl = controls.find((c) => c.kind === 'file') ?? null
     const submitControl = controls.find((c) => c.kind === 'submit') ?? null
     const fillable: FillableControl[] = controls.filter(isFillableControl)
+    // Kolom milik orang lain (kontak darurat, referensi): tidak pernah diisi dari data pelamar, tidak dari jawaban tersimpan umum,
+    // tidak dari model. Menjadi pertanyaan untuk pengguna.
+    const otherPersonIds = new Set(controls.filter(isOtherPersonControl).map((c) => c.controlId))
 
     // Tujuh konteks statis di-cache per instance db dan per (userId, jobId). Jawaban tersimpan tetap dibaca segar.
     const [context, { data: answerRows }] = await Promise.all([
@@ -1794,7 +1810,7 @@ export class ExtensionPlanner {
     for (const c of controls) {
       if (c.kind !== 'select' || !isCountryCodeSelect(c) || isSecretControl(c)) continue
       plannedControlIds.add(c.controlId)
-      if (isRetry || c.disabled === true || c.readOnly === true || showsIndonesiaCode(c)) continue
+      if (isRetry || c.disabled === true || c.readOnly === true || showsIndonesiaCode(c) || otherPersonIds.has(c.controlId)) continue
       // Daftar pilihan yang dimuat malas (SmartRecruiters: pilihan baru muncul sesudah dibuka) tiba kosong: nama negara saja
       // yang dikirim, ekstensi membuka daftar dan memilih satu-satunya pilihan yang diawali "Indonesia".
       const option = indonesiaDialOption(c.options) ?? 'Indonesia'
@@ -1825,9 +1841,15 @@ export class ExtensionPlanner {
         }
         continue
       }
-      const qLabel = controlQuestionLabel(c)
+      const otherPerson = otherPersonIds.has(c.controlId)
+      // Kolom orang lain dicari dengan judul bagiannya ("Emergency contact Name") dan hanya di jawaban tersimpan yang labelnya
+      // sendiri menyebut orang itu; jawaban umum "Name" atau "Phone" milik pelamar tidak boleh terpakai.
+      const qLabel = otherPerson ? [c.sectionHeading, c.groupHeading, c.groupLabel, controlQuestionLabel(c)].filter(Boolean).join(' ') : controlQuestionLabel(c)
       const k = questionKey(qLabel)
-      const saved = (k ? savedMap.get(k) : undefined) ?? findFlexibleSavedAnswer(qLabel, savedEntries)?.answer
+      const saved = otherPerson
+        ? (k && OTHER_PERSON_CONTEXT_RE.test(k) ? savedMap.get(k) : undefined) ??
+          findFlexibleSavedAnswer(qLabel, savedEntries.filter((e) => OTHER_PERSON_CONTEXT_RE.test(`${e.label} ${e.key}`.toLowerCase())))?.answer
+        : (k ? savedMap.get(k) : undefined) ?? findFlexibleSavedAnswer(qLabel, savedEntries)?.answer
       if (!saved) continue
       if (c.kind === 'checkbox') {
         const isChecked = c.checked === true || c.currentValue === 'true'
@@ -1846,6 +1868,8 @@ export class ExtensionPlanner {
       const val = matched && c.kind !== 'select' && c.kind !== 'radio' ? fitToConstraints(c, matched) : matched
       if (val) addAction(c, val, 'saved')
     }
+
+    for (const id of otherPersonIds) if (!plannedControlIds.has(id)) noAiControlIds.add(id)
 
     const achievements = buildAchievementLines(achievementRows)
     const skills = (Array.isArray(skillRows) ? skillRows : []).map((s: any) => s?.name).filter(Boolean)

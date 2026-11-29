@@ -131,7 +131,7 @@ test('textarea bebas tak terkait kontak: AI menaruh {{email}}, {{phone}}, atau {
 test('kolom kontak dan gaji yang sah tetap diisi AI dengan token yang sama; token lain (nama, kota, surat lamaran) bebas di kolom apa pun', async () => {
   const controls = [
     base({ controlId: 'e1', kind: 'textarea', label: 'How can we reach you?' }),
-    base({ controlId: 'p1', label: 'Kontak darurat' }),
+    base({ controlId: 'p1', label: 'Kontak' }),
     base({ controlId: 'p2', label: 'Nomor WA', inputType: 'tel' }),
     base({ controlId: 'e2', label: 'Alamat surat', inputType: 'email' }),
     base({ controlId: 's1', label: 'Salary expectation (per month)' }),
