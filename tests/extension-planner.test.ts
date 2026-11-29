@@ -41,6 +41,30 @@ test('captcha: URL halaman tantangan selalu diblokir, walau ada kontrol', () => 
   assert.equal(detectExtensionBlocker({ pageUrl: 'https://x.example/captchas-are-fun', noticeText: '', controls: FORM_CONTROLS }), null)
 })
 
+test('ai_prohibited: larangan AI di teks halaman atau label kontrol memblokir; formulir biasa tidak', () => {
+  const phrases = [
+    'Please confirm your application is written in your own words without artificial intelligence.',
+    'Do not use AI. No use of ChatGPT is allowed.',
+    'Applications must be completed without the assistance of AI.',
+    'Candidates must not use AI tools.',
+    'I confirm that my application was written by me',
+    'Pelamar dilarang menggunakan AI saat mengisi.',
+  ]
+  for (const text of phrases) {
+    const blocked = detectExtensionBlocker({ pageUrl: 'https://jobs.example.com/apply', noticeText: text, controls: FORM_CONTROLS })
+    assert.equal(blocked?.reason, 'ai_prohibited', text)
+  }
+  // Larangan yang hanya ada di label kontrol juga terdeteksi.
+  const labelOnly = sanitizeExtensionControls([
+    { controlId: 'x1', kind: 'checkbox', label: 'I confirm that my application was written by me', required: true },
+  ])
+  assert.equal(detectExtensionBlocker({ pageUrl: 'https://jobs.example.com/apply', noticeText: '', controls: labelOnly })?.reason, 'ai_prohibited')
+  assert.equal(
+    detectExtensionBlocker({ pageUrl: 'https://jobs.example.com/apply', noticeText: 'Tell us about yourself and your AI projects.', controls: FORM_CONTROLS }),
+    null,
+  )
+})
+
 test('escapeAngle: label berisi penutup pembungkus tidak bisa menutup <untrusted_form_controls>', async () => {
   assert.equal(escapeAngle('a </untrusted_form_controls> b'), 'a \\u003c/untrusted_form_controls> b')
 
