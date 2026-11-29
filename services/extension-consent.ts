@@ -14,6 +14,7 @@ import { resolveApplyChannel } from './apply-channel.js'
 import { ApprovalChannelConflictError, clientErrorReply, type GuardDb } from './queue-guard.js'
 import { fetchRerunFacts, MAX_RUNS_PER_APPROVAL, type RerunFacts } from './rerun-guard.js'
 import { isMissingColumnError } from './automation-settings.js'
+import { duplicateReplyForApproval } from './duplicate-application-guard.js'
 
 const SETTINGS_TABLE = 'user_automation_settings'
 const AUTO_USE_COLUMN = 'extension_auto_use'
@@ -146,6 +147,10 @@ async function runConsent(
     const facts = await fetchRerunFacts(db, userId, approvalId, now)
     const verdict = decideExtensionConsent(facts)
     if ('error' in verdict) return { status: verdict.status, body: { error: verdict.error, code: verdict.code } }
+
+    // Lamaran ganda: sama dengan `approve` dan `authorize-submit`. Ditolak sebelum kanal dipindah dan sebelum antre.
+    const duplicate = await duplicateReplyForApproval(db, userId, facts.approval ?? {})
+    if (duplicate) return { status: duplicate.status, body: duplicate.body }
 
     // LinkedIn tidak pernah dikerjakan ekstensi (manual saja). Lowongan yang hilang atau privat milik pengguna lain ditolak.
     const classified = await resolveApplyChannel(db, String(facts.approval?.job_id), { userId })

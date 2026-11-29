@@ -13,6 +13,7 @@
 import { resolveApplyChannel, routesToExtension } from './apply-channel.js'
 import { clientErrorReply, type GuardDb } from './queue-guard.js'
 import { RESOLVED_UNSENT_REASONS } from './approval-shared.js'
+import { duplicateReplyForApproval } from './duplicate-application-guard.js'
 
 /** One original run plus nineteen reruns so multi-wave user answers do not hit 429. */
 export const MAX_RUNS_PER_APPROVAL = 20
@@ -22,6 +23,9 @@ export interface RerunApproval {
   expires_at?: string | null
   job_id?: string | null
   apply_channel?: string | null
+  /** Dipakai pemeriksaan lamaran ganda. */
+  application_id?: string | null
+  company?: string | null
 }
 
 export interface RerunFacts {
@@ -86,14 +90,14 @@ export async function fetchRerunFacts(
 ): Promise<RerunFacts> {
   let appRes = await db
     .from('approval_requests')
-    .select('id, user_id, job_id, status, expires_at, apply_channel')
+    .select('id, user_id, job_id, application_id, company, status, expires_at, apply_channel')
     .eq('id', approvalId)
     .eq('user_id', userId)
     .maybeSingle()
   if (appRes.error && (appRes.error.code === '42703' || appRes.error.code === 'PGRST204' || /apply_channel/i.test(String(appRes.error.message ?? '')))) {
     appRes = await db
       .from('approval_requests')
-      .select('id, user_id, job_id, status, expires_at')
+      .select('id, user_id, job_id, application_id, company, status, expires_at')
       .eq('id', approvalId)
       .eq('user_id', userId)
       .maybeSingle()
@@ -165,6 +169,11 @@ export async function rerunApproval(
     const facts = await fetchRerunFacts(db, userId, approvalId, now)
     const verdict = decideRerun(facts)
     if ('error' in verdict) return { status: verdict.status, body: { error: verdict.error } }
+
+    // Lamaran ganda: sama dengan `approve` dan `authorize-submit`. Pengguna yang sudah mengirim ke lowongan atau perusahaan
+    // yang sama tidak boleh mengantrekan lagi lewat rerun (fail closed bila pemeriksaan gagal).
+    const duplicate = await duplicateReplyForApproval(db, userId, facts.approval ?? {})
+    if (duplicate) return { status: duplicate.status, body: duplicate.body }
 
     let useExtension = facts.approval?.apply_channel === 'extension' || facts.existingJobType === 'extension_apply'
     if (!useExtension && facts.approval?.apply_channel !== 'worker' && !facts.existingJobType && facts.approval?.job_id) {

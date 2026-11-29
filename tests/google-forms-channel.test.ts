@@ -71,6 +71,16 @@ describe('Google Forms channel routing & extension fallback (Gelombang 4 Priorit
             }),
           }
         }
+        // Pemeriksaan lamaran ganda membaca lamaran terkirim milik pengguna (tidak ada di sini).
+        if (table === 'ai_applications') {
+          return {
+            select() { return this },
+            eq() { return this },
+            in() { return this },
+            order() { return this },
+            limit: async () => ({ data: [], error: null }),
+          }
+        }
         if (table === 'application_logs' || table === 'automation_queue') {
           return {
             select() { return this },

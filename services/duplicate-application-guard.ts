@@ -173,3 +173,54 @@ export function duplicateApplicationMessage(match: DuplicateApplicationMatch, co
 
 /** Kode galat 409 yang dibaca ekstensi dan FE. */
 export const ALREADY_APPLIED_CODE = 'already_applied'
+
+export interface ApprovalDuplicateRef {
+  job_id?: string | null
+  application_id?: string | null
+  company?: string | null
+}
+
+export interface DuplicateReply {
+  status: 409 | 500
+  body: { error: string; code: string }
+}
+
+/**
+ * Pemeriksaan lamaran ganda untuk persetujuan yang SUDAH disetujui dan akan diantrekan lagi (`rerun` dan
+ * `extension-consent`), dengan aturan yang sama seperti `approve` dan `authorize-submit`. Mengembalikan jawaban 409
+ * `already_applied` bila pengguna sudah mengirim ke lowongan atau perusahaan yang sama, atau 500 `duplicate_check_failed`
+ * bila database gagal dibaca (fail closed: tidak ada yang diantrekan). Null berarti boleh lanjut.
+ */
+export async function duplicateReplyForApproval(
+  db: GuardDb,
+  userId: string,
+  approval: ApprovalDuplicateRef
+): Promise<DuplicateReply | null> {
+  try {
+    const jobId = approval.job_id ? String(approval.job_id) : ''
+    let company = typeof approval.company === 'string' ? approval.company : null
+    if (jobId) {
+      const { data: job, error } = await db.from('jobs').select('id, company').eq('id', jobId).maybeSingle()
+      if (error) throw new DuplicateCheckError(`jobs lookup failed: ${error.message ?? error.code ?? 'unknown'}`)
+      if (typeof job?.company === 'string' && job.company.trim()) company = job.company
+    }
+    const duplicate = await findSubmittedDuplicate(db, userId, {
+      jobId: jobId || null,
+      company,
+      excludeApplicationId: approval.application_id ?? null,
+    })
+    if (duplicate) {
+      return { status: 409, body: { error: duplicateApplicationMessage(duplicate, company), code: ALREADY_APPLIED_CODE } }
+    }
+    return null
+  } catch (err) {
+    if (err instanceof DuplicateCheckError) {
+      console.error('[duplicate-guard] pemeriksaan gagal, antrean ditolak:', err.message)
+      return {
+        status: 500,
+        body: { error: 'Gagal memeriksa lamaran sebelumnya. Pengiriman ditolak demi keamanan.', code: 'duplicate_check_failed' },
+      }
+    }
+    throw err
+  }
+}
