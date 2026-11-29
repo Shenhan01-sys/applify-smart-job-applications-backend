@@ -289,7 +289,8 @@ test('Numes: deadline pendek memangkas batas waktu percobaan Numes ke jatahnya (
   script[GLM] = JSON_OK
   await aiPipelineService.completeJson({ system: 's', user: 'u', deadlineAt: Date.now() + 12_000 })
   assert.equal(calls[0].model, GLM)
-  assert.equal(calls[0].timeout, 4_800, '40% dari 12 detik')
+  // 40% dari sisa waktu saat panggilan: beberapa milidetik bisa lewat sebelum dihitung saat mesin sibuk.
+  assert.ok(calls[0].timeout <= 4_800 && calls[0].timeout >= 4_600, `40% dari 12 detik (dapat ${calls[0].timeout})`)
   calls.length = 0
   script['gemini-3.5-flash-lite'] = JSON_OK
   const out = await aiPipelineService.completeJson({ system: 's', user: 'u', deadlineAt: Date.now() + 8_000 })
