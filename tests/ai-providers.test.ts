@@ -15,12 +15,16 @@ process.env.OPENROUTER_FALLBACK_MODELS = 'm1,m2'
 process.env.GROQ_FALLBACK_MODELS = 'g1'
 process.env.GEMINI_API_KEY = 'gem-test-not-real'
 process.env.ANTHROPIC_API_KEY = 'ant-test-not-real'
+// Tes pipeline di berkas ini memeriksa rantai campuran; mode Claude saja punya tes sendiri di bawah.
+process.env.AI_PROVIDER_MODE = 'mixed'
 delete process.env.GROQ_API_KEY
 delete process.env.FREE_MODELS
 delete process.env.PRO_MODELS
 for (const k of ['NUMES_API_KEY', 'NUMES_API_KEY_2', 'NUMES_API_KEY_3', 'NUMES_API_KEY_4', 'NUMES_API_KEY_5', 'NUMES_API_KEYS']) delete process.env[k]
 
 const { DEFAULT_FREE_MODELS, DEFAULT_PRO_MODELS, parseModelList, premiumChain, premiumChainParts, resolvePremiumModel } = await import('../services/ai-providers.ts')
+// Rantai campuran (Numes/Gemini dulu, Anthropic terakhir); mode Claude saja menjadi bawaan sejak 30 Nov 2026.
+const MIXED = { AI_PROVIDER_MODE: 'mixed' }
 const { aiPipelineService } = await import('../services/ai-pipeline.service.ts')
 const { tracingService } = await import('../services/tracing.service.ts')
 const { resetNumesPools, NUMES_COOLDOWN_RATE_MS, NUMES_MODEL_COOLDOWN_MS } = await import('../services/numes-keys.ts')
@@ -148,26 +152,26 @@ test('bawaan: Numes dulu, lalu Gemini, Anthropic hanya di ujung; kedua paket sam
 
 test('premiumChain: dengan semua kunci Numes dan Gemini dulu, Anthropic di belakang; tanpa kunci Numes dilewati', () => {
   const keys = { gemini: 'g', anthropic: 'a', numes: [NK1, NK2] }
-  assert.deepEqual(premiumChain('free', keys, {}).map((r) => r.entry), [`numes:${GLM}`, `numes:${DSK}`, 'gemini:gemini-3.5-flash-lite', 'anthropic:claude-haiku-5-5'])
-  assert.deepEqual(premiumChain('pro', keys, {}).map((r) => r.entry), [
+  assert.deepEqual(premiumChain('free', keys, MIXED).map((r) => r.entry), [`numes:${GLM}`, `numes:${DSK}`, 'gemini:gemini-3.5-flash-lite', 'anthropic:claude-haiku-5-5'])
+  assert.deepEqual(premiumChain('pro', keys, MIXED).map((r) => r.entry), [
     `numes:${GLM}`, `numes:${DSK}`, 'gemini:gemini-4-hydrogen', 'gemini:gemini-4-argon', 'anthropic:claude-sonnet-5-5', 'anthropic:claude-haiku-5-5',
   ])
   // tanpa kunci Numes: persis rantai lama tanpa Numes
-  assert.deepEqual(premiumChain('free', { gemini: 'g', anthropic: 'a' }, {}).map((r) => r.entry), ['gemini:gemini-3.5-flash-lite', 'anthropic:claude-haiku-5-5'])
-  assert.deepEqual(premiumChain('pro', { anthropic: 'a' }, {}).map((r) => r.entry), ['anthropic:claude-sonnet-5-5', 'anthropic:claude-haiku-5-5'])
-  assert.deepEqual(premiumChain('free', {}, {}), [])
+  assert.deepEqual(premiumChain('free', { gemini: 'g', anthropic: 'a' }, MIXED).map((r) => r.entry), ['gemini:gemini-3.5-flash-lite', 'anthropic:claude-haiku-5-5'])
+  assert.deepEqual(premiumChain('pro', { anthropic: 'a' }, MIXED).map((r) => r.entry), ['anthropic:claude-sonnet-5-5', 'anthropic:claude-haiku-5-5'])
+  assert.deepEqual(premiumChain('free', {}, MIXED), [])
   // dua kolam Numes dari kunci yang sama adalah kolam yang sama (putaran bertahan)
-  const [a, b] = premiumChain('free', keys, {})
+  const [a, b] = premiumChain('free', keys, MIXED)
   assert.equal(a.pool, b.pool)
 })
 
 test('FREE_MODELS / PRO_MODELS menimpa bawaan, dan Anthropic tetap dipindah ke belakang', () => {
   const keys = { gemini: 'g', anthropic: 'a', numes: [NK1] }
-  assert.deepEqual(premiumChain('pro', keys, { PRO_MODELS: 'anthropic:claude-haiku-5-5' }).map((r) => r.entry), ['anthropic:claude-haiku-5-5'])
-  const parts = premiumChainParts('free', keys, { FREE_MODELS: 'anthropic:ca,gemini:g1,numes:a/b,anthropic:cb,numes:c/d:free' })
+  assert.deepEqual(premiumChain('pro', keys, { ...MIXED, PRO_MODELS: 'anthropic:claude-haiku-5-5' }).map((r) => r.entry), ['anthropic:claude-haiku-5-5'])
+  const parts = premiumChainParts('free', keys, { ...MIXED, FREE_MODELS: 'anthropic:ca,gemini:g1,numes:a/b,anthropic:cb,numes:c/d:free' })
   assert.deepEqual(parts.first.map((r) => r.entry), ['gemini:g1', 'numes:a/b', 'numes:c/d:free'])
   assert.deepEqual(parts.last.map((r) => r.entry), ['anthropic:ca', 'anthropic:cb'])
-  assert.deepEqual(premiumChain('free', keys, { FREE_MODELS: 'anthropic:ca,gemini:g1' }).map((r) => r.entry), ['gemini:g1', 'anthropic:ca'])
+  assert.deepEqual(premiumChain('free', keys, { ...MIXED, FREE_MODELS: 'anthropic:ca,gemini:g1' }).map((r) => r.entry), ['gemini:g1', 'anthropic:ca'])
   assert.deepEqual(parseModelList(' ', 'a,b'), ['a', 'b'])
 })
 
@@ -433,4 +437,43 @@ test('tierFor: tanpa userId, tanpa data, atau galat database: free', async () =>
   assert.equal(await aiPipelineService.tierFor('u'), 'free')
   ;(aiPipelineService as any).tierClient = { from: () => { throw new Error('db down') } }
   assert.equal(await aiPipelineService.tierFor('u'), 'free')
+})
+
+test('Mode Claude saja: bawaan aktif, Sonnet dulu lalu Haiku, tanpa Numes dan Gemini', async () => {
+  const { claudeOnlyMode, claudeModelEntries } = await import('../services/ai-providers.ts')
+  assert.equal(claudeOnlyMode({}), true)
+  assert.equal(claudeOnlyMode({ AI_PROVIDER_MODE: ' Mixed ' }), false)
+  assert.deepEqual(claudeModelEntries({}), ['anthropic:claude-sonnet-5-5', 'anthropic:claude-haiku-5-5'])
+  const keys = { gemini: 'g', anthropic: 'a', numes: [NK1] }
+  for (const tier of ['free', 'pro'] as const) {
+    const parts = premiumChainParts(tier, keys, {})
+    assert.deepEqual(parts.first.map((r) => r.entry), ['anthropic:claude-sonnet-5-5', 'anthropic:claude-haiku-5-5'])
+    assert.deepEqual(parts.last, [])
+  }
+  assert.deepEqual(
+    premiumChain('free', keys, { CLAUDE_MODELS: 'claude-haiku-5-5, anthropic:claude-sonnet-5-5' }).map((r) => r.entry),
+    ['anthropic:claude-haiku-5-5', 'anthropic:claude-sonnet-5-5']
+  )
+})
+
+test('Mode Claude saja tanpa kunci Anthropic: kembali ke rantai campuran', () => {
+  const parts = premiumChainParts('free', { gemini: 'g' }, {})
+  assert.deepEqual(parts.first.map((r) => r.entry), ['gemini:gemini-3.5-flash-lite'])
+})
+
+test('Mode Claude saja di pipeline: Sonnet gagal, Haiku menjawab; Numes, Gemini, OpenRouter, Groq tidak disentuh', async () => {
+  process.env.AI_PROVIDER_MODE = 'claude'
+  process.env.GROQ_API_KEY = 'groq-test-not-real'
+  try {
+    setNumesKeys(NK1)
+    script['claude-sonnet-5-5'] = 529
+    script['claude-haiku-5-5'] = LETTER
+    script['m1'] = LETTER
+    const doc = await aiPipelineService.generateCoverLetter(params())
+    assert.equal(doc.model, 'anthropic:claude-haiku-5-5')
+    assert.deepEqual(calls.map((c) => c.model), ['claude-sonnet-5-5', 'claude-haiku-5-5'])
+    assert.ok(calls.every((c) => /api\.anthropic\.com/.test(c.url)))
+  } finally {
+    process.env.AI_PROVIDER_MODE = 'mixed'
+  }
 })

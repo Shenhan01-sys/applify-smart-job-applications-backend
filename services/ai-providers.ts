@@ -54,7 +54,30 @@ export const positiveEnvMs = (raw: string | undefined, fallback: number): number
   const n = Number(raw)
   return Number.isFinite(n) && n > 0 ? n : fallback
 }
-export const PREMIUM_CALL_TIMEOUT_MS = positiveEnvMs(process.env.AI_PREMIUM_TIMEOUT_MS, 25_000)
+/**
+ * Mode Claude saja (keputusan Hans, 30 November 2026, sesudah semua model gratis gagal dalam satu run: Gemini 503/429,
+ * OpenRouter 429, Numes cooldown). AI_PROVIDER_MODE=claude (bawaan) memakai Anthropic saja; AI_PROVIDER_MODE=mixed
+ * mengembalikan rantai Numes/Gemini/OpenRouter/Groq dengan Anthropic paling akhir. Dibaca saat dipanggil supaya tes bisa
+ * mengubahnya.
+ */
+export function claudeOnlyMode(env: Record<string, string | undefined> = process.env): boolean {
+  return (env.AI_PROVIDER_MODE ?? 'claude').trim().toLowerCase() !== 'mixed'
+}
+
+/**
+ * Urutan model Claude untuk backend. Sonnet dulu karena backend menulis teks panjang (surat lamaran, CV, jawaban esai);
+ * Haiku menjadi cadangan bila Sonnet gagal atau jawabannya ditolak pemeriksaan mutu. CLAUDE_MODELS (dipisah koma, boleh
+ * dengan atau tanpa awalan "anthropic:") mengganti urutan. Paket free/pro tidak mengubah urutan.
+ */
+export function claudeModelEntries(env: Record<string, string | undefined> = process.env): string[] {
+  return parseModelList(env.CLAUDE_MODELS, 'claude-sonnet-5-5,claude-haiku-5-5').map((m) =>
+    m.startsWith('anthropic:') ? m : `anthropic:${m}`
+  )
+}
+
+// Mode Claude saja memberi waktu lebih panjang: Sonnet menulis surat lamaran bisa lebih dari 25 detik, dan tidak ada
+// Gemini yang bisa menggantung di rantai.
+export const PREMIUM_CALL_TIMEOUT_MS = positiveEnvMs(process.env.AI_PREMIUM_TIMEOUT_MS, claudeOnlyMode() ? 60_000 : 25_000)
 
 /**
  * Batas waktu satu percobaan Numes (ms), terpisah dari PREMIUM_CALL_TIMEOUT_MS: model gratis Numes yang lambat tidak
@@ -114,6 +137,12 @@ export function premiumChainParts(
   keys: PremiumKeys = premiumKeysFromEnv(),
   env: Record<string, string | undefined> = process.env
 ): { first: ResolvedPremiumModel[]; last: ResolvedPremiumModel[] } {
+  if (claudeOnlyMode(env)) {
+    const claude = claudeModelEntries(env)
+      .map((e) => resolvePremiumModel(e, keys))
+      .filter((r): r is ResolvedPremiumModel => r !== null)
+    if (claude.length > 0) return { first: claude, last: [] }
+  }
   const list =
     tier === 'pro'
       ? parseModelList(env.PRO_MODELS, DEFAULT_PRO_MODELS)

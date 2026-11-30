@@ -11,6 +11,8 @@ import { FakeDb } from './helpers/fakeDb.ts'
  * (aiPipelineService.completeJson), tanpa jaringan: axios.post diganti naskah per model dan jam diajukan
  * lewat Date.now. Dipakai impor PDF LinkedIn supaya pengguna tidak menunggu 90 detik lebih sebelum parser aturan.
  */
+// Tes ini memeriksa rantai campuran (OpenRouter dan Groq); mode Claude saja bawaan sejak 30 Nov 2026.
+process.env.AI_PROVIDER_MODE = 'mixed'
 process.env.OPENROUTER_API_KEY = 'test-key-not-real'
 process.env.OPENROUTER_MODEL = 'm1'
 process.env.OPENROUTER_FALLBACK_MODELS = 'm1,m2,m3,m4,m5,m6'

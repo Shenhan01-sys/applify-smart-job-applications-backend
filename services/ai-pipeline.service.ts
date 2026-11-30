@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { tracingService } from './tracing.service.js'
-import { NUMES_CALL_TIMEOUT_MS, PREMIUM_CALL_TIMEOUT_MS, premiumChainParts } from './ai-providers.js'
+import { NUMES_CALL_TIMEOUT_MS, PREMIUM_CALL_TIMEOUT_MS, claudeOnlyMode, premiumChainParts, premiumKeysFromEnv } from './ai-providers.js'
 import { NumesBudget, numesErrorType, runWithNumesKeys } from './numes-keys.js'
 import { acceptJsonObject } from './json-output.js'
 import {
@@ -411,10 +411,14 @@ export class AIPipelineService {
     }
     const premium = await this.callPremium(params, state, 'first')
     if (premium) return premium
-    const chain = Date.now() < openRouterCappedUntil || budgetSpent(params)
+    // Mode Claude saja: Claude sudah dicoba di `first`, OpenRouter dan Groq tidak dipakai.
+    const claudeOnly = claudeOnlyMode() && Boolean(premiumKeysFromEnv().anthropic)
+    const chain = claudeOnly || Date.now() < openRouterCappedUntil || budgetSpent(params)
       ? []
       : await getModelChain(params.model || process.env.OPENROUTER_MODEL)
-    let lastError: any = chain.length === 0 ? new Error('OpenRouter free-tier daily cap reached') : null
+    let lastError: any = chain.length === 0
+      ? new Error(claudeOnly ? 'Claude-only mode: every Claude model failed' : 'OpenRouter free-tier daily cap reached')
+      : null
 
     for (let i = 0; i < chain.length; i++) {
       if (budgetSpent(params)) break
@@ -507,7 +511,7 @@ export class AIPipelineService {
     }
 
     // All OpenRouter models exhausted → try Groq backup provider
-    if (getGroqKey() && !budgetSpent(params)) {
+    if (!claudeOnly && getGroqKey() && !budgetSpent(params)) {
       console.warn(`[AI] All OpenRouter models exhausted. Trying Groq backup provider...`)
       const groqResult = await this.callGroq(params, state)
       if (groqResult !== null) {
