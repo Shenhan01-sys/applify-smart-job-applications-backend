@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { findFlexibleSavedAnswer } from '../services/answer-match.js'
+import { findFlexibleSavedAnswer, isZeroSalaryAnswer, savedAnswerMayFillPersonalField } from '../services/answer-match.js'
 import { ExtensionPlanner } from '../services/extension-planner.js'
 import { makeExtensionTestDb, USER_ID } from './extension-test-db.js'
 
@@ -264,4 +264,29 @@ test('ExtensionPlanner: jawaban ras tersimpan yang cocok dengan pilihan dipakai 
   const asean = await run('ASEAN')
   assert.equal(asean.actions.find((a) => a.controlId === 'c_race'), undefined)
   assert.equal(asean.pendingQuestions.length, 1)
+})
+
+// OTO-16 (1 Desember 2026): form Workable Fundingsocieties menanyakan ulang notice period dan gaji sekarang walau jawaban
+// tersimpan sudah ada ("When can you start working (notice period)?" = Immediately, "Current monthly salary in IDR?" = 0).
+test('OTO-16: notice period dan gaji sekarang nol memakai jawaban tersimpan, gaji harapan beda mata uang tetap ditanyakan', () => {
+  const bank = [
+    { key: 'salary expectations', label: 'Salary Expectations', answer: 'SGD 6,000 per month' },
+    { key: 'when can you start working notice period', label: 'When can you start working (notice period)?', answer: 'Immediately' },
+    { key: 'what is your expected monthly gross base salary in thb', label: 'What is your expected monthly gross base salary in THB?', answer: '15000' },
+    { key: 'current monthly salary in idr take home pay', label: 'Current monthly salary in IDR? (Take Home Pay)', answer: '0' },
+    { key: 'expected salary idr per month', label: 'Expected salary : (IDR … per month)', answer: '6000000' },
+  ]
+  assert.equal(findFlexibleSavedAnswer('How long is your Notice Period?', bank)?.answer, 'Immediately')
+  assert.equal(findFlexibleSavedAnswer('What is your Current Salary?', bank)?.answer, '0')
+  assert.equal(findFlexibleSavedAnswer('What is your Expected Gross Salary?', bank), undefined)
+  assert.equal(savedAnswerMayFillPersonalField({ label: 'What is your Current Salary?' }, bank[3]), true)
+  assert.equal(savedAnswerMayFillPersonalField({ label: 'What is your Expected Gross Salary?' }, bank[4]), false)
+})
+
+test('OTO-16: gaji bukan nol dengan mata uang berbeda tetap ditahan, dan hanya angka nol yang dianggap nol', () => {
+  const bank = [{ key: 'current monthly salary in idr', label: 'Current monthly salary in IDR?', answer: '5000000' }]
+  assert.equal(findFlexibleSavedAnswer('What is your Current Salary?', bank), undefined)
+  assert.equal(savedAnswerMayFillPersonalField({ label: 'Current salary in SGD' }, { key: 'x', label: 'Current salary in IDR', answer: '0' }), true)
+  for (const zero of ['0', 'IDR 0', 'Rp 0', 'Rp. 0', '0.00', ' 0 ']) assert.equal(isZeroSalaryAnswer(zero), true, zero)
+  for (const other of ['none', 'tidak ada', '10', '0 - 5 juta', '', null]) assert.equal(isZeroSalaryAnswer(other), false, String(other))
 })

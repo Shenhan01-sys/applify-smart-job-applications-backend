@@ -52,6 +52,9 @@ const SYNONYM_BUCKETS: Array<[RegExp, string]> = [
   [/^(?:(?:name of |your |last )?(?:university|universitas|college|kampus|institut|institution|almamater)(?: name)?|school(?: name)?|nama sekolah|nama universitas)$/i, 'concept_university'],
   [/\b(?:over the age of 18|18 years old|usia 18|berusia 18)\b/i, 'concept_over_18'],
   [/\b(?:bersedia relokasi|willing to relocate|relocation)\b/i, 'concept_relocate'],
+  // OTO-16: "How long is your Notice Period?" dan "When can you start working (notice period)?" pertanyaan yang sama.
+  // Ditaruh sebelum concept_join_when supaya label yang menyebut keduanya ikut konsep notice period.
+  [/\b(?:notice period|masa pemberitahuan|one month notice|how much notice)\b/i, 'concept_notice_period'],
   [/\b(?:kapan bisa bergabung|how soon are you able to join|earliest start date|ketersediaan mulai)\b/i, 'concept_join_when'],
 ]
 
@@ -101,7 +104,15 @@ function hasDirectionConflict(a: string, b: string): boolean {
  * negara berbeda, mata uang gaji berbeda, atau teknologi berbeda. Pertanyaan berkonsep negara (visa, izin kerja,
  * kewarganegaraan) dan gaji juga bentrok bila hanya salah satu yang menyebut negara atau mata uang.
  */
-function pairConflict(fieldLabel: string, savedLabel: string): boolean {
+/**
+ * Jawaban gaji nol ("0", "IDR 0", "Rp 0") bernilai sama di mata uang apa pun, jadi beda mata uang pada label tidak membuatnya
+ * salah. Hanya angka nol polos dengan kode mata uang opsional; "none" atau "tidak ada" tidak dihitung.
+ */
+export function isZeroSalaryAnswer(answer: unknown): boolean {
+  return /^\s*(?:(?:[a-z]{3}|rp\.?|[$€£¥])\s*)?0+(?:[.,]0+)*\s*$/i.test(String(answer ?? ''))
+}
+
+function pairConflict(fieldLabel: string, savedLabel: string, savedAnswer?: string): boolean {
   const fc = sensitiveConcept(fieldLabel)
   const sc = sensitiveConcept(savedLabel)
   if (fc !== sc) return true
@@ -111,7 +122,7 @@ function pairConflict(fieldLabel: string, savedLabel: string): boolean {
   if (fieldCountries.size > 0 && savedCountries.size > 0 && !sameSet(fieldCountries, savedCountries)) return true
   if (fc && COUNTRY_BOUND_CONCEPTS.has(fc) && !sameSet(fieldCountries, savedCountries)) return true
 
-  if (isSalaryConcept(fc) && !sameSet(currenciesIn(fieldLabel), currenciesIn(savedLabel))) return true
+  if (isSalaryConcept(fc) && !sameSet(currenciesIn(fieldLabel), currenciesIn(savedLabel)) && !isZeroSalaryAnswer(savedAnswer)) return true
 
   return experienceSubjectConflict(fieldLabel, savedLabel)
 }
@@ -130,7 +141,7 @@ export function findFlexibleSavedAnswer(label: string, saved: readonly SavedAnsw
   if (targetTag) {
     for (const entry of saved) {
       const srcText = entry.label || entry.key
-      if (conceptTag(srcText) === targetTag && !hasDirectionConflict(label, srcText) && !pairConflict(label, srcText)) {
+      if (conceptTag(srcText) === targetTag && !hasDirectionConflict(label, srcText) && !pairConflict(label, srcText, entry.answer)) {
         return entry
       }
     }
@@ -144,7 +155,7 @@ export function findFlexibleSavedAnswer(label: string, saved: readonly SavedAnsw
   let bestScore = 0
   for (const entry of saved) {
     const srcText = entry.label || entry.key
-    if (hasDirectionConflict(label, srcText) || pairConflict(label, srcText)) continue
+    if (hasDirectionConflict(label, srcText) || pairConflict(label, srcText, entry.answer)) continue
     const candTokens = contentTokens(srcText)
     if (candTokens.length < 2) continue
     const candSet = new Set(candTokens)
@@ -192,6 +203,8 @@ export function savedAnswerMayFillPersonalField(
   if (isSalaryConcept(fc)) {
     const fieldLabelCurrencies = currenciesIn(field.label)
     const savedLabelCurrencies = currenciesIn(savedLabel)
+    // Gaji nol (mis. belum pernah bekerja) sama di mata uang apa pun (OTO-16).
+    if (isZeroSalaryAnswer(saved.answer)) return true
     if (!sameSet(fieldLabelCurrencies, savedLabelCurrencies)) return false
     const fieldCurrencies = new Set([...fieldLabelCurrencies, ...currenciesIn((field.options ?? []).join(' '))])
     const savedCurrencies = new Set([...savedLabelCurrencies, ...currenciesIn(saved.answer)])
