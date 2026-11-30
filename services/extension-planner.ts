@@ -12,7 +12,7 @@ import { stripCodeFence, stripReasoning } from './ai-output-guard.js'
 import { positiveSettingNumber } from './form-autofill.service.js'
 import { cityFromLocation, countryFromLocation, isUnconfirmedVisaDefault } from './applicant-fallbacks.js'
 import { isYesLike, workAuthorizationFromUsCitizenship } from './us-work-authorization.js'
-import { matchOptionStrict, normalizeOptionText } from './option-match.js'
+import { matchOptionForQuestion, matchOptionStrict, normalizeOptionText } from './option-match.js'
 import { AMBIGUOUS_SKILL_TOKENS, hasWholeToken, synonymsOf } from './skill-tokens.js'
 import { checkEssayGrounding } from './essay-grounding.js'
 import { salaryTokenAllowedForField } from './salary-currency.js'
@@ -678,6 +678,30 @@ const controlQuestionLabel = (c: SanitizedExtControl): string => {
   return own
 }
 
+/** Teks cadangan ikon SVG (`<desc>`) yang ikut terbaca sebagai label (Workable): bukan pertanyaan. */
+const SVG_FALLBACK_RE = /SVGs? (?:is |are )?not supported by this browser\.?/gi
+
+/**
+ * Kontrol yang judul pertanyaannya hanya teks cadangan SVG ("SVGs not supported by this browser."). Judul itu sama untuk semua
+ * pertanyaan di halaman, jadi satu jawaban tersimpan berkunci judul itu akan mengisi semuanya (UAT Workable 30 November 2026:
+ * "Yes" milik persetujuan privasi menimpa radio "friend or family" yang dijawab "No"). Kontrol seperti ini tidak pernah
+ * diisi dari jawaban tersimpan, fakta, atau AI; ia tetap tampil sebagai pertanyaan untuk pengguna.
+ */
+export function isPlaceholderQuestion(c: SanitizedExtControl): boolean {
+  const label = controlQuestionLabel(c)
+  return label !== '' && label.replace(SVG_FALLBACK_RE, '').replace(/[\s.:*]+/g, '') === ''
+}
+
+/** Judul pertanyaan kontrol (tanpa duplikat): awalan yang dibuang dari jawaban radio "<pertanyaan> <pilihan>". */
+function questionTextsOf(c: SanitizedExtControl): string[] {
+  const out: string[] = []
+  for (const t of [controlQuestionLabel(c), c.groupLabel, c.label]) {
+    const text = String(t ?? '').trim()
+    if (text && !out.includes(text)) out.push(text)
+  }
+  return out
+}
+
 /**
  * Persetujuan (syarat, ketentuan, privasi) dan opt-in pemasaran. Kotak centangnya TIDAK PERNAH diisi tahap tersimpan,
  * fakta, atau AI: persetujuan hanya boleh diberikan pengguna sendiri. Persetujuan wajib menjadi pertanyaan; opt-in
@@ -894,9 +918,11 @@ const normalizeLabelText = (text: string): string =>
  * hanya yang persis sama atau tepat satu pilihan berawalan jawaban pada batas kata (option-match.ts); tidak cocok
  * atau ambigu menghasilkan null, sehingga kontrol dibiarkan kosong dan masuk daftar pertanyaan untuk pengguna.
  */
-function matchOption(answer: string, options: string[]): string | null {
+function matchOption(answer: string, options: string[], control?: SanitizedExtControl): string | null {
   if (!options.length) return answer
-  return matchOptionStrict(answer, options)
+  // Jawaban tersimpan radio berbentuk "<pertanyaan> <pilihan>" (kartu dan panel menyimpan teks pilihan apa adanya, dan pada
+  // markup ARIA teks itu memuat judul pertanyaan). Awalan pertanyaan dibuang dari jawaban dan pilihan sebelum dicocokkan.
+  return matchOptionForQuestion(answer, options, control ? questionTextsOf(control) : [])
 }
 
 const MONTH_NAMES_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
@@ -1966,6 +1992,7 @@ export class ExtensionPlanner {
     const institutionPlan = planInstitutionAnswers(allControls, Array.isArray(educationRows) ? educationRows : null)
     const educationRowCount = orderedEducation(Array.isArray(educationRows) ? educationRows : null).length
     const noAiControlIds = new Set<string>(institutionPlan.keys())
+    for (const c of controls) if (isPlaceholderQuestion(c)) noAiControlIds.add(c.controlId)
     for (const c of controls) {
       const inEducationSection = EDUCATION_SECTION_RE.test(`${c.sectionHeading ?? ''} ${c.groupHeading ?? ''}`)
       if (c.repeaterIndex !== undefined && c.repeaterIndex > educationRowCount && inEducationSection) noAiControlIds.add(c.controlId)
@@ -2018,7 +2045,7 @@ export class ExtensionPlanner {
         c.kind === 'select' || c.kind === 'radio'
           ? isFreeTextSearch(c)
             ? fitToConstraints(c, saved.slice(0, 200))
-            : matchOption(saved, c.options)
+            : matchOption(saved, c.options, c)
           : saved.slice(0, 2000)
       const val = matched && c.kind !== 'select' && c.kind !== 'radio' ? fitToConstraints(c, matched) : matched
       if (val) addAction(c, val, 'saved')
@@ -2089,7 +2116,7 @@ export class ExtensionPlanner {
       const matched =
         'answer' in outcome
           ? c.kind === 'select' || c.kind === 'radio'
-            ? matchOption(outcome.answer, c.options)
+            ? matchOption(outcome.answer, c.options, c)
             : fitToConstraints(c, outcome.answer)
           : null
       if (matched) addAction(c, matched, 'fact')
@@ -2105,7 +2132,7 @@ export class ExtensionPlanner {
         c.kind === 'select' || c.kind === 'radio'
           ? isFreeTextSearch(c)
             ? fitToConstraints(c, fact.slice(0, 200))
-            : matchOption(fact, c.options)
+            : matchOption(fact, c.options, c)
           : fitToConstraints(c, fact)
       if (matched) addAction(c, matched, 'fact')
     }
@@ -2286,7 +2313,7 @@ export class ExtensionPlanner {
 
             const finalVal =
               c.kind === 'select' || c.kind === 'radio'
-                ? matchOption(resolved, c.options)
+                ? matchOption(resolved, c.options, c)
                 : fitToConstraints(c, resolved.slice(0, 4000))
             if (!finalVal) continue
 

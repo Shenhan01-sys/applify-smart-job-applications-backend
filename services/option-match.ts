@@ -73,6 +73,31 @@ const ALIAS_GROUPS: readonly (readonly string[])[] = [
 const ALIASES = new Map<string, readonly string[]>()
 for (const group of ALIAS_GROUPS) for (const word of group) ALIASES.set(word, group)
 
+/** Teks dibandingkan tanpa huruf besar, aksen, dan tanda baca ("company?No" dan "company? no" sama). */
+const questionCore = (raw: unknown): string =>
+  String(raw ?? '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+
+/**
+ * Sisa `text` sesudah awalan pertanyaan dibuang: "<pertanyaan> <pilihan>" menjadi "<pilihan>". Awalan hanya dibuang bila
+ * `text` diawali salah satu pertanyaan pada batas kata (huruf besar-kecil dan tanda baca tidak berpengaruh) dan masih ada
+ * sisanya. Hasilnya sudah dinormalkan (huruf kecil, tanpa tanda baca). Selain itu `text` dikembalikan apa adanya.
+ *
+ * Kartu "Agen butuh jawabanmu" dan panel ekstensi menyimpan jawaban radio sebagai teks pilihan yang dibaca dari halaman, dan
+ * pada markup ARIA (Workable: `aria-labelledby="<judul> <label>"`) teks itu berbentuk "<pertanyaan> <pilihan>".
+ */
+export function stripQuestionPrefix(text: string, questions: readonly string[]): string {
+  const core = questionCore(text)
+  for (const q of questions) {
+    const qc = questionCore(q)
+    if (qc && core.length > qc.length && core.startsWith(`${qc} `)) return core.slice(qc.length + 1)
+  }
+  return text
+}
+
 /** Padanan jawaban (tanpa jawaban itu sendiri), atau daftar kosong. */
 export function optionAliases(answer: unknown): string[] {
   const wanted = normalizeOptionText(answer)
@@ -110,4 +135,27 @@ export function matchOptionStrict(answer: unknown, options: readonly unknown[]):
     if (hit) hits.add(hit)
   }
   return hits.size === 1 ? [...hits][0] : null
+}
+
+/**
+ * `matchOptionStrict` untuk jawaban atau pilihan yang memuat judul pertanyaan. Kecocokan penuh dicoba dulu. Bila tidak ada,
+ * awalan pertanyaan dibuang dari jawaban DAN dari setiap pilihan ("Are you ...? No" cocok dengan pilihan "No", dan "No"
+ * cocok dengan pilihan "Are you ...? No"), lalu aturan yang sama dipakai pada sisanya: persis, atau tepat satu pilihan berawalan
+ * jawaban pada batas kata. "No" tidak pernah cocok dengan "Yes". Hasil kembar atau tanpa padanan: null (kolom dikosongkan
+ * supaya pengguna ditanya), tidak pernah menebak. Pilihan yang dikembalikan selalu salinan persis dari `options`.
+ */
+export function matchOptionForQuestion(answer: unknown, options: readonly unknown[], questions: readonly string[]): string | null {
+  const direct = matchOptionStrict(answer, options)
+  if (direct !== null || questions.length === 0) return direct
+
+  const rawAnswer = String(answer ?? '')
+  const rawOptions = options.map((o) => String(o ?? ''))
+  const strippedAnswer = stripQuestionPrefix(rawAnswer, questions)
+  const strippedOptions = rawOptions.map((o) => stripQuestionPrefix(o, questions))
+  if (strippedAnswer === rawAnswer && strippedOptions.every((o, i) => o === rawOptions[i])) return null
+
+  const hit = matchOptionStrict(strippedAnswer, strippedOptions)
+  if (hit === null) return null
+  const at = strippedOptions.flatMap((o, i) => (o === hit ? [i] : []))
+  return at.length === 1 ? rawOptions[at[0]] : null
 }
