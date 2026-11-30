@@ -186,6 +186,7 @@ export async function extensionRoutes(app: FastifyInstance, opts: ExtensionRoute
         ...(typeof body.formRootFound === 'boolean' ? { formRootFound: body.formRootFound } : {}),
         sectionHeadings: body.sectionHeadings,
         validationErrors: body.validationErrors,
+        repeatableSections: body.repeatableSections,
         rawControls: body.controls,
         retryHints: body.retryHints,
       })

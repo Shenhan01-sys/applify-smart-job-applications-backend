@@ -29,6 +29,7 @@ import { classifyPersonalFact } from './personal-fact-extras.js'
 import { isLinkedInUrl, sanitizeHttpUrl } from './apply-channel.js'
 import { EXTERNAL_AUTH_PORTAL_MAP } from './domain-manifest.generated.js'
 import { deriveExperienceYears } from './experience-years.js'
+import { buildRepeatableSections, sanitizeRequestedSections, type RepeatableSections } from './extension-repeatable-sections.js'
 import { ACHIEVEMENT_GROUNDING_RULE, ACHIEVEMENT_HEADING, buildAchievementLines } from './profile-context.js'
 import type { GuardDb } from './queue-guard.js'
 import { resumeUrlForUser } from './resume-file.service.js'
@@ -218,6 +219,11 @@ export interface PlanExtensionResult {
   /** `ai_failed` bila pemanggilan AI gagal (galat generik, tanpa teks galat penyedia). Isian faktual dan tersimpan tetap ada. */
   aiError: 'ai_failed' | null
   model: string | null
+  /**
+   * Baris profil (pendidikan, pengalaman kerja) untuk bagian berulang yang diminta ekstensi lewat `repeatableSections`.
+   * Hanya ada bila diminta, bukan putaran kedua, dan profil punya barisnya. Tanpa AI dan tanpa nilai karangan.
+   */
+  repeatableSections?: RepeatableSections
 }
 
 /** Harus sama persis dengan `worker/src/lib/formQuestions.ts` & `frontend/src/lib/formQuestions.ts`. */
@@ -1606,6 +1612,8 @@ export interface PlanFormArgs {
   formRootFound?: boolean
   sectionHeadings?: unknown
   validationErrors?: unknown
+  /** Bagian berulang yang masih kosong di halaman ("education", "experience"). Dijawab dengan baris profil di hasil. */
+  repeatableSections?: unknown
   rawControls: unknown
   /**
    * Putaran kedua dari ekstensi: kode alasan per kontrol yang gagal menempel sesudah dibaca ulang. Dengan petunjuk
@@ -2303,6 +2311,11 @@ export class ExtensionPlanner {
     // ekstensi jatuh ke jalur lama dan memasang CV ke input berkas pertama, misalnya unggah foto profil JobStreet.
     const fileTargets = planFileTargets(controls)
     const resumeTarget = fileTargets.find((t) => t.kind === 'resume') ?? null
+    // Bagian berulang (Workable: Education dan Experience lewat "+ Add"): baris profil apa adanya, hanya untuk rencana awal.
+    const requestedSections = isRetry ? [] : sanitizeRequestedSections(args.repeatableSections)
+    const repeatableRows =
+      requestedSections.length > 0 ? buildRepeatableSections({ requested: requestedSections, workRows, educationRows: orderedEducation(educationRows) }) : {}
+    const repeatable = Object.keys(repeatableRows).length > 0 ? repeatableRows : null
     return {
       blocked: null,
       note: droppedControls > 0 ? `Formulir sangat panjang; ${droppedControls} kolom terakhir tidak diproses, isi sendiri.` : null,
@@ -2314,6 +2327,7 @@ export class ExtensionPlanner {
       pendingQuestions,
       aiError,
       model: usedModel,
+      ...(repeatable ? { repeatableSections: repeatable } : {}),
     }
   }
 }
