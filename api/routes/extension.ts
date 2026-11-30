@@ -20,6 +20,7 @@ import {
   isUuid,
   listPendingExtensionApprovals,
   REPORT_RUN_BODY_LIMIT,
+  recordAutoSubmitStop,
   reportExtensionRun,
   revokeAllExtensionTokens,
   verifyExtensionApproval,
@@ -325,6 +326,33 @@ export async function extensionRoutes(app: FastifyInstance, opts: ExtensionRoute
         return reply.status(err.statusCode).send({ error: err.message, code: err.code })
       }
       return reply.status(500).send({ error: err?.message ?? 'Gagal menyimpan laporan ekstensi' })
+    }
+  })
+
+  // 5b. Kirim otomatis tidak jalan sesudah pengisian `ready`: ekstensi menyebut alasannya (satu baris log, tanpa efek samping lain).
+  app.post('/auto-submit-stop', async (request, reply) => {
+    const userId = await requireExtensionUser(request, reply)
+    if (!userId) return reply
+    const body = (request.body ?? {}) as Record<string, unknown>
+    try {
+      return await recordAutoSubmitStop(
+        await getDb(),
+        userId,
+        {
+          approvalId: body.approvalId,
+          jobId: body.jobId,
+          code: body.code,
+          message: body.message,
+          gate: body.gate,
+          queueJobId: body.queueJobId,
+        },
+        new Date(now())
+      )
+    } catch (err: any) {
+      if (err instanceof ExtensionRunnerError) {
+        return reply.status(err.statusCode).send({ error: err.message, code: err.code })
+      }
+      return reply.status(500).send({ error: 'Gagal menyimpan alasan kirim otomatis', code: 'auto_submit_stop_failed' })
     }
   })
 

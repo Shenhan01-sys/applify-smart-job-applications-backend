@@ -1079,6 +1079,122 @@ export async function reportExtensionRun(
   }
 }
 
+/** `details.reason` pada log `ready` yang menandai ekstensi berhenti sebelum mengeklik kirim (kirim otomatis tidak jalan). */
+export const AUTO_SUBMIT_STOPPED_REASON = 'auto_submit_stopped'
+const AUTO_SUBMIT_CODE_RE = /^[a-z0-9_.:-]{1,60}$/
+const AUTO_SUBMIT_GATE_RE = /^[a-z0-9_.:-]{1,40}$/
+const MAX_AUTO_SUBMIT_MESSAGE = 300
+/** Bukti dari log `ready` sebelumnya yang dibawa ke baris berhenti, supaya kartu Persetujuan tetap menampilkan isian dan tangkapan layar. */
+const CARRIED_READY_KEYS = [
+  'fields_filled',
+  'fields_by_kind',
+  'filled_fields',
+  'remaining_required',
+  'documents_attached',
+  'screenshots',
+  'steps_count',
+  'final_url',
+] as const
+
+export interface AutoSubmitStopInput {
+  approvalId: unknown
+  jobId?: unknown
+  /** Kode alasan dari ekstensi (huruf kecil, angka, `_`, `.`, `:`, `-`), mis. `missing_required_fields`. */
+  code: unknown
+  /** Pesan singkat berbahasa Indonesia untuk pengguna. */
+  message: unknown
+  /** Gerbang yang menolak, mis. `queue_finalize` atau `submit_gate`. */
+  gate?: unknown
+  queueJobId?: unknown
+}
+
+/**
+ * Ekstensi memberi tahu bahwa kirim otomatis TIDAK jalan sesudah pengisian dilaporkan `ready`. Menulis satu baris
+ * `application_logs` berstatus `ready` dengan `details.reason = auto_submit_stopped` supaya kartu Persetujuan bisa
+ * menyebut alasan sebenarnya. Tidak menyentuh antrean, klaim, atau status lamaran. Persetujuan harus milik pengguna dan
+ * masih `approved` (belum kedaluwarsa, belum dipakai kirim, belum ditutup). Laporan kedua untuk tugas antrean yang sama
+ * tidak menulis baris baru.
+ */
+export async function recordAutoSubmitStop(
+  db: GuardDb,
+  userId: string,
+  input: AutoSubmitStopInput,
+  now: Date = new Date()
+): Promise<{ ok: true; recorded: boolean }> {
+  const code = typeof input.code === 'string' && AUTO_SUBMIT_CODE_RE.test(input.code) ? input.code : null
+  if (!code) throw new ExtensionRunnerError(400, 'invalid_code', 'Kode alasan tidak valid')
+  const message = cleanLine(input.message, MAX_AUTO_SUBMIT_MESSAGE)
+  if (!message) throw new ExtensionRunnerError(400, 'invalid_message', 'Pesan alasan wajib diisi')
+  const gate = typeof input.gate === 'string' && AUTO_SUBMIT_GATE_RE.test(input.gate) ? input.gate : null
+  const approvalId = typeof input.approvalId === 'string' ? input.approvalId : ''
+  const jobId = typeof input.jobId === 'string' && input.jobId ? input.jobId : null
+  const queueJobId = isUuid(input.queueJobId) ? input.queueJobId : null
+
+  const check = await verifyExtensionApproval(db, { userId, approvalId, jobId, now })
+  if ('code' in check) throw new ExtensionRunnerError(check.statusCode, check.code, check.error)
+  const approvalRow = check.row
+
+  if (queueJobId) {
+    const { data: dup, error: dupErr } = await db
+      .from('application_logs')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('status', 'ready')
+      .contains('details', { approval_request_id: approvalId, reason: AUTO_SUBMIT_STOPPED_REASON, queue_job_id: queueJobId })
+      .limit(1)
+    if (!dupErr && Array.isArray(dup) && dup.length > 0) return { ok: true, recorded: false }
+  }
+
+  let job: Record<string, any> | null = null
+  try {
+    const res = await db.from('jobs').select('id, title, company, platform_source').eq('id', approvalRow.job_id).maybeSingle()
+    job = res?.data ?? null
+  } catch {
+    job = null
+  }
+
+  const carried: Record<string, unknown> = {}
+  try {
+    const { data: prev } = await db
+      .from('application_logs')
+      .select('details')
+      .eq('user_id', userId)
+      .eq('status', 'ready')
+      .contains('details', { approval_request_id: approvalId, channel: 'extension' })
+      .order('created_at', { ascending: false })
+      .limit(5)
+    const source = (Array.isArray(prev) ? prev : []).find((r: any) => r?.details && r.details.reason !== AUTO_SUBMIT_STOPPED_REASON)
+    if (source) for (const key of CARRIED_READY_KEYS) if (source.details[key] !== undefined) carried[key] = source.details[key]
+  } catch {
+    // Bukti lama hanya pelengkap: gagal dibaca tidak menggagalkan pencatatan alasan.
+  }
+
+  const { error: logErr } = await db.from('application_logs').insert({
+    user_id: userId,
+    job_id: String(approvalRow.job_id),
+    job_title: job?.title ?? approvalRow.job_title ?? null,
+    company: job?.company ?? approvalRow.company ?? null,
+    action: 'apply',
+    platform: String(job?.platform_source ?? 'web'),
+    status: 'ready',
+    details: {
+      ...carried,
+      channel: 'extension',
+      reason: AUTO_SUBMIT_STOPPED_REASON,
+      auto_submit_code: code,
+      auto_submit_message: message,
+      ...(gate ? { auto_submit_gate: gate } : {}),
+      approval_request_id: approvalId,
+      ...(approvalRow.application_id ? { application_id: String(approvalRow.application_id) } : {}),
+      ...(queueJobId ? { queue_job_id: queueJobId } : {}),
+      application_status: 'unchanged',
+      submit_clicked: false,
+    },
+  })
+  if (logErr) throw new ExtensionRunnerError(500, 'log_insert_failed', `Gagal mencatat alasan kirim otomatis: ${logErr.message}`)
+  return { ok: true, recorded: true }
+}
+
 export const EXTENSION_REVOCATION_TABLE = 'user_extension_revocations'
 
 const isMissingTable = (err: { code?: string } | null | undefined): boolean =>
