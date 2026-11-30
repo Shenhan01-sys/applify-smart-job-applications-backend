@@ -1,7 +1,7 @@
 import { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import { QueueService, queueService } from '../../services/queue.service.js'
 import { ApprovalChannelConflictError, PlatformLimitReachedError } from '../../services/queue-guard.js'
-import { approvalDispatchTarget, resolveApplyChannel, type ApprovalDispatchTarget } from '../../services/apply-channel.js'
+import { approvalDispatchTarget, priorCaptchaBlock, resolveApplyChannel, type ApprovalDispatchTarget } from '../../services/apply-channel.js'
 import { grantExtensionConsent } from '../../services/extension-consent.js'
 import { coverLetterFromApplication, prepareApprovalAnswers, sanitizeClientAnswers } from '../../services/approval-answers.service.js'
 import { aiPipelineService } from '../../services/ai-pipeline.service.js'
@@ -471,6 +471,14 @@ export async function approvalRoutes(
     try {
       const classified = await resolveApplyChannel(db, requestData.job_id, { userId })
       dispatchTarget = approvalDispatchTarget(classified)
+      // Worker pernah tertahan CAPTCHA di lowongan ini: ulangi lewat ekstensi, tempat pengguna bisa menyelesaikannya.
+      if (
+        dispatchTarget === 'worker' &&
+        classified?.extensionSupported &&
+        (await priorCaptchaBlock(db, userId, String(requestData.job_id)))
+      ) {
+        dispatchTarget = 'extension'
+      }
     } catch {
       dispatchTarget = 'worker'
     }

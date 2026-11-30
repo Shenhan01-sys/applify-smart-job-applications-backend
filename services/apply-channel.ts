@@ -494,6 +494,35 @@ export function approvalDispatchTarget(c: ChannelClassification | null | undefin
   return 'worker'
 }
 
+/** True bila satu baris `application_logs.details` mencatat kiriman yang tertahan CAPTCHA atau tantangan anti-bot. */
+export function logShowsCaptcha(details: unknown): boolean {
+  if (!details || typeof details !== 'object') return false
+  const d = details as { reason?: unknown; submit_check?: { verdict?: unknown } | null }
+  return d.reason === 'captcha_blocked' || d.submit_check?.verdict === 'captcha_blocked'
+}
+
+/**
+ * Apakah percobaan agen sebelumnya untuk lowongan ini tertahan CAPTCHA (misalnya Turnstile Workable, OTO-03, 30 November
+ * 2026). Browser headless worker tidak bisa melewati tantangan itu, jadi persetujuan ulang untuk lowongan yang sama
+ * dialihkan ke Ekstensi Browser: ekstensi mengisi di browser pengguna, dan pengguna sendiri yang menyelesaikan CAPTCHA
+ * lalu menekan Kirim Sekarang. Galat baca = false (tetap ke worker, perilaku lama).
+ */
+export async function priorCaptchaBlock(db: { from(table: string): any }, userId: string, jobId: string): Promise<boolean> {
+  try {
+    const { data, error } = await db
+      .from('application_logs')
+      .select('details')
+      .eq('user_id', userId)
+      .eq('job_id', jobId)
+      .order('created_at', { ascending: false })
+      .limit(20)
+    if (error || !Array.isArray(data)) return false
+    return data.some((row: { details?: unknown }) => logShowsCaptcha(row?.details))
+  } catch {
+    return false
+  }
+}
+
 export async function resolveApplyChannel(
   db: { from(table: string): any },
   jobId: string,
