@@ -177,6 +177,7 @@ export async function extensionRoutes(app: FastifyInstance, opts: ExtensionRoute
         userEmail: authEmail,
         jobId: approvalCheck.row.job_id,
         approvalId,
+        approvalCreatedAt: typeof approvalCheck.row.created_at === 'string' ? approvalCheck.row.created_at : null,
         coverLetter: approvalCheck.row.cover_letter ?? null,
         pageUrl,
         noticeText: typeof body.noticeText === 'string' ? body.noticeText : '',

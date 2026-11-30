@@ -138,7 +138,7 @@ async function loadApprovalRow(db: GuardDb, userId: string, approvalId: string):
   }
   const { data: row, error } = await db
     .from('approval_requests')
-    .select('id, user_id, job_id, application_id, status, expires_at, cover_letter, resume_url, job_title, company')
+    .select('id, user_id, job_id, application_id, status, expires_at, created_at, cover_letter, resume_url, job_title, company')
     .eq('id', approvalId)
     .eq('user_id', userId)
     .maybeSingle()

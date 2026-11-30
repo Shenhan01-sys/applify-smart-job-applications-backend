@@ -693,22 +693,63 @@ const consentHaystack = (c: SanitizedExtControl): string => `${c.groupLabel} ${c
 export const isMarketingOptIn = (c: SanitizedExtControl): boolean => isSingleConsentWidget(c) && MARKETING_OPT_IN_RE.test(consentHaystack(c))
 export const isConsentCheckbox = (c: SanitizedExtControl): boolean =>
   isSingleConsentWidget(c) && !isMarketingOptIn(c) && CONSENT_RE.test(consentHaystack(c))
-const isGuardedCheckbox = (c: SanitizedExtControl): boolean => isMarketingOptIn(c) || isConsentCheckbox(c)
+/**
+ * Pilihan ya/tidak untuk pernyataan persetujuan ("... I acknowledge and consent ...": radio YES/NO atau dropdown dua
+ * pilihan). Bukan kotak centang dan bukan radio satu pilihan, tetapi tetap persetujuan: label bernada persetujuan,
+ * tepat satu pilihan yang tegas setuju (`affirmativeConsentOption`), dan satu pilihan lain. Seperti kotak persetujuan,
+ * tidak pernah diisi tahap tersimpan umum, fakta, atau AI; hanya jawaban tegas setuju dari pengguna untuk persetujuan
+ * ini yang memilih pilihan setujunya. Jawaban menolak tidak pernah memilih apa pun.
+ */
+export const affirmativeConsentOption = (c: SanitizedExtControl): string | null => {
+  if ((c.kind !== 'radio' && c.kind !== 'select') || c.options.length !== 2) return null
+  const yes = c.options.filter((o) => isAffirmativeConsent(o))
+  return yes.length === 1 ? yes[0] : null
+}
+export const isConsentChoice = (c: SanitizedExtControl): boolean => {
+  if (affirmativeConsentOption(c) === null) return false
+  const own = `${c.groupLabel} ${c.label} ${c.name}`
+  return CONSENT_RE.test(own) && !MARKETING_OPT_IN_RE.test(own)
+}
+const isGuardedCheckbox = (c: SanitizedExtControl): boolean => isMarketingOptIn(c) || isConsentCheckbox(c) || isConsentChoice(c)
 
 /**
- * Jawaban persetujuan dari panel ekstensi disimpan TERPISAH dari bank jawaban umum, dengan kunci yang terikat pada satu
- * persetujuan lamaran: `consent:<approvalId>:<questionKey>`. Kunci pertanyaan biasa hanya berisi huruf, angka, dan spasi,
- * jadi kunci ini tidak pernah cocok dengan pencarian bank di lowongan lain atau di worker. Hanya perencana untuk
- * persetujuan yang sama yang membacanya, dan hanya bila jawabannya tegas setuju.
+ * Jawaban persetujuan (dari panel ekstensi MAUPUN kartu "Agen butuh jawabanmu" di halaman Persetujuan) disimpan TERPISAH
+ * dari bank jawaban umum, dengan kunci yang terikat pada satu persetujuan lamaran: `consent:<approvalId>:<questionKey>`.
+ * Kunci pertanyaan biasa hanya berisi huruf, angka, dan spasi, jadi kunci ini tidak pernah cocok dengan pencarian bank di
+ * lowongan lain atau di worker. Hanya perencana untuk persetujuan yang sama yang membacanya, dan hanya bila jawabannya
+ * tegas setuju. Aturan kunci ini sama persis dengan `consentAnswerKey` di `frontend/src/lib/formQuestions.ts`.
+ *
+ * Kunci dibatasi 200 karakter. Dua pertanyaan persetujuan panjang yang awalnya sama (paragraf yang sama di dua kolom)
+ * dulu dipotong ke 155 karakter pertanyaan yang sama dan saling menimpa; kini bagian yang terpotong diganti sidik
+ * `~<fnv1a>` dari kunci pertanyaan utuh. Kunci pendek (muat 200 karakter) tidak berubah.
  */
 export const CONSENT_ANSWER_PREFIX = 'consent:'
-export const consentAnswerKey = (approvalId: string, qKey: string): string => `${CONSENT_ANSWER_PREFIX}${approvalId}:${qKey}`.slice(0, 200)
+const CONSENT_KEY_MAX = 200
+
+/** FNV-1a 32 bit atas teks ASCII (kunci pertanyaan hanya a-z, 0-9, spasi), delapan angka heksadesimal. */
+export function fnv1a32Hex(text: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h.toString(16).padStart(8, '0')
+}
+
+export const consentAnswerKey = (approvalId: string, qKey: string): string => {
+  const full = `${CONSENT_ANSWER_PREFIX}${approvalId}:${qKey}`
+  return full.length <= CONSENT_KEY_MAX ? full : `${full.slice(0, CONSENT_KEY_MAX - 9)}~${fnv1a32Hex(qKey)}`
+}
+
+/** Bentuk lama (dipotong begitu saja ke 200 karakter) yang masih ada di database; hanya dibaca, tidak lagi ditulis. */
+export const legacyConsentAnswerKey = (approvalId: string, qKey: string): string => `${CONSENT_ANSWER_PREFIX}${approvalId}:${qKey}`.slice(0, CONSENT_KEY_MAX)
 
 /** Label pertanyaan yang jawabannya disimpan sebagai persetujuan terikat: persetujuan, bukan opt-in pemasaran. */
 export const isConsentAnswerLabel = (label: string): boolean => CONSENT_RE.test(label) && !MARKETING_OPT_IN_RE.test(label)
 
 const NEGATION_RE = /\b(?:tidak|tak|bukan|belum|jangan|menolak|no|not|never|disagree|decline|don'?t|do not)\b/i
-const AFFIRMATIVE_CONSENT_RE = /^(?:(?:ya|iya|yes|y|ok|oke)\b[\s,.!]*)?(?:(?:saya|i|kami|we)\s+)?(?:setuju|menyetujui|agree|accept|menerima|bersedia|centang)\b/i
+const AFFIRMATIVE_CONSENT_RE =
+  /^(?:(?:ya|iya|yes|y|ok|oke)\b[\s,.!]*)?(?:(?:saya|i|kami|we)\s+)?(?:setuju|menyetujui|agree|accept|menerima|bersedia|centang|consent)\b/i
 
 /**
  * Jawaban panel yang tegas setuju ("Ya", "Yes", "Ya, saya setuju", "I agree"). Kata penyangkal ("tidak setuju", "not
@@ -1419,7 +1460,7 @@ function toPendingKind(kind: SanitizedExtControl['kind']): AnswerableKind {
 
 /** Alasan yang diketahui kenapa kolom ini tidak bisa diisi otomatis. Tidak ada alasan = sekadar belum terjawab. */
 function questionReason(c: SanitizedExtControl): ExtQuestionReason | undefined {
-  if (isConsentCheckbox(c)) return 'consent'
+  if (isConsentCheckbox(c) || isConsentChoice(c)) return 'consent'
   if (isMarketingOptIn(c)) return 'marketing_optin'
   if (c.disabled === true) return 'disabled'
   if (c.readOnly === true) return 'readonly'
@@ -1602,6 +1643,12 @@ export interface PlanFormArgs {
    * panel untuk persetujuan INI bisa mencentang kotak syarat; tanpa ini kotak itu selalu menjadi pertanyaan.
    */
   approvalId?: string
+  /**
+   * Kapan persetujuan itu dibuat (`approval_requests.created_at`). Jawaban persetujuan lama yang dulu ditulis halaman
+   * Persetujuan ke bank umum (tanpa kunci terikat) hanya dibaca bila ditulis sesudah waktu ini, jadi jawaban dari lamaran
+   * yang lebih dulu tidak pernah ikut mencentang persetujuan ini. Tanpa nilai ini, baris bank umum tidak dibaca.
+   */
+  approvalCreatedAt?: string | null
   coverLetter?: string | null
   pageUrl: string
   noticeText?: string
@@ -1794,22 +1841,51 @@ export class ExtensionPlanner {
     const actions: ExtFillAction[] = []
     const plannedControlIds = new Set<string>()
 
-    // Jawaban persetujuan yang dijawab pengguna di panel untuk PERSETUJUAN INI saja (kunci `consent:<approvalId>:...`).
-    // Bank jawaban umum tidak pernah mencentang persetujuan; hanya baris terikat ini, dan hanya bila tegas setuju.
-    const consentAnswers = new Map<string, string>()
-    const consentControls = isRetry || !args.approvalId ? [] : controls.filter((c) => isConsentCheckbox(c) && !isMarketingOptIn(c))
-    if (consentControls.length > 0 && args.approvalId) {
-      const keys = [...new Set(consentControls.map((c) => consentAnswerKey(args.approvalId as string, questionKey(controlQuestionLabel(c)))))]
+    // Jawaban persetujuan yang dijawab pengguna untuk PERSETUJUAN INI saja, dari panel ekstensi maupun kartu "Agen butuh
+    // jawabanmu" (kunci `consent:<approvalId>:...`). Dibaca untuk setiap kontrol berlabel persetujuan, bukan hanya kotak
+    // centang: pertanyaan ya/tidak berlabel persetujuan (radio YES/NO) disimpan di kunci yang sama oleh kedua jalur simpan.
+    // Bank jawaban umum tidak pernah mencentang persetujuan. Pengecualiannya baris lama (sebelum kartu menulis kunci
+    // terikat) yang ditulis SESUDAH persetujuan ini dibuat; lihat `consentAnswerFor`. Tegas setuju tetap wajib.
+    const consentRows = new Map<string, { answer: string; updatedAt: number; scoped: boolean }>()
+    const labelOf = (c: SanitizedExtControl): string => controlQuestionLabel(c)
+    const wantsConsentLookup = (c: SanitizedExtControl): boolean =>
+      !isMarketingOptIn(c) && (isConsentCheckbox(c) || isConsentChoice(c) || isConsentAnswerLabel(labelOf(c)))
+    const consentControls = isRetry || !args.approvalId ? [] : controls.filter(wantsConsentLookup)
+    const approvalId = args.approvalId ?? ''
+    const approvalSince = Date.parse(args.approvalCreatedAt ?? '')
+    const consentKeysFor = (c: SanitizedExtControl): { scoped: string[]; legacyGeneral: string } => {
+      const qKey = questionKey(labelOf(c))
+      return { scoped: [...new Set([consentAnswerKey(approvalId, qKey), legacyConsentAnswerKey(approvalId, qKey)])], legacyGeneral: qKey }
+    }
+    if (consentControls.length > 0) {
+      const keys = [...new Set(consentControls.flatMap((c) => [...consentKeysFor(c).scoped, ...(Number.isFinite(approvalSince) ? [consentKeysFor(c).legacyGeneral] : [])]))]
       try {
-        const { data: scopedRows } = await db.from('user_form_answers').select('question_key, answer').eq('user_id', userId).in('question_key', keys)
+        const { data: scopedRows } = await db.from('user_form_answers').select('question_key, answer, updated_at').eq('user_id', userId).in('question_key', keys)
         for (const row of Array.isArray(scopedRows) ? scopedRows : []) {
           const k = typeof row?.question_key === 'string' ? row.question_key : ''
           const a = typeof row?.answer === 'string' ? row.answer.trim() : ''
-          if (k && a) consentAnswers.set(k, a)
+          const at = typeof row?.updated_at === 'string' ? Date.parse(row.updated_at) : NaN
+          if (!k || !a) continue
+          const scoped = k.startsWith(CONSENT_ANSWER_PREFIX)
+          // Baris bank umum hanya dihitung bila ditulis sesudah persetujuan ini dibuat (jawaban lama dari kartu).
+          if (!scoped && !(Number.isFinite(approvalSince) && Number.isFinite(at) && at >= approvalSince)) continue
+          consentRows.set(k, { answer: a, updatedAt: Number.isFinite(at) ? at : 0, scoped })
         }
       } catch {
         // Tanpa jawaban terikat, persetujuan tetap menjadi pertanyaan.
       }
+    }
+    /** Jawaban terbaru pengguna untuk persetujuan INI pada kontrol ini; baris terikat menang bila waktunya sama. */
+    const consentAnswerFor = (c: SanitizedExtControl): string | undefined => {
+      if (!approvalId) return undefined
+      const keys = consentKeysFor(c)
+      let best: { answer: string; updatedAt: number; scoped: boolean } | undefined
+      for (const k of [...keys.scoped, keys.legacyGeneral]) {
+        const row = consentRows.get(k)
+        if (!row) continue
+        if (!best || row.updatedAt > best.updatedAt || (row.updatedAt === best.updatedAt && row.scoped && !best.scoped)) best = row
+      }
+      return best?.answer
     }
 
     /** Aksi isian dari satu tahap. Combobox pencarian tanpa pilihan menandai `typeToSearch`: nilainya diketik lalu dicocokkan. */
@@ -1901,10 +1977,19 @@ export class ExtensionPlanner {
       if (plannedControlIds.has(c.controlId)) continue
       if (noAiControlIds.has(c.controlId) && (institutionPlan.get(c.controlId)?.repeated ?? true)) continue
       if (isGuardedCheckbox(c)) {
-        // Persetujuan: hanya jawaban pengguna di panel untuk persetujuan ini, dan hanya bila tegas setuju.
-        if (isConsentCheckbox(c) && !isMarketingOptIn(c) && args.approvalId) {
-          const answer = consentAnswers.get(consentAnswerKey(args.approvalId, questionKey(controlQuestionLabel(c))))
-          if (answer && isAffirmativeConsent(answer, c)) addAction(c, c.kind === 'radio' ? (c.options[0] ?? true) : true, 'saved')
+        // Persetujuan: hanya jawaban pengguna (panel atau kartu) untuk persetujuan ini, dan hanya bila tegas setuju.
+        if (!isMarketingOptIn(c) && approvalId) {
+          const answer = consentAnswerFor(c)
+          if (answer) {
+            const choice = isConsentChoice(c) ? affirmativeConsentOption(c) : null
+            if (choice) {
+              // Radio/dropdown ya/tidak: hanya pilihan setujunya yang pernah dipilih, dan hanya untuk jawaban tegas setuju
+              // (atau persis teks pilihan setuju itu). Jawaban menolak tidak memilih apa pun; kolomnya tetap pertanyaan.
+              if (isAffirmativeConsent(answer) || matchOptionStrict(answer, [choice]) !== null) addAction(c, choice, 'saved')
+            } else if (isAffirmativeConsent(answer, c)) {
+              addAction(c, c.kind === 'radio' ? (c.options[0] ?? true) : true, 'saved')
+            }
+          }
         }
         continue
       }
@@ -1913,10 +1998,13 @@ export class ExtensionPlanner {
       // sendiri menyebut orang itu; jawaban umum "Name" atau "Phone" milik pelamar tidak boleh terpakai.
       const qLabel = otherPerson ? [c.sectionHeading, c.groupHeading, c.groupLabel, controlQuestionLabel(c)].filter(Boolean).join(' ') : controlQuestionLabel(c)
       const k = questionKey(qLabel)
+      // Label bernada persetujuan yang jawabannya ditulis jalur simpan sebagai baris terikat (kunci `consent:`) dibaca
+      // lebih dulu, jadi jawaban panel yang tersimpan di sana tidak hilang untuk kontrol bukan kotak persetujuan.
+      const scopedSaved = !otherPerson && wantsConsentLookup(c) ? consentAnswerFor(c) : undefined
       const saved = otherPerson
         ? (k && OTHER_PERSON_CONTEXT_RE.test(k) ? savedMap.get(k) : undefined) ??
           findFlexibleSavedAnswer(qLabel, savedEntries.filter((e) => OTHER_PERSON_CONTEXT_RE.test(`${e.label} ${e.key}`.toLowerCase())))?.answer
-        : (k ? savedMap.get(k) : undefined) ?? findFlexibleSavedAnswer(qLabel, savedEntries)?.answer
+        : scopedSaved ?? (k ? savedMap.get(k) : undefined) ?? findFlexibleSavedAnswer(qLabel, savedEntries)?.answer
       if (!saved) continue
       if (c.kind === 'checkbox') {
         const isChecked = c.checked === true || c.currentValue === 'true'
@@ -2010,7 +2098,7 @@ export class ExtensionPlanner {
 
     // 2. Pencocokan faktual deterministik sebelum memanggil model (juga dilewati pada putaran kedua).
     for (const c of isRetry ? [] : fillable) {
-      if (plannedControlIds.has(c.controlId) || noAiControlIds.has(c.controlId)) continue
+      if (plannedControlIds.has(c.controlId) || noAiControlIds.has(c.controlId) || isGuardedCheckbox(c)) continue
       const fact = directFactMatch(c, tokens)
       if (!fact) continue
       const matched =
@@ -2266,7 +2354,7 @@ export class ExtensionPlanner {
         continue
       }
       if (isGuardedCheckbox(c)) {
-        if (!c.required || c.checked === true || c.currentValue === 'true' || (c.kind === 'radio' && c.currentValue)) continue
+        if (!c.required || c.checked === true || c.currentValue === 'true' || ((c.kind === 'radio' || c.kind === 'select') && c.currentValue)) continue
       } else if (!c.required && (c.currentValue || (!secret && c.kind === 'checkbox'))) continue
       if (secret && c.currentValue) continue
       let label = controlQuestionLabel(c)
