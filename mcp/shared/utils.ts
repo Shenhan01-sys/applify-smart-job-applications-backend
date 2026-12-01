@@ -67,15 +67,60 @@ export function hasTerm(hay: string, term: string): boolean {
   return t.length >= 4 && h.includes(` ${t}`)
 }
 
+/** Hasil penilaian kata kunci satu lowongan (lihat keywordScore). */
+export interface KeywordScore {
+  /** 0-100: bobot token yang cocok (judul 3, deskripsi 1) dibagi bobot maksimum seluruh token. */
+  score: number
+  /** Jumlah token kueri yang cocok di judul atau deskripsi. */
+  matched: number
+  /** Jumlah token kueri bermakna (tanpa stopword dan token 1 huruf). */
+  total: number
+  /** True bila SEMUA token cocok. Kueri tanpa token bermakna dianggap true supaya semua lowongan setara. */
+  all: boolean
+}
+
 /**
- * Filter kata kunci: lolos bila SEMUA token kueri muncul di judul+deskripsi.
- * Kueri kosong selalu lolos.
+ * Nilai relevansi kata kunci untuk pengurutan. Kueri dari profil ("Data Analyst SQL Python Tableau") jarang
+ * muncul utuh di satu lowongan, jadi kecocokan sebagian tetap dihitung: token di judul berbobot 3, di deskripsi 1,
+ * dengan bobot yang sama seperti relevanceScore. Stopword dan token 1 huruf diabaikan oleh tokenize.
+ */
+export function keywordScore(job: { title?: string; description?: string }, keywords?: string): KeywordScore {
+  const tokens = [...new Set(tokenize(keywords))]
+  if (tokens.length === 0) return { score: 0, matched: 0, total: 0, all: true }
+  const title = normalizeText(job.title)
+  const desc = normalizeText(job.description)
+  let got = 0
+  let matched = 0
+  for (const t of tokens) {
+    if (hasTerm(title, t)) {
+      got += 3
+      matched++
+    } else if (hasTerm(desc, t)) {
+      got += 1
+      matched++
+    }
+  }
+  return {
+    score: Math.round((got / (tokens.length * 3)) * 10000) / 100,
+    matched,
+    total: tokens.length,
+    all: matched === tokens.length,
+  }
+}
+
+/** Pembanding urutan menurun: lowongan yang cocok dengan SEMUA token dulu, lalu skor bobot (judul > deskripsi). */
+export function compareKeywordScore(a: Pick<KeywordScore, 'all' | 'score'>, b: Pick<KeywordScore, 'all' | 'score'>): number {
+  return Number(b.all) - Number(a.all) || b.score - a.score
+}
+
+/**
+ * Filter kata kunci berbasis relevansi: lolos bila SETIDAKNYA SATU token bermakna muncul di judul+deskripsi.
+ * Kueri kosong (atau hanya stopword) selalu lolos. Urutan lowongan ditentukan keywordScore, bukan filter ini:
+ * semula semua token wajib cocok sehingga kueri dari profil hampir selalu menghasilkan 0 lowongan.
  */
 export function matchesKeywords(job: { title?: string; description?: string }, keywords?: string): boolean {
-  const tokens = tokenize(keywords)
-  if (tokens.length === 0) return true
-  const hay = normalizeText(`${job.title ?? ''} ${job.description ?? ''}`)
-  return tokens.every((t) => hasTerm(hay, t))
+  const k = keywordScore(job, keywords)
+  return k.total === 0 || k.matched > 0
 }
 
 /** Sinonim lokasi Indonesia yang umum dipakai portal. */
@@ -108,17 +153,55 @@ LOCATION_ALIASES.jabodetabek = ['jabodetabek', 'jakarta', 'bogor', 'depok', 'tan
 // Lowongan yang menulis lokasi dengan singkatan juga ikut cocok saat mencari "jakarta".
 LOCATION_ALIASES.jakarta.push('jaksel', 'jakpus', 'jakbar', 'jaktim', 'jakut')
 
+// Semua nama tempat Indonesia yang dikenal alias di atas (kunci maupun anggota daftar), untuk mengenali
+// daftar lokasi pengguna yang berisi kota Indonesia (lihat splitLocations dan matchesLocation).
+const INDONESIAN_PLACES = new Set<string>([...Object.keys(LOCATION_ALIASES), ...Object.values(LOCATION_ALIASES).flat()])
+
+// Kata yang boleh menyertai "Indonesia" pada lokasi tingkat negara: "Indonesia", "Remote, Indonesia", "Indonesia (Hybrid)".
+const COUNTRY_LEVEL_FILLER = new Set([
+  'remote', 'hybrid', 'wfh', 'onsite', 'on', 'site', 'nationwide', 'seluruh', 'republic', 'republik', 'of',
+  'work', 'from', 'home',
+])
+
+/** Lokasi lowongan hanya menyebut negara (tanpa kota), mis. "Indonesia" atau "Remote, Indonesia". Masukan sudah dinormalisasi. */
+function isCountryLevelLocation(loc: string): boolean {
+  const words = loc.split(/[^a-z0-9]+/).filter(Boolean)
+  return words.includes('indonesia') && words.every((w) => w === 'indonesia' || COUNTRY_LEVEL_FILLER.has(w))
+}
+
 /**
- * Filter lokasi: lolos bila lokasi lowongan memuat lokasi yang diminta (atau aliasnya).
+ * Pecah lokasi yang diketik pengguna menjadi daftar tempat (dipisah koma, titik koma, garis miring, garis tegak,
+ * atau baris baru), sudah dinormalisasi dan tanpa duplikat. "Jakarta, Indonesia" berarti Jakarta di Indonesia:
+ * nama negara dibuang bila ada kota Indonesia lain di daftar, supaya tidak melebar ke seluruh Indonesia.
+ */
+export function splitLocations(wanted?: string): string[] {
+  const places = [...new Set(String(wanted ?? '').split(/[,;/|\n]+/).map((p) => normalizeText(p)).filter(Boolean))]
+  if (places.length > 1 && places.some((p) => p !== 'indonesia' && INDONESIAN_PLACES.has(p))) {
+    return places.filter((p) => p !== 'indonesia')
+  }
+  return places
+}
+
+/** Cocokkan satu tempat (sudah dinormalisasi) dengan lokasi lowongan yang sudah dinormalisasi. */
+function matchesPlace(loc: string, place: string): boolean {
+  // hasOwn: kueri seperti "constructor" atau "toString" tidak boleh membaca properti bawaan Object.
+  const candidates = Object.hasOwn(LOCATION_ALIASES, place) ? LOCATION_ALIASES[place] : [place]
+  return candidates.some((c) => hasTerm(loc, c))
+}
+
+/**
+ * Filter lokasi: lolos bila lokasi lowongan memuat salah satu tempat yang diminta (atau aliasnya).
+ * Lokasi pengguna dipecah per tempat ("Yogyakarta, Jakarta, Medan"); satu tempat berperilaku seperti dulu.
  * "Remote" dianggap lolos hanya bila kueri lokasi menyebut remote.
+ * Bila pengguna menyebut lebih dari satu tempat dan salah satunya kota Indonesia, lowongan yang lokasinya hanya
+ * "Indonesia" atau "Remote, Indonesia" (tanpa kota) ikut lolos: kota tidak disebut, jadi tidak ada alasan membuangnya.
  */
 export function matchesLocation(jobLocation: string | undefined, wanted?: string): boolean {
-  const w = normalizeText(wanted)
-  if (!w) return true
+  const places = splitLocations(wanted)
+  if (places.length === 0) return true
   const loc = normalizeText(jobLocation)
-  // hasOwn: kueri seperti "constructor" atau "toString" tidak boleh membaca properti bawaan Object.
-  const candidates = Object.hasOwn(LOCATION_ALIASES, w) ? LOCATION_ALIASES[w] : [w]
-  return candidates.some((c) => hasTerm(loc, c))
+  if (places.some((p) => matchesPlace(loc, p))) return true
+  return places.length > 1 && places.some((p) => INDONESIAN_PLACES.has(p)) && isCountryLevelLocation(loc)
 }
 
 /**
@@ -173,22 +256,60 @@ export function matchScoreOf(r: { score: number; maxWeight: number }): number | 
   return Math.min(100, Math.max(0, Math.round(r.score)))
 }
 
-/** Tebak tingkat pengalaman dari judul/deskripsi. */
-export function guessExperienceLevel(title: string, content = ''): string {
+/**
+ * Tingkat pengalaman yang TERTULIS di judul/deskripsi (intern, junior, lead, senior, atau mid-level eksplisit),
+ * atau null bila tidak ada petunjuk. Dipakai untuk membedakan "diketahui" dari tebakan bawaan 'mid'.
+ */
+export function detectExperienceLevel(title: string, content = ''): string | null {
   const text = `${title} ${content}`.toLowerCase()
   if (/\b(intern|internship|magang)\b/.test(text)) return 'intern'
   if (/\b(junior|jr\.?|fresh graduate|entry)\b/.test(text)) return 'junior'
   if (/\b(principal|lead|head|manager)\b/.test(text)) return 'lead'
   if (/\b(senior|sr\.?)\b/.test(text)) return 'senior'
-  return 'mid'
+  if (/\b(mid[\s-]?level|middle[\s-]?level)\b/.test(text)) return 'mid'
+  return null
 }
 
-/** Normalisasi tipe kerja ke enum tabel jobs: 'on-site' | 'hybrid' | 'remote'. */
-export function normalizeWorkType(...hints: Array<string | boolean | undefined | null>): 'on-site' | 'hybrid' | 'remote' {
+/** Tebak tingkat pengalaman dari judul/deskripsi. */
+export function guessExperienceLevel(title: string, content = ''): string {
+  return detectExperienceLevel(title, content) ?? 'mid'
+}
+
+/**
+ * Kolom tingkat pengalaman untuk JobPosting: nilai tetap berupa tebakan ('mid' bila tanpa petunjuk) supaya kolom
+ * enum tabel jobs tidak berubah, ditambah penanda `experience_level_known` untuk filter pengguna.
+ */
+export function experienceFields(title: string, content = ''): { experience_level: string; experience_level_known: boolean } {
+  const detected = detectExperienceLevel(title, content)
+  return { experience_level: detected ?? 'mid', experience_level_known: detected !== null }
+}
+
+const ONSITE_HINT = /\bon[\s-]?site\b|\bonsite\b|\bin[\s-]office\b|\bwork from office\b|\bwfo\b|\bdi kantor\b/
+
+/**
+ * Tipe kerja yang TERTULIS pada petunjuk ('hybrid', 'remote', atau 'on-site' eksplisit), atau null bila tidak ada
+ * petunjuk. Urutan prioritas sama dengan normalizeWorkType: hybrid, lalu remote, lalu on-site.
+ */
+export function detectWorkType(...hints: Array<string | boolean | undefined | null>): 'on-site' | 'hybrid' | 'remote' | null {
   const text = hints.map((h) => (typeof h === 'boolean' ? (h ? 'remote' : '') : h ?? '')).join(' ').toLowerCase()
   if (text.includes('hybrid')) return 'hybrid'
   if (text.includes('remote') || text.includes('work from home') || text.includes('wfh')) return 'remote'
-  return 'on-site'
+  if (ONSITE_HINT.test(text)) return 'on-site'
+  return null
+}
+
+/** Normalisasi tipe kerja ke enum tabel jobs: 'on-site' | 'hybrid' | 'remote'. Tanpa petunjuk bernilai 'on-site'. */
+export function normalizeWorkType(...hints: Array<string | boolean | undefined | null>): 'on-site' | 'hybrid' | 'remote' {
+  return detectWorkType(...hints) ?? 'on-site'
+}
+
+/**
+ * Kolom tipe kerja untuk JobPosting: `work_type` tetap 'on-site' bila tanpa petunjuk (enum tabel jobs tidak berubah),
+ * dan `work_type_known` false menandai bahwa nilai itu hanya bawaan, bukan data dari sumber.
+ */
+export function workTypeFields(...hints: Array<string | boolean | undefined | null>): { work_type: 'on-site' | 'hybrid' | 'remote'; work_type_known: boolean } {
+  const detected = detectWorkType(...hints)
+  return { work_type: detected ?? 'on-site', work_type_known: detected !== null }
 }
 
 /** Normalisasi tipe pekerjaan ke nilai yang diterima tabel jobs. */

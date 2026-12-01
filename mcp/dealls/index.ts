@@ -1,5 +1,6 @@
 import { BaseMCPClient, JobPosting, MCPResponse, SearchParams } from '../shared/types.js'
-import { guessExperienceLevel, normalizeJobType, normalizeWorkType } from '../shared/utils.js'
+import { experienceFields, normalizeJobType, workTypeFields } from '../shared/utils.js'
+import { searchWithTokenFallback } from '../shared/token-fallback.js'
 import { salaryFields, sanitizeSalary } from '../../services/salary.js'
 
 /**
@@ -50,10 +51,10 @@ export function normalizeDeallsJob(item: any): JobPosting | null {
     description,
     url: `${SITE}/loker/${path}`,
     posted_at: item.publishedAt || item.createdAt || undefined,
-    experience_level: guessExperienceLevel(title),
+    ...experienceFields(title),
     // employmentTypes memakai camelCase (fullTime, partTime, internship); pisahkan agar normalizeJobType mengenalinya.
     job_type: normalizeJobType(types.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()),
-    work_type: normalizeWorkType(workplace, location),
+    ...workTypeFields(workplace, location),
     ...(salary
       ? { salary_range: `IDR ${salary.min.toLocaleString('id-ID')} - ${salary.max.toLocaleString('id-ID')} / month`, ...salaryFields(salary) }
       : {}),
@@ -72,20 +73,27 @@ export class DeallsMCPClient extends BaseMCPClient {
 
   async searchJobs(params: SearchParams): Promise<MCPResponse> {
     try {
-      const url = new URL(DEALLS_API)
-      url.searchParams.set('page', String(Math.max(params.page ?? 1, 1)))
-      url.searchParams.set('limit', String(Math.min(Math.max(params.limit ?? 30, 1), 50)))
-      url.searchParams.set('sortParam', 'mostRelevant')
-      url.searchParams.set('sortBy', 'asc')
-      if (params.keywords) url.searchParams.set('search', params.keywords)
+      let totalAvailable: number | null = null
+      const fetchOnce = async (query: string | undefined): Promise<JobPosting[]> => {
+        const url = new URL(DEALLS_API)
+        url.searchParams.set('page', String(Math.max(params.page ?? 1, 1)))
+        url.searchParams.set('limit', String(Math.min(Math.max(params.limit ?? 30, 1), 50)))
+        url.searchParams.set('sortParam', 'mostRelevant')
+        url.searchParams.set('sortBy', 'asc')
+        if (query) url.searchParams.set('search', query)
 
-      const data = await this.fetch(url.href, { headers: { Origin: SITE, Referer: `${SITE}/` } })
-      const docs = data?.data?.docs
-      if (!Array.isArray(docs)) {
-        throw new Error(`respons Dealls tidak berisi data.docs (keys: ${Object.keys(data ?? {}).join(',')})`)
+        const data = await this.fetch(url.href, { headers: { Origin: SITE, Referer: `${SITE}/` } })
+        const docs = data?.data?.docs
+        if (!Array.isArray(docs)) {
+          throw new Error(`respons Dealls tidak berisi data.docs (keys: ${Object.keys(data ?? {}).join(',')})`)
+        }
+        // Total dari kueri utuh (panggilan pertama) saja; total per kata tidak mewakili pencarian pengguna.
+        if (query === params.keywords) totalAvailable = data.data.totalDocs ?? null
+        return docs.map(normalizeDeallsJob).filter(Boolean) as JobPosting[]
       }
-      const jobs = docs.map(normalizeDeallsJob).filter(Boolean) as JobPosting[]
-      return { success: true, data: { jobs, total: jobs.length, totalAvailable: data.data.totalDocs ?? null } }
+      // Kueri utuh kosong -> ulangi per kata (maks. 3 permintaan tambahan), lihat searchWithTokenFallback.
+      const { jobs, mode } = await searchWithTokenFallback(params.keywords, fetchOnce)
+      return { success: true, data: { jobs, total: jobs.length, totalAvailable: mode === 'full' ? totalAvailable : null, keywordMode: mode } }
     } catch (error: any) {
       return { success: false, error: `dealls: ${error.message}` }
     }

@@ -1,6 +1,6 @@
 import { BaseMCPClient, JobPosting, MCPResponse, SearchParams } from '../shared/types.js'
 import { getOrFetchBoardPayload } from '../shared/board-cache.js'
-import { guessExperienceLevel, htmlToText, matchesKeywords, normalizeJobType, normalizeWorkType } from '../shared/utils.js'
+import { experienceFields, htmlToText, matchesKeywords, normalizeJobType, workTypeFields } from '../shared/utils.js'
 
 /**
  * Lever Postings API (publik, tanpa API key).
@@ -28,9 +28,9 @@ export function normalizeLeverPosting(job: any, board: string, companyName?: str
     url: job.hostedUrl || job.applyUrl,
     apply_url: job.applyUrl || job.hostedUrl,
     posted_at: job.createdAt ? new Date(job.createdAt).toISOString() : undefined,
-    experience_level: guessExperienceLevel(job.text, description),
+    ...experienceFields(job.text, description),
     job_type: normalizeJobType(job.categories?.commitment),
-    work_type: normalizeWorkType(job.workplaceType, location),
+    ...workTypeFields(job.workplaceType, location),
     requirements,
     platform: 'lever',
     board,

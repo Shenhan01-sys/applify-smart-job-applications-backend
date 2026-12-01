@@ -1,6 +1,6 @@
 import { BaseMCPClient, JobPosting, MCPResponse, SearchParams } from '../shared/types.js'
 import { getOrFetchBoardPayload } from '../shared/board-cache.js'
-import { guessExperienceLevel, htmlToText, matchesKeywords, normalizeJobType, normalizeWorkType } from '../shared/utils.js'
+import { experienceFields, htmlToText, matchesKeywords, normalizeJobType, workTypeFields } from '../shared/utils.js'
 
 /**
  * Ashby public Job Posting API (terdokumentasi, tanpa API key). Menggantikan
@@ -47,9 +47,9 @@ export function normalizeAshbyJob(job: any, board: string, companyName?: string)
     url: job.jobUrl || job.applyUrl,
     apply_url: job.applyUrl || job.jobUrl,
     posted_at: job.publishedAt,
-    experience_level: guessExperienceLevel(job.title, description),
+    ...experienceFields(job.title, description),
     job_type: normalizeJobType(job.employmentType),
-    work_type: normalizeWorkType(job.workplaceType, job.isRemote === true && !job.workplaceType ? 'remote' : ''),
+    ...workTypeFields(job.workplaceType, job.isRemote === true && !job.workplaceType ? 'remote' : ''),
     ...salary,
     platform: 'ashby',
     board,

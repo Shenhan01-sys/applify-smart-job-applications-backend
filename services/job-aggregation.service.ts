@@ -1,12 +1,14 @@
 import { mcpRegistry, BoardEntry } from './mcp-registry.js'
 import { JobPosting } from '../mcp/shared/types.js'
-import { mapWithConcurrency, matchScoreOf, matchesKeywords, matchesLocation, relevanceScore } from '../mcp/shared/utils.js'
+import { compareKeywordScore, keywordScore, mapWithConcurrency, matchScoreOf, matchesKeywords, matchesLocation, relevanceScore } from '../mcp/shared/utils.js'
 import { rankJobC1, type RankBreakdown } from './job-ranking.service.js'
 
 /**
  * Job Aggregation Service — mengagregasi lowongan lintas sumber (klien MCP),
  * menormalkan, memfilter lokasi/kata kunci, menghapus duplikat, dan
  * memeringkat dengan skor relevansi deterministik (weighted keyword overlap).
+ * Kata kunci bersifat relevansi, bukan AND: lowongan yang cocok sebagian tetap lolos, dan yang cocok dengan semua
+ * token diurutkan paling atas (lihat keywordScore dan byKeywordThenRelevance).
  *
  * Murni (tanpa akses DB) supaya bisa dipakai oleh API Fastify, MCP server,
  * worker, maupun skrip smoke test. Penyimpanan ke tabel `jobs` ada di
@@ -61,6 +63,10 @@ export interface RankedJob extends JobPosting {
    * kunci dan pengguna tidak punya skill (tidak ada yang dibandingkan). Disimpan oleh job-ingest.service.ts.
    */
   match_score: number | null
+  /** Skor kata kunci 0-100 (token di judul berbobot 3, di deskripsi 1), dasar urutan utama hasil pencarian. */
+  keyword_score?: number
+  /** True bila semua token kata kunci cocok (atau tanpa kata kunci). Lowongan seperti ini diurutkan paling atas. */
+  keyword_all_matched?: boolean
   matchedKeywords: string[]
   matchedSkills: string[]
 }
@@ -74,6 +80,8 @@ export interface SourceStat {
   afterFilter: number
   errors: string[]
   ms: number
+  /** True bila kueri utuh kosong di portal ini sehingga pencarian diulang per kata (lihat token-fallback.ts). */
+  tokenFallback?: boolean
 }
 
 export interface AggregateResult {
@@ -104,6 +112,16 @@ export const byRelevanceThenDate = (a: RankedJob, b: RankedJob) => {
   if (br !== null) return 1
   return b.relevance - a.relevance || timeOf(b.posted_at) - timeOf(a.posted_at)
 }
+
+/**
+ * Urutan hasil pencarian: kecocokan kata kunci lebih dulu (cocok semua token, lalu skor judul > deskripsi),
+ * baru urutan lama (skor C1, relevansi legacy, tanggal) sebagai penentu bila kecocokan kata kunci sama.
+ */
+export const byKeywordThenRelevance = (a: RankedJob, b: RankedJob) =>
+  compareKeywordScore(
+    { all: a.keyword_all_matched ?? true, score: a.keyword_score ?? 0 },
+    { all: b.keyword_all_matched ?? true, score: b.keyword_score ?? 0 },
+  ) || byRelevanceThenDate(a, b)
 
 export async function aggregateJobs(params: AggregateParams): Promise<AggregateResult> {
   const t0 = Date.now()
@@ -144,7 +162,7 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
       stat.boards = boards.map((b) => b.slug)
       if (boards.length === 0) stat.errors.push('tidak ada papan (company) terdaftar untuk sumber ini')
       await mapWithConcurrency(boards, 3, async (board) => {
-        const res = await client.searchJobs({ keywords, company: board.slug, limit: 50 })
+        const res = await client.searchJobs({ keywords, company: board.slug, location: locFilter, limit: 50 })
         if (!res.success) {
           stat.errors.push(res.error || `gagal: ${board.slug}`)
           return
@@ -163,6 +181,7 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
           break
         }
         const got = (res.data?.jobs ?? []) as JobPosting[]
+        if (res.data?.keywordMode === 'tokens') stat.tokenFallback = true
         raw.push(...got)
         if (got.length === 0) break
       }
@@ -173,8 +192,10 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
       .filter((j) => matchesLocation(j.location, locFilter))
       // Sumber 'board' umumnya memfilter kata kunci di server, kecuali ATS (seluruh isi papan) dan Glints
       // (fallback browser/pencarian Glints sering melonggarkan kata kunci — audit 47.3 P1-02).
+      // matchesKeywords bersifat longgar (cukup satu token cocok); urutan ditentukan keywordScore di bawah.
       .filter((j) => (client.kind !== 'ats' && platform !== 'glints') || matchesKeywords(j, keywords))
       .map((j) => {
+        const kw = keywordScore(j, keywords)
         const legacy = relevanceScore(j, keywords, params.skills ?? [])
         const c1 = rankJobC1(j, {
           keywords,
@@ -195,12 +216,14 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
           scoreReasons: c1.reasons,
           score_breakdown: c1.breakdown,
           match_score: matchScoreOf(legacy),
+          keyword_score: kw.score,
+          keyword_all_matched: kw.all,
           matchedKeywords: c1.matchedKeywords,
           matchedSkills: c1.matchedSkills,
         }
       })
       // Peringkat dulu, baru dipotong, supaya yang tersisa adalah lowongan paling relevan per sumber.
-      .sort(byRelevanceThenDate)
+      .sort(byKeywordThenRelevance)
       .slice(0, client.requiresCompany ? limit : limit * pages)
     stat.afterFilter = kept.length
     stat.ms = Date.now() - s0
@@ -217,7 +240,7 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
       seen.add(key)
       return true
     })
-    .sort(byRelevanceThenDate)
+    .sort(byKeywordThenRelevance)
 
   stats.sort((a, b) => platforms.indexOf(a.platform) - platforms.indexOf(b.platform))
   return {

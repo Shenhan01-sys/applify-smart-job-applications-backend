@@ -1,5 +1,5 @@
 import { BaseMCPClient, JobPosting, MCPResponse, SearchParams } from '../shared/types.js'
-import { guessExperienceLevel, htmlToText, matchesKeywords, normalizeJobType, normalizeWorkType, mapWithConcurrency } from '../shared/utils.js'
+import { compareKeywordScore, experienceFields, htmlToText, keywordScore, mapWithConcurrency, matchesKeywords, matchesLocation, normalizeJobType, workTypeFields } from '../shared/utils.js'
 
 /**
  * SmartRecruiters — ATS global dengan Posting API publik resmi (tanpa API key).
@@ -59,9 +59,9 @@ export function normalizeSmartRecruitersPosting(j: any, board: string): JobPosti
     apply_url: url,
     posted_at: j.releasedDate || undefined,
     // 47.3 P2-02: normalkan experience_level melalui guessExperienceLevel agar tidak menyimpan label mentah tak standar.
-    experience_level: guessExperienceLevel(title, j.experienceLevel?.label ?? ''),
+    ...experienceFields(title, j.experienceLevel?.label ?? ''),
     job_type: normalizeJobType(j.typeOfEmployment?.label),
-    work_type: normalizeWorkType(loc.remote ? 'remote' : '', loc.hybrid ? 'hybrid' : ''),
+    ...workTypeFields(loc.remote ? 'remote' : '', loc.hybrid ? 'hybrid' : ''),
     platform: 'smartrecruiters',
     board,
     raw_data: { id, ref: j.ref ?? null, country: loc.country ?? null, department },
@@ -88,9 +88,15 @@ export class SmartRecruitersMCPClient extends BaseMCPClient {
         if (content.length < pageSize) break
       }
 
-      // Filter lokasi dilakukan di aggregator; di sini saring kata kunci pada judul/departemen
-      // lalu lengkapi deskripsi hanya untuk kandidat teratas (hemat request).
-      const candidates = all.filter((j) => matchesKeywords({ title: j.title, description: j.description }, params.keywords))
+      // Saring lokasi dan kata kunci (judul/departemen) dulu, urutkan menurut keywordScore, baru potong ke N teratas
+      // lalu lengkapi deskripsi hanya untuk kandidat itu (hemat request). Memotong sebelum filter lokasi atau tanpa
+      // urutan membuang lowongan yang justru paling cocok. sort() stabil: skor sama tetap berurutan seperti dari API.
+      const candidates = all
+        .filter((j) => matchesLocation(j.location, params.location))
+        .filter((j) => matchesKeywords({ title: j.title, description: j.description }, params.keywords))
+        .map((job) => ({ job, k: keywordScore({ title: job.title, description: job.description }, params.keywords) }))
+        .sort((a, b) => compareKeywordScore(a.k, b.k))
+        .map((c) => c.job)
       const top = candidates.slice(0, params.limit ?? DETAIL_LIMIT)
       await mapWithConcurrency(top, 4, async (job) => {
         try {

@@ -1,6 +1,7 @@
 import { BaseMCPClient, BROWSER_LIKE_USER_AGENT, JobPosting, MCPResponse, SearchParams } from '../shared/types.js'
-import { guessExperienceLevel, normalizeWorkType } from '../shared/utils.js'
+import { experienceFields, workTypeFields } from '../shared/utils.js'
 import { chromiumLaunchOptions } from '../shared/browser.js'
+import { searchWithTokenFallback } from '../shared/token-fallback.js'
 import { periodFromMode, salaryFields, sanitizeSalary, type ParsedSalary } from '../../services/salary.js'
 
 /**
@@ -76,9 +77,9 @@ export function normalizeGlintsJob(item: any): JobPosting | null {
     description,
     url: `${SITE}/id/opportunities/jobs/${encodeURIComponent(id)}`,
     posted_at: item.createdAt || undefined,
-    experience_level: guessExperienceLevel(title),
+    ...experienceFields(title),
     job_type: 'full-time',
-    work_type: normalizeWorkType(location),
+    ...workTypeFields(location),
     salary_range: formatSalary(item.salaries),
     ...salaryFields(glintsSalary(item.salaries)),
     platform: 'glints',
@@ -168,14 +169,15 @@ export class GlintsMCPClient extends BaseMCPClient {
     }
   }
 
-  async searchJobs(params: SearchParams): Promise<MCPResponse> {
+  /** Satu panggilan pencarian (fetch, lalu fallback browser). Melempar Error berawalan "glints:" bila gagal. */
+  private async searchOnce(params: SearchParams): Promise<{ jobs: JobPosting[]; hasMore: boolean | null; via: string }> {
     let json: any
     let via = 'fetch'
     try {
       json = await this.viaFetch(params)
     } catch (err: any) {
       if (process.env.GLINTS_BROWSER_FALLBACK === 'false') {
-        return { success: false, error: `glints: ${err.message}` }
+        throw new Error(`glints: ${err.message}`)
       }
       try {
         json = await withGlintsBrowserSlot(() =>
@@ -183,16 +185,39 @@ export class GlintsMCPClient extends BaseMCPClient {
         )
         via = 'browser'
       } catch (err2: any) {
-        return { success: false, error: `glints: fetch gagal (${err.message}); fallback browser gagal (${err2.message})` }
+        throw new Error(`glints: fetch gagal (${err.message}); fallback browser gagal (${err2.message})`)
       }
     }
     const list = json?.data?.searchJobsV3?.jobsInPage
     if (!Array.isArray(list)) {
       const msg = json?.errors?.[0]?.message || JSON.stringify(json ?? {}).slice(0, 160)
-      return { success: false, error: `glints: respons tidak terduga — ${msg}` }
+      throw new Error(`glints: respons tidak terduga — ${msg}`)
     }
     const jobs = list.map(normalizeGlintsJob).filter(Boolean) as JobPosting[]
-    return { success: true, data: { jobs, total: jobs.length, hasMore: json.data.searchJobsV3.hasMore ?? null, via } }
+    return { jobs, hasMore: json.data.searchJobsV3.hasMore ?? null, via }
+  }
+
+  async searchJobs(params: SearchParams): Promise<MCPResponse> {
+    try {
+      // Metadata (hasMore, via) dari panggilan pertama, yaitu kueri utuh pengguna.
+      const meta: { hasMore?: boolean | null; via?: string } = {}
+      // Kueri utuh kosong -> ulangi per kata (maks. 3 permintaan tambahan), lihat searchWithTokenFallback.
+      // Jalur browser (Chromium) mahal dan dibatasi MAX_GLINTS_BROWSER_CONCURRENCY: tidak diulang per kata.
+      const { jobs, mode } = await searchWithTokenFallback(params.keywords, async (query) => {
+        const res = await this.searchOnce({ ...params, keywords: query })
+        if (meta.via === undefined) {
+          meta.hasMore = res.hasMore
+          meta.via = res.via
+        }
+        return res.jobs
+      }, () => meta.via !== 'browser')
+      return {
+        success: true,
+        data: { jobs, total: jobs.length, hasMore: mode === 'full' ? meta.hasMore ?? null : null, via: meta.via ?? 'fetch', keywordMode: mode },
+      }
+    } catch (error: any) {
+      return { success: false, error: error.message }
+    }
   }
 
   async getJobDetails(_jobId: string): Promise<MCPResponse> {

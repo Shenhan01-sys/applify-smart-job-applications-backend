@@ -1,6 +1,6 @@
 import { BaseMCPClient, JobPosting, MCPResponse, SearchParams } from '../shared/types.js'
 import { getOrFetchBoardPayload } from '../shared/board-cache.js'
-import { guessExperienceLevel, htmlToText, matchesKeywords, normalizeJobType, normalizeWorkType } from '../shared/utils.js'
+import { experienceFields, htmlToText, matchesKeywords, normalizeJobType, workTypeFields } from '../shared/utils.js'
 
 /**
  * Workable widget API (publik, tanpa API key).
@@ -25,9 +25,9 @@ export function normalizeWorkableJob(job: any, board: string, companyName?: stri
     url,
     apply_url: url,
     posted_at: job.published_on || job.created_at,
-    experience_level: guessExperienceLevel(job.title, description),
+    ...experienceFields(job.title, description),
     job_type: normalizeJobType(job.employment_type),
-    work_type: normalizeWorkType(job.telecommuting ? 'remote' : '', location),
+    ...workTypeFields(job.telecommuting ? 'remote' : '', location),
     platform: 'workable',
     board,
     raw_data: { shortcode: job.shortcode ?? null, department: job.department ?? null },

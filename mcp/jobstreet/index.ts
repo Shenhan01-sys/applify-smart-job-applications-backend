@@ -1,5 +1,6 @@
 import { BaseMCPClient, JobPosting, MCPResponse, SearchParams } from '../shared/types.js'
-import { guessExperienceLevel, htmlToText, normalizeJobType, normalizeWorkType } from '../shared/utils.js'
+import { experienceFields, htmlToText, normalizeJobType, splitLocations, workTypeFields } from '../shared/utils.js'
+import { searchWithTokenFallback } from '../shared/token-fallback.js'
 import { parseSalaryLabel, salaryFields } from '../../services/salary.js'
 
 /**
@@ -44,9 +45,9 @@ export function normalizeJobStreetItem(item: any): JobPosting | null {
     description,
     url: `${ORIGIN}/id/job/${encodeURIComponent(id)}`,
     posted_at: item.listingDate || undefined,
-    experience_level: guessExperienceLevel(title, description),
+    ...experienceFields(title, description),
     job_type: normalizeJobType(workTypes),
-    work_type: normalizeWorkType(arrangement, location),
+    ...workTypeFields(arrangement, location),
     salary_range: item.salaryLabel || undefined,
     ...salaryFields(parseSalaryLabel(item.salaryLabel)),
     platform: 'jobstreet',
@@ -63,25 +64,34 @@ export class JobStreetMCPClient extends BaseMCPClient {
 
   async searchJobs(params: SearchParams): Promise<MCPResponse> {
     try {
-      const url = new URL(JOBSTREET_API)
-      url.searchParams.set('siteKey', 'ID-Main')
-      if (params.keywords) url.searchParams.set('keywords', params.keywords)
-      // "Indonesia" bukan filter kota yang dikenali SEEK — biarkan kosong (sudah ID-Main).
-      if (params.location && !/^indonesia$/i.test(params.location.trim())) {
-        url.searchParams.set('where', params.location)
-      }
-      url.searchParams.set('pageSize', String(Math.min(Math.max(params.limit ?? 30, 1), 100)))
-      url.searchParams.set('page', String(Math.max(params.page ?? 1, 1)))
-      url.searchParams.set('locale', 'id-ID')
+      let totalAvailable: number | null = null
+      const fetchOnce = async (query: string | undefined): Promise<JobPosting[]> => {
+        const url = new URL(JOBSTREET_API)
+        url.searchParams.set('siteKey', 'ID-Main')
+        if (query) url.searchParams.set('keywords', query)
+        // "Indonesia" bukan filter kota yang dikenali SEEK — biarkan kosong (sudah ID-Main).
+        // Daftar beberapa kota ("Yogyakarta, Jakarta, Medan") juga tidak dikirim: `where` untuk satu lokasi,
+        // bukan daftar. Aggregator menyaring per kota sesudahnya (lihat matchesLocation).
+        if (params.location && !/^indonesia$/i.test(params.location.trim()) && splitLocations(params.location).length <= 1) {
+          url.searchParams.set('where', params.location)
+        }
+        url.searchParams.set('pageSize', String(Math.min(Math.max(params.limit ?? 30, 1), 100)))
+        url.searchParams.set('page', String(Math.max(params.page ?? 1, 1)))
+        url.searchParams.set('locale', 'id-ID')
 
-      const data = await this.fetch(url.href, {
-        headers: { 'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8', Referer: `${ORIGIN}/id/jobs` },
-      })
-      if (!data || !Array.isArray(data.data)) {
-        throw new Error(`respons SEEK v5 tidak berisi array data (keys: ${Object.keys(data ?? {}).join(',')})`)
+        const data = await this.fetch(url.href, {
+          headers: { 'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8', Referer: `${ORIGIN}/id/jobs` },
+        })
+        if (!data || !Array.isArray(data.data)) {
+          throw new Error(`respons SEEK v5 tidak berisi array data (keys: ${Object.keys(data ?? {}).join(',')})`)
+        }
+        // Total dari kueri utuh (panggilan pertama) saja; total per kata tidak mewakili pencarian pengguna.
+        if (query === params.keywords) totalAvailable = data.totalCount ?? null
+        return data.data.map(normalizeJobStreetItem).filter(Boolean) as JobPosting[]
       }
-      const jobs = data.data.map(normalizeJobStreetItem).filter(Boolean) as JobPosting[]
-      return { success: true, data: { jobs, total: jobs.length, totalAvailable: data.totalCount ?? null } }
+      // Kueri utuh kosong -> ulangi per kata (maks. 3 permintaan tambahan), lihat searchWithTokenFallback.
+      const { jobs, mode } = await searchWithTokenFallback(params.keywords, fetchOnce)
+      return { success: true, data: { jobs, total: jobs.length, totalAvailable: mode === 'full' ? totalAvailable : null, keywordMode: mode } }
     } catch (error: any) {
       return { success: false, error: `jobstreet: ${error.message}` }
     }

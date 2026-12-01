@@ -130,8 +130,11 @@ export class AutomationService {
       if (blacklistCompanies.includes((j.company ?? '').toLowerCase())) return false
       const text = `${j.title} ${j.description}`.toLowerCase()
       if (blacklistWords.some((w: string) => text.includes(w))) return false
-      if (workTypes.length && j.work_type && !workTypes.includes(j.work_type)) return false
-      if (levels.length && j.experience_level && !levels.includes(j.experience_level)) return false
+      // Tipe kerja dan level hanya dipakai membuang lowongan bila nilainya DIKETAHUI dari sumber. Nilai bawaan
+      // ('on-site', 'mid') untuk lowongan tanpa petunjuk tidak boleh membuang lowongan dari filter remote/hybrid.
+      // Penanda kosong (klien lama) dianggap diketahui.
+      if (workTypes.length && j.work_type && j.work_type_known !== false && !workTypes.includes(j.work_type)) return false
+      if (levels.length && j.experience_level && j.experience_level_known !== false && !levels.includes(j.experience_level)) return false
       return true
     })
     result.total = result.jobs.length
@@ -143,6 +146,10 @@ export class AutomationService {
       keywords_source: keywordsSource,
       location,
       platforms: result.query.platforms,
+      // 'relevance': kata kunci dinilai per token (cocok sebagian lolos), bukan semua token wajib cocok.
+      keyword_mode: 'relevance',
+      // Portal yang kueri utuhnya kosong sehingga pencarian diulang per kata.
+      token_fallback: result.stats.filter((s) => s.tokenFallback).map((s) => s.platform),
       results_count: result.total,
       stats: result.stats.map((s) => ({ platform: s.platform, fetched: s.fetched, kept: s.afterFilter, errors: s.errors.length })),
       ingest: ingest

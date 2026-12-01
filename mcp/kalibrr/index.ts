@@ -1,5 +1,6 @@
 import { BaseMCPClient, JobPosting, MCPResponse, SearchParams } from '../shared/types.js'
-import { guessExperienceLevel, htmlToText, normalizeJobType, normalizeWorkType } from '../shared/utils.js'
+import { experienceFields, htmlToText, normalizeJobType, workTypeFields } from '../shared/utils.js'
+import { searchWithTokenFallback } from '../shared/token-fallback.js'
 
 /**
  * Kalibrr (kalibrr.com) — portal lowongan Asia Tenggara, mayoritas lowongan Indonesia.
@@ -60,9 +61,9 @@ export function normalizeKalibrrJob(job: any): JobPosting | null {
     description,
     url,
     posted_at: job.activation_date || job.created_at || undefined,
-    experience_level: guessExperienceLevel(title, description),
+    ...experienceFields(title, description),
     job_type: normalizeJobType(job.tenure || job.employment_type),
-    work_type: normalizeWorkType(job.is_work_from_home === true ? 'remote' : '', job.work_setup),
+    ...workTypeFields(job.is_work_from_home === true ? 'remote' : '', job.work_setup),
     ...(salary_min ? { salary_min } : {}),
     ...(salary_max ? { salary_max } : {}),
     ...(salary_currency ? { salary_currency } : {}),
@@ -82,21 +83,28 @@ export class KalibrrMCPClient extends BaseMCPClient {
     try {
       const pageSize = Math.min(Math.max(params.limit ?? 50, 1), 100)
       const page = Math.max(params.page ?? 1, 1)
-      const url = new URL(KALIBRR_API)
-      url.searchParams.set('limit', String(pageSize))
-      url.searchParams.set('offset', String((page - 1) * pageSize))
-      if (params.keywords) url.searchParams.set('text', params.keywords)
-      // Kalibrr melokalisasi hasil berdasarkan IP peminta (dari Railway hasilnya Filipina).
-      // country=Indonesia mengunci hasil ke lowongan Indonesia: dari IP Indonesia 57 hasil dengan 7 Filipina
-      // menjadi 50 hasil semuanya Indonesia (diverifikasi 2026-11-19). country_code=ID tidak berpengaruh.
-      url.searchParams.set('country', 'Indonesia')
+      let totalAvailable: number | null = null
+      const fetchOnce = async (query: string | undefined): Promise<JobPosting[]> => {
+        const url = new URL(KALIBRR_API)
+        url.searchParams.set('limit', String(pageSize))
+        url.searchParams.set('offset', String((page - 1) * pageSize))
+        if (query) url.searchParams.set('text', query)
+        // Kalibrr melokalisasi hasil berdasarkan IP peminta (dari Railway hasilnya Filipina).
+        // country=Indonesia mengunci hasil ke lowongan Indonesia: dari IP Indonesia 57 hasil dengan 7 Filipina
+        // menjadi 50 hasil semuanya Indonesia (diverifikasi 2026-11-19). country_code=ID tidak berpengaruh.
+        url.searchParams.set('country', 'Indonesia')
 
-      const data = await this.fetch(url.href, { headers: { Referer: `${SITE}/job-board` } })
-      if (!data || !Array.isArray(data.jobs)) {
-        throw new Error(`respons Kalibrr tidak berisi array jobs (keys: ${Object.keys(data ?? {}).join(',')})`)
+        const data = await this.fetch(url.href, { headers: { Referer: `${SITE}/job-board` } })
+        if (!data || !Array.isArray(data.jobs)) {
+          throw new Error(`respons Kalibrr tidak berisi array jobs (keys: ${Object.keys(data ?? {}).join(',')})`)
+        }
+        // Total dari kueri utuh (panggilan pertama) saja; total per kata tidak mewakili pencarian pengguna.
+        if (query === params.keywords) totalAvailable = data.count ?? null
+        return data.jobs.map(normalizeKalibrrJob).filter(Boolean) as JobPosting[]
       }
-      const jobs = data.jobs.map(normalizeKalibrrJob).filter(Boolean) as JobPosting[]
-      return { success: true, data: { jobs, total: jobs.length, totalAvailable: data.count ?? null } }
+      // Kueri utuh kosong -> ulangi per kata (maks. 3 permintaan tambahan), lihat searchWithTokenFallback.
+      const { jobs, mode } = await searchWithTokenFallback(params.keywords, fetchOnce)
+      return { success: true, data: { jobs, total: jobs.length, totalAvailable: mode === 'full' ? totalAvailable : null, keywordMode: mode } }
     } catch (error: any) {
       return { success: false, error: `kalibrr: ${error.message}` }
     }

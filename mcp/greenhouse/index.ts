@@ -1,6 +1,6 @@
 import { BaseMCPClient, JobPosting, MCPResponse, SearchParams } from '../shared/types.js'
 import { getOrFetchBoardPayload } from '../shared/board-cache.js'
-import { guessExperienceLevel, htmlToText, jobTypeFromTitle, matchesKeywords, normalizeWorkType } from '../shared/utils.js'
+import { experienceFields, htmlToText, jobTypeFromTitle, matchesKeywords, workTypeFields } from '../shared/utils.js'
 
 /**
  * Greenhouse Job Board API (publik, tanpa API key).
@@ -42,9 +42,9 @@ export function normalizeGreenhouseJob(job: any, board: string, companyName?: st
     url: job.absolute_url,
     apply_url: greenhouseApplyUrl(board, job.id, job.absolute_url) ?? job.absolute_url,
     posted_at: job.updated_at,
-    experience_level: guessExperienceLevel(job.title, description),
+    ...experienceFields(job.title, description),
     job_type: jobTypeFromTitle(job.title),
-    work_type: normalizeWorkType(location),
+    ...workTypeFields(location),
     platform: 'greenhouse',
     board,
     raw_data: { id: job.id, board },

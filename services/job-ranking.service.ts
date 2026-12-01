@@ -227,7 +227,8 @@ function computeSalaryScore(job: JobPosting, desiredSalary?: number | null): { s
 function computeWorkTypeScore(job: JobPosting, preferredWorkTypes?: string[]): { score: number | null; reason: string | null } {
   const jobWt = normalizeText(job.work_type)
   // Tipe kerja lowongan kosong: tidak ada dasar menilai, baik dengan maupun tanpa preferensi pengguna.
-  if (!jobWt) return { score: null, reason: null }
+  // work_type_known === false berarti 'on-site' hanya bawaan (sumber tidak menyebut tipe kerja): sama dengan kosong.
+  if (!jobWt || job.work_type_known === false) return { score: null, reason: null }
   const prefs = (preferredWorkTypes ?? []).map((w) => normalizeText(w)).filter(Boolean)
   if (prefs.length > 0) {
     if (prefs.includes(jobWt)) {

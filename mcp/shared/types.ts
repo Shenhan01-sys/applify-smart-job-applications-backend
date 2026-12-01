@@ -9,8 +9,18 @@ export interface JobPosting {
   url: string
   posted_at?: string
   experience_level?: string
+  /**
+   * False bila `experience_level` hanya tebakan bawaan ('mid') karena sumber tidak menyebut tingkat pengalaman.
+   * Kosong dianggap diketahui. Dipakai filter pengguna; kolom basis data tetap menyimpan nilai bawaannya.
+   */
+  experience_level_known?: boolean
   job_type?: string
   work_type?: string
+  /**
+   * False bila `work_type` hanya bawaan ('on-site') karena sumber tidak menyebut tipe kerja. Kosong dianggap
+   * diketahui. Dipakai filter pengguna; kolom basis data tetap menyimpan nilai bawaannya.
+   */
+  work_type_known?: boolean
   /** Teks gaji apa adanya dari sumber (untuk tampilan). Angka terstruktur ada di salary_min/max di bawah. */
   salary_range?: string
   /** Gaji terstruktur (diisi bila sumber memberi angka atau teks gaji yang terbaca; lihat services/salary.ts). */

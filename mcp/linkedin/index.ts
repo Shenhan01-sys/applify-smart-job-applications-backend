@@ -139,6 +139,8 @@ export class LinkedInMCPClient extends BaseMCPClient {
           description: '',
           url: j.url,
           work_type: j.location?.toLowerCase().includes('remote') ? 'remote' : 'on-site',
+          // 'on-site' di sini hanya bawaan: kartu pencarian LinkedIn tidak menyebut tipe kerja selain remote.
+          work_type_known: !!j.location?.toLowerCase().includes('remote'),
           platform: 'linkedin',
           raw_data: j,
         }))
