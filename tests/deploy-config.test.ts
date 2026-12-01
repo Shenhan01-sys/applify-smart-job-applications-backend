@@ -213,11 +213,16 @@ test('api/index.ts: listen di 0.0.0.0 dengan PORT dari env, /health ada, tanpa l
   assert.doesNotMatch(code, /url:\s*'http:\/\/localhost:4000'/)
 })
 
-test('railway.toml backend: builder Dockerfile dan healthcheck ke /health yang memang ada di api/index.ts', () => {
-  const t = noComments(read('railway.toml'))
-  assert.match(t, /builder = "DOCKERFILE"/)
-  assert.match(t, /healthcheckPath = "\/health"/)
+// Config as Code (railway.toml) diganti IaC `.railway/railway.ts` pada 1 Desember 2026 (deprecated di Railway).
+test('IaC Railway backend: builder Dockerfile dan healthcheck ke /health yang memang ada di api/index.ts', () => {
+  const t = noComments(read('.railway/railway.ts'))
+  assert.match(t, /export const partial = "backend"/)
+  assert.match(t, /builder: "DOCKERFILE"/)
+  assert.match(t, /healthcheck: "\/health"/)
+  assert.match(t, /variables: \{ managed: false \}/, 'variabel dan rahasia tidak dikelola dari file')
   assert.match(read('api/index.ts'), /app\.get\('\/health'/)
+  assert.throws(() => read('railway.toml'), 'railway.toml lama tidak boleh kembali')
+  assert.ok(read('.dockerignore').split('\n').map((l) => l.trim()).includes('.railway'))
 })
 
 test('docker-compose backend: tanpa layanan worker yang salah dan tanpa Redis terbuka (F6, F7)', () => {
