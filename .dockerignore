@@ -20,3 +20,6 @@ ssl
 Dockerfile
 .dockerignore
 docker-compose.yml
+
+# Konfigurasi Railway (IaC) tidak dibutuhkan image; diterapkan lewat railway config apply.
+.railway
