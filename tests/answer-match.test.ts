@@ -290,3 +290,24 @@ test('OTO-16: gaji bukan nol dengan mata uang berbeda tetap ditahan, dan hanya a
   for (const zero of ['0', 'IDR 0', 'Rp 0', 'Rp. 0', '0.00', ' 0 ']) assert.equal(isZeroSalaryAnswer(zero), true, zero)
   for (const other of ['none', 'tidak ada', '10', '0 - 5 juta', '', null]) assert.equal(isZeroSalaryAnswer(other), false, String(other))
 })
+
+// OTO-07 (1 Desember 2026): negara profil dikirim ke ekstensi untuk memutus seri pilihan lokasi di dropdown pencarian.
+test('OTO-07: rencana membawa countryHints dari negara profil, dan tidak ada bila profil tanpa negara', async () => {
+  const plan = async (location: string | null) => {
+    const store = makeExtensionTestDb({
+      jobs: [{ id: 'job-c', title: 'Engineer', company: 'Acme', description: '', location: 'Remote' }],
+      profiles: [{ id: USER_ID, full_name: 'Hans Gunawan', location }],
+    })
+    const planner = new ExtensionPlanner(async () => ({ model: 'mock:test', text: '{"actions":[]}' }))
+    return planner.planForm({
+      db: store.db,
+      userId: USER_ID,
+      jobId: 'job-c',
+      pageUrl: 'https://job-boards.greenhouse.io/acme/jobs/1',
+      rawControls: [{ controlId: 'c_loc', kind: 'text', label: 'Location (City)', required: false }],
+    })
+  }
+  assert.deepEqual((await plan('Kuala Lumpur, Malaysia')).countryHints, ['malaysia'])
+  assert.deepEqual((await plan('Jakarta, Indonesia')).countryHints, ['indonesia'])
+  assert.equal('countryHints' in (await plan(null)), false)
+})

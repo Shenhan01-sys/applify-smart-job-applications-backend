@@ -220,6 +220,11 @@ export interface PlanExtensionResult {
   aiError: 'ai_failed' | null
   model: string | null
   /**
+   * Negara profil (huruf kecil) untuk memutus seri pilihan lokasi di dropdown pencarian ekstensi (OTO-07). Hanya ada
+   * bila profil punya negara; tanpa field ini ekstensi memakai bawaan produk (Indonesia).
+   */
+  countryHints?: string[]
+  /**
    * Baris profil (pendidikan, pengalaman kerja) untuk bagian berulang yang diminta ekstensi lewat `repeatableSections`.
    * Hanya ada bila diminta, bukan putaran kedua, dan profil punya barisnya. Tanpa AI dan tanpa nilai karangan.
    */
@@ -2442,6 +2447,7 @@ export class ExtensionPlanner {
       pendingQuestions,
       aiError,
       model: usedModel,
+      ...(tokens.country ? { countryHints: [tokens.country.toLowerCase()] } : {}),
       ...(repeatable ? { repeatableSections: repeatable } : {}),
     }
   }
