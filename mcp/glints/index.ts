@@ -1,5 +1,5 @@
 import { BaseMCPClient, BROWSER_LIKE_USER_AGENT, JobPosting, MCPResponse, SearchParams } from '../shared/types.js'
-import { experienceFields, workTypeFields } from '../shared/utils.js'
+import { experienceFields, matchesKeywords, workTypeFields } from '../shared/utils.js'
 import { chromiumLaunchOptions } from '../shared/browser.js'
 import { searchWithTokenFallback } from '../shared/token-fallback.js'
 import { periodFromMode, salaryFields, sanitizeSalary, type ParsedSalary } from '../../services/salary.js'
@@ -88,6 +88,15 @@ export function normalizeGlintsJob(item: any): JobPosting | null {
 }
 
 /** Batas konkurensi fallback Chromium Glints agar permintaan serentak tidak memicu lonjakan memori (47.3 P1-02). */
+/**
+ * Hasil fetch Glints adalah umpan: ada kata kunci, ada lowongan, tetapi tidak satu pun judulnya memuat token kata kunci.
+ * Deskripsi lowongan Glints hanya ringkasan judul, jadi yang dinilai judulnya saja.
+ */
+export function isGlintsDecoy(jobs: readonly JobPosting[], keywords?: string): boolean {
+  if (!keywords?.trim() || jobs.length === 0) return false
+  return !jobs.some((j) => matchesKeywords({ title: j.title }, keywords))
+}
+
 export const MAX_GLINTS_BROWSER_CONCURRENCY = 1
 
 let activeBrowserRuns = 0
@@ -194,6 +203,23 @@ export class GlintsMCPClient extends BaseMCPClient {
       throw new Error(`glints: respons tidak terduga — ${msg}`)
     }
     const jobs = list.map(normalizeGlintsJob).filter(Boolean) as JobPosting[]
+    // Uji 1 Des 2026: permintaan server-ke-server mendapat 200 tetapi `SearchTerm` diabaikan, dan Glints membalas
+    // lowongan umpan yang sama untuk kueri apa pun (collection, call center, sales). Dari halaman glints.com body yang sama
+    // mengembalikan hasil yang benar. Bila tidak satu pun judul memuat kata kunci, jalur browser dicoba.
+    if (via === 'fetch' && isGlintsDecoy(jobs, params.keywords) && process.env.GLINTS_BROWSER_FALLBACK !== 'false') {
+      try {
+        const viaPage = await withGlintsBrowserSlot(() =>
+          this.browserRunner ? this.browserRunner(params) : this.viaBrowser(params),
+        )
+        const pageList = viaPage?.data?.searchJobsV3?.jobsInPage
+        if (Array.isArray(pageList)) {
+          const pageJobs = pageList.map(normalizeGlintsJob).filter(Boolean) as JobPosting[]
+          return { jobs: pageJobs, hasMore: viaPage.data.searchJobsV3.hasMore ?? null, via: 'browser' }
+        }
+      } catch {
+        // Browser gagal: hasil fetch tetap dikembalikan; filter kata kunci di agregator membuang lowongan umpan.
+      }
+    }
     return { jobs, hasMore: json.data.searchJobsV3.hasMore ?? null, via }
   }
 
