@@ -33,23 +33,37 @@ export const KEYWORDS_REQUIRED_MESSAGE =
 const MAX_DERIVED_TITLE_LENGTH = 60
 
 /**
- * Kata kunci cadangan dari profil untuk pengguna baru yang belum mengisi kata kunci: jabatan sekarang (atau
- * headline bila pendek, karena kolom jabatan sering kosong) lalu tiga skill dengan tingkat kemahiran tertinggi.
- * Kosong bila profil belum memuat salah satunya.
+ * Skill bahasa (Indonesian, English, Mandarin, ...) bukan kata kunci lowongan: "Indonesian" mencocokkan nama perusahaan
+ * seperti "PT Indonesian People Power" dan memenuhi hasil dengan lowongan pelayan dan koki (uji production 1 Des 2026).
+ */
+const LANGUAGE_SKILL_RE =
+  /^(?:bahasa\s+)?(?:indonesia|indonesian|english|inggris|mandarin|chinese|cina|japanese|jepang|korean|korea|arabic|arab|german|jerman|french|perancis|prancis|spanish|spanyol|javanese|jawa|sundanese|sunda|dutch|belanda|thai|vietnamese|malay|melayu|hindi|tagalog)(?:\s+(?:language|native|fluent))?$/i
+
+/**
+ * Jabatan yang layak jadi kata kunci: bagian sebelum keterangan ("Fullstack Developer (Magang) — ERP Pantau Dapur"
+ * menjadi "Fullstack Developer"). Kosong bila tetap terlalu panjang untuk disebut jabatan.
+ */
+export function cleanDerivedTitle(raw: unknown): string {
+  if (typeof raw !== 'string') return ''
+  const head = raw.replace(/\s+/g, ' ').split(/\s+[—–|]\s+|\s+-\s+|\s*\(|\s*,\s*/)[0].trim()
+  return head.length > 0 && head.length <= MAX_DERIVED_TITLE_LENGTH ? head : ''
+}
+
+/**
+ * Kata kunci cadangan dari profil untuk pengguna yang belum mengisi kata kunci: jabatan sekarang (`profiles.current_title`),
+ * atau jabatan pengalaman kerja terbaru bila kosong, lalu tiga skill dengan tingkat kemahiran tertinggi (skill bahasa
+ * dilewati). Kosong bila profil belum memuat salah satunya.
  */
 export function deriveKeywordsFromProfile(
-  profile: { current_title?: unknown; headline?: unknown } | null | undefined,
-  skillRows: Array<{ name?: unknown; proficiency_level?: unknown }> | null | undefined
+  profile: { current_title?: unknown } | null | undefined,
+  skillRows: Array<{ name?: unknown; proficiency_level?: unknown }> | null | undefined,
+  latestRoleTitle?: unknown
 ): string {
   const clean = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '')
-  let title = clean(profile?.current_title)
-  if (!title) {
-    const headline = clean(profile?.headline)
-    if (headline && headline.length <= MAX_DERIVED_TITLE_LENGTH) title = headline
-  }
+  const title = cleanDerivedTitle(profile?.current_title) || cleanDerivedTitle(latestRoleTitle)
   const topSkills = (skillRows ?? [])
     .map((r, index) => ({ name: clean(r?.name), level: Number(r?.proficiency_level ?? 0) || 0, index }))
-    .filter((r) => r.name)
+    .filter((r) => r.name && !LANGUAGE_SKILL_RE.test(r.name))
     .sort((a, b) => b.level - a.level || a.index - b.index)
     .slice(0, 3)
     .map((r) => r.name)
@@ -100,8 +114,21 @@ export class AutomationService {
     let keywords = fromRequest || fromSettings
     let keywordsSource: 'request' | 'settings' | 'profile' = fromRequest ? 'request' : 'settings'
     if (!keywords) {
-      const { data: profile } = await supabase.from('profiles').select('current_title, headline').eq('id', userId).maybeSingle()
-      keywords = deriveKeywordsFromProfile(profile, skillRows)
+      // Hanya kolom yang ada: `profiles` tidak punya `headline`. Memilihnya membuat kueri gagal, `data` null, dan jabatan
+      // tidak pernah ikut kata kunci (log scan production sampai 1 Des 2026 hanya memuat skill).
+      const [{ data: profile, error: profileError }, { data: roles }] = await Promise.all([
+        supabase.from('profiles').select('current_title').eq('id', userId).maybeSingle(),
+        supabase
+          .from('work_experiences')
+          .select('role_title, is_current, start_date')
+          .eq('user_id', userId)
+          .order('start_date', { ascending: false })
+          .limit(5),
+      ])
+      if (profileError) console.warn('[search] profil tidak terbaca untuk kata kunci:', profileError.message)
+      const roleRows = (roles ?? []) as Array<{ role_title?: unknown; is_current?: unknown }>
+      const latestRole = (roleRows.find((r) => r.is_current === true) ?? roleRows[0])?.role_title
+      keywords = deriveKeywordsFromProfile(profile, skillRows, latestRole)
       keywordsSource = 'profile'
     }
     if (!keywords) throw new SearchInputError(KEYWORDS_REQUIRED_MESSAGE, 'keywords_required')

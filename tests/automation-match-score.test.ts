@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FakeDb } from './helpers/fakeDb.ts'
-import { AutomationService, deriveKeywordsFromProfile, KEYWORDS_REQUIRED_MESSAGE, SearchInputError } from '../services/automation.service.ts'
+import { AutomationService, cleanDerivedTitle, deriveKeywordsFromProfile, KEYWORDS_REQUIRED_MESSAGE, SearchInputError } from '../services/automation.service.ts'
 import { mcpRegistry } from '../services/mcp-registry.ts'
 import { BaseMCPClient, type JobPosting, type MCPResponse } from '../mcp/shared/types.ts'
 
@@ -84,7 +84,7 @@ test('searchJobs: tanpa kata kunci, tanpa pengaturan, tanpa profil dan skill: di
 
 test('searchJobs: pengguna baru tanpa kata kunci memakai jabatan profil + tiga skill teratas', async () => {
   const db = new FakeDb({
-    profiles: [{ id: 'u1', current_title: 'Data Analyst', headline: 'Abaikan headline ini karena jabatan ada' }, { id: 'u2', current_title: 'Akuntan' }],
+    profiles: [{ id: 'u1', current_title: 'Data Analyst' }, { id: 'u2', current_title: 'Akuntan' }],
     user_skills: [
       { user_id: 'u1', name: 'Excel', proficiency_level: 2 },
       { user_id: 'u1', name: 'SQL', proficiency_level: 5 },
@@ -100,17 +100,48 @@ test('searchJobs: pengguna baru tanpa kata kunci memakai jabatan profil + tiga s
   assert.equal(log.details.keywords_source, 'profile')
 })
 
-test('searchJobs: tanpa jabatan, headline pendek dipakai; tanpa keduanya cukup skill; keduanya kosong ditolak', async () => {
-  const headlineOnly = new FakeDb({ profiles: [{ id: 'u1', current_title: '', headline: 'Product Designer' }] })
-  assert.equal((await search(headlineOnly)).query.keywords, 'Product Designer')
-
-  const longHeadline = new FakeDb({
-    profiles: [{ id: 'u1', headline: 'Berpengalaman sepuluh tahun membangun produk digital untuk pasar Asia Tenggara dan sekitarnya' }],
-    user_skills: [{ user_id: 'u1', name: 'Figma' }],
+test('searchJobs: tanpa jabatan, jabatan pengalaman kerja terbaru dipakai; tanpa keduanya cukup skill; keduanya kosong ditolak', async () => {
+  // `profiles` tidak punya kolom `headline` (bug sampai 1 Des 2026: memilihnya membuat kueri profil gagal).
+  const roleOnly = new FakeDb({
+    profiles: [{ id: 'u1', current_title: '' }],
+    work_experiences: [
+      { user_id: 'u1', role_title: 'Admin Gudang', is_current: false, start_date: '2023-01-01' },
+      { user_id: 'u1', role_title: 'Product Designer (Kontrak) — Studio X', is_current: true, start_date: '2022-01-01' },
+    ],
   })
-  assert.equal((await search(longHeadline)).query.keywords, 'Figma', 'headline panjang bukan jabatan, tidak dipakai')
+  assert.equal((await search(roleOnly)).query.keywords, 'Product Designer', 'pengalaman yang masih berjalan didahulukan')
 
-  await assert.rejects(search(new FakeDb({ profiles: [{ id: 'u1', current_title: null, headline: null }] })), SearchInputError)
+  const skillsOnly = new FakeDb({ profiles: [{ id: 'u1', current_title: null }], user_skills: [{ user_id: 'u1', name: 'Figma' }] })
+  assert.equal((await search(skillsOnly)).query.keywords, 'Figma')
+
+  await assert.rejects(search(new FakeDb({ profiles: [{ id: 'u1', current_title: null }] })), SearchInputError)
+})
+
+test('searchJobs: kueri profil hanya memilih kolom yang ada (tanpa headline)', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../services/automation.service.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(src, /from\('profiles'\)\.select\('[^']*headline/)
+})
+
+test('cleanDerivedTitle: keterangan sesudah tanda pisah, kurung, atau koma dibuang; terlalu panjang kosong', () => {
+  assert.equal(cleanDerivedTitle('Fullstack Developer (Magang) — ERP Pantau Dapur (program MBG)'), 'Fullstack Developer')
+  assert.equal(cleanDerivedTitle('Web 3 Developer'), 'Web 3 Developer')
+  assert.equal(cleanDerivedTitle('Data Analyst - PT Contoh'), 'Data Analyst')
+  assert.equal(cleanDerivedTitle('Asisten Peneliti & VR Developer, Immersive VR'), 'Asisten Peneliti & VR Developer')
+  assert.equal(cleanDerivedTitle('x'.repeat(61)), '')
+  assert.equal(cleanDerivedTitle(null), '')
+})
+
+test('deriveKeywordsFromProfile: skill bahasa tidak dipakai (log production: "Indonesian Privy Wallet Web3")', () => {
+  const skills = [
+    { name: 'Indonesian', proficiency_level: 5 },
+    { name: 'English', proficiency_level: 5 },
+    { name: 'Bahasa Mandarin', proficiency_level: 4 },
+    { name: 'Web3', proficiency_level: 4 },
+    { name: 'Privy Wallet', proficiency_level: 3 },
+    { name: 'LLM pipelines', proficiency_level: 3 },
+  ]
+  assert.equal(deriveKeywordsFromProfile({ current_title: 'Web 3 Developer' }, skills), 'Web 3 Developer Web3 Privy Wallet LLM pipelines')
 })
 
 test('searchJobs: kata kunci permintaan atau Pengaturan Otomasi menang atas profil', async () => {
