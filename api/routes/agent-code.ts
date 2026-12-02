@@ -1,3 +1,5 @@
+// BEKU sejak 2026-12-02 (fitur security-code): sudah lolos uji. Jangan ubah kecuali tugas menyebut file ini.
+// Tes penjaga: tests/security-code.test.ts, tests/integration/agent-code.test.ts. Daftar beku: project/tests-registry.json bagian "frozen"; buka sementara lewat project/frozen-unlock.txt.
 import { FastifyInstance, FastifyPluginOptions } from 'fastify'
 import { submitSecurityCode, type SecurityCodeDb } from '../../services/security-code-guard.js'
 

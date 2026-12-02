@@ -1,3 +1,5 @@
+// BEKU sejak 2026-12-02 (fitur byok): sudah lolos uji. Jangan ubah kecuali tugas menyebut file ini.
+// Tes penjaga: tests/byok-crypto.test.ts, tests/byok-guard.test.ts, tests/llm-keys-route.test.ts, tests/ai-providers.test.ts. Daftar beku: project/tests-registry.json bagian "frozen"; buka sementara lewat project/frozen-unlock.txt.
 /**
  * Rules for BYOK (a user's own LLM API key): which providers exist, what a key must look like, how a key is checked
  * with its provider, and how often a user may try. Pure functions plus one network call that is injectable, so the

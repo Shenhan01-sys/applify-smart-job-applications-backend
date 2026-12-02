@@ -1,3 +1,5 @@
+// BEKU sejak 2026-12-02 (fitur security-code): sudah lolos uji. Jangan ubah kecuali tugas menyebut file ini.
+// Tes penjaga: tests/security-code.test.ts, tests/integration/agent-code.test.ts. Daftar beku: project/tests-registry.json bagian "frozen"; buka sementara lewat project/frozen-unlock.txt.
 /**
  * One-time security code for a job form (POST /api/agent/security-code).
  *

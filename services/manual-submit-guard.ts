@@ -1,3 +1,5 @@
+// BEKU sejak 2026-12-02 (fitur one-approval-one-submit): sudah lolos uji. Jangan ubah kecuali tugas menyebut file ini.
+// Tes penjaga: tests/approval-rerun.test.ts, tests/extension-claims.test.ts, tests/integration/approvals.test.ts. Daftar beku: project/tests-registry.json bagian "frozen"; buka sementara lewat project/frozen-unlock.txt.
 /**
  * Jalur resmi untuk hasil kirim yang tidak pasti. Pengguna memeriksa email atau portal lowongan sendiri, lalu
  * memilih satu dari tiga tindakan (keputusan Hans, 26 November 2026: tidak boleh ada status buntu):
