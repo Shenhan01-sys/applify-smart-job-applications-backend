@@ -2,6 +2,7 @@ import Fastify from 'fastify'
 import crypto from 'node:crypto'
 import { extensionRoutes } from '../api/routes/extension.js'
 import type { ExtensionPlanner } from '../services/extension-planner.js'
+import type { SubmitClassifier } from '../services/submit-classifier.service.js'
 
 /** Pembantu uji (bukan berkas `*.test.ts`, jadi tidak dijalankan sendiri): DB tiruan + aplikasi Fastify ekstensi. */
 
@@ -308,7 +309,7 @@ export function makeExtensionTestDb(seed?: Partial<Record<string, any[]>>, optio
   }
 }
 
-export function buildApp(opts: { db: any; primaryUserId?: string | null; planner?: ExtensionPlanner; now?: () => number }) {
+export function buildApp(opts: { db: any; primaryUserId?: string | null; planner?: ExtensionPlanner; now?: () => number; submitClassifier?: SubmitClassifier }) {
   const app = Fastify()
   app.register(extensionRoutes, {
     prefix: '/api/extension',
@@ -316,6 +317,7 @@ export function buildApp(opts: { db: any; primaryUserId?: string | null; planner
     env: ENV,
     now: opts.now,
     planner: opts.planner,
+    submitClassifier: opts.submitClassifier,
     authenticatePrimary: async (req: any, reply: any) => {
       if (!opts.primaryUserId) return reply.status(401).send({ error: 'Unauthorized' })
       req.user = { id: opts.primaryUserId }

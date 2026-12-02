@@ -28,6 +28,13 @@ import {
 import { isExtDocumentKind, loadExtensionDocument } from '../../services/extension-documents.js'
 import { saveExtensionAnswers } from '../../services/extension-answers.js'
 import { claimNextExtensionJob, heartbeatExtensionJob, releaseExtensionJob } from '../../services/extension-queue.js'
+import { aiGuardService } from '../../services/ai-guard.service.js'
+import {
+  clampSubmitText,
+  createSubmitClassifier,
+  type SubmitClassifier,
+  type SubmitSignals,
+} from '../../services/submit-classifier.service.js'
 
 export interface ExtensionRoutesOptions extends FastifyPluginOptions {
   /** Injeksi tes offline (DB tiruan). */
@@ -40,6 +47,19 @@ export interface ExtensionRoutesOptions extends FastifyPluginOptions {
   now?: () => number
   /** Env tiruan di tes (untuk EXTENSION_TOKEN_SECRET / SESSION_ENCRYPTION_KEY). */
   env?: Record<string, string | undefined>
+  /** Penggolong hasil kirim tiruan di tes (bawaan: AI produksi dengan batas laju ai-guard). */
+  submitClassifier?: SubmitClassifier
+}
+
+/** `signals` kiriman ekstensi: hanya bentuk yang dikenal; nilai lain jadi netral (`null` / `none`). Dipakai untuk log. */
+function parseSubmitSignals(raw: unknown): SubmitSignals {
+  const rec = (typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>
+  const net = rec.network
+  return {
+    controlPresent: typeof rec.controlPresent === 'boolean' ? rec.controlPresent : null,
+    urlChanged: typeof rec.urlChanged === 'boolean' ? rec.urlChanged : null,
+    network: net === 'accepted' || net === 'rejected' ? net : 'none',
+  }
 }
 
 export async function extensionRoutes(app: FastifyInstance, opts: ExtensionRoutesOptions) {
@@ -48,6 +68,7 @@ export async function extensionRoutes(app: FastifyInstance, opts: ExtensionRoute
   const env = opts.env ?? process.env
   const getDb = async (): Promise<SupabaseClient> => opts.db ?? ((await import('../index.js')).supabase as SupabaseClient)
   const primaryAuth = opts.authenticatePrimary ?? authMiddleware
+  const submitClassifier = opts.submitClassifier ?? createSubmitClassifier({ guard: aiGuardService })
 
   async function requireExtensionUser(request: FastifyRequest, reply: FastifyReply): Promise<string | null> {
     const bearer = extractBearerToken(request.headers.authorization)
@@ -280,6 +301,44 @@ export async function extensionRoutes(app: FastifyInstance, opts: ExtensionRoute
         return reply.status(err.statusCode).send({ error: err.message, code: err.code })
       }
       return reply.status(500).send({ error: err?.message ?? 'Gagal memverifikasi otorisasi kirim' })
+    }
+  })
+
+  // 4b. Lapis terakhir penentu hasil kirim: AI menggolongkan teks yang muncul sesudah klik Submit. Dipanggil ekstensi
+  //     hanya bila sinyal jaringan, struktur DOM, dan kata kunci tidak memutuskan. Kegagalan AI (habis waktu, batas
+  //     laju, kunci kosong, jawaban rusak) tetap 200 dengan `verdict: 'unknown'` dan `reason`, tidak pernah 500.
+  app.post('/classify-submit', async (request, reply) => {
+    const userId = await requireExtensionUser(request, reply)
+    if (!userId) return reply
+    const body = (request.body ?? {}) as Record<string, unknown>
+    const approvalId = typeof body.approvalId === 'string' ? body.approvalId.trim() : ''
+    const pageUrl = typeof body.pageUrl === 'string' ? body.pageUrl.trim() : ''
+    if (!approvalId || !pageUrl) {
+      return reply.status(400).send({ error: 'approvalId dan pageUrl wajib diisi', code: 'invalid_request' })
+    }
+    if (!isUuid(approvalId)) {
+      return reply.status(400).send({ error: 'approvalId tidak valid', code: 'invalid_approval_id' })
+    }
+    const newText = clampSubmitText(body.newText)
+    if (!newText) {
+      return reply.status(422).send({ error: 'Teks halaman kosong, tidak ada yang bisa digolongkan', code: 'empty_text' })
+    }
+    try {
+      // `afterSend`: klik Submit sudah terjadi, jadi masa berlaku yang baru lewat tidak menolak. Milik pengguna lain
+      // tampil 404 (`approval_not_found`), persetujuan yang sudah dipakai kirim 409.
+      const check = await verifyExtensionApproval(await getDb(), { userId, approvalId, now: new Date(now()), afterSend: true })
+      if ('code' in check) {
+        return reply.status(check.statusCode).send({ error: check.error, code: check.code })
+      }
+      if (check.late.notApproved) {
+        return reply.status(409).send({ error: 'Persetujuan belum disetujui', code: 'approval_not_approved' })
+      }
+      return await submitClassifier({ userId, newText, signals: parseSubmitSignals(body.signals) })
+    } catch (err: any) {
+      if (err instanceof ExtensionRunnerError) {
+        return reply.status(err.statusCode).send({ error: err.message, code: err.code })
+      }
+      return reply.status(500).send({ error: 'Gagal memeriksa hasil kirim', code: 'classify_submit_failed' })
     }
   })
 

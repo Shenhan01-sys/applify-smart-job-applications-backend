@@ -283,8 +283,13 @@ test('report-run: validation_error mencatat submit_check validation_error dan su
     validation_messages: 2,
     control_present: true,
     url_changed: false,
+    form_gone: null,
     before_path: null,
     after_path: '/c/acme/jobs/1/apply',
+    decided_by: null,
+    network: null,
+    ai: null,
+    status_text: null,
   })
 })
 
@@ -552,8 +557,13 @@ test('report-run: baris application_logs memakai kolom dan kunci details yang sa
     validation_messages: 0,
     control_present: false,
     url_changed: true,
+    form_gone: null,
     before_path: '/c/acme/jobs/1/apply',
     after_path: '/thanks',
+    decided_by: null,
+    network: null,
+    ai: null,
+    status_text: null,
   })
   assert.equal(d.final_url, PAGE_URL)
   // Bentuk screenshots = EvidenceRef worker: { path, url } per kunci

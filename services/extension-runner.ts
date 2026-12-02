@@ -743,24 +743,71 @@ const pathOnly = (u: unknown): string | null => {
   return safe ? new URL(safe).pathname : null
 }
 
+/** Lapis penentu hasil kirim di ekstensi (urutan: jaringan + DOM, URL, kata kunci, AI sebagai lapis terakhir). */
+const SUBMIT_DECIDED_BY = new Set(['keyword', 'url', 'network_dom', 'ai'])
+const SUBMIT_NETWORK_SIGNALS = new Set(['accepted', 'rejected', 'none'])
+const SUBMIT_AI_VERDICTS = new Set(['submitted', 'not_submitted', 'unknown'])
+const HOSTNAME_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/
+
+/** Hanya nama host (bukan URL penuh, tanpa path atau query yang bisa memuat token). Tidak sah atau lebih dari 100 karakter: null. */
+function hostOnly(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const value = raw.trim().toLowerCase()
+  if (!value) return null
+  let host = value
+  if (value.includes('://')) {
+    const safe = sanitizeHttpUrl(value)
+    if (!safe) return null
+    host = new URL(safe).hostname.toLowerCase()
+  }
+  return host.length <= 100 && HOSTNAME_RE.test(host) ? host : null
+}
+
+/** `submitCheck.network`: sinyal jaringan sesudah klik. Sinyal tidak dikenal = seluruh objek null. */
+function sanitizeSubmitNetwork(raw: unknown): { signal: string; status: number | null; host: string | null } | null {
+  if (!isRecord(raw) || typeof raw.signal !== 'string' || !SUBMIT_NETWORK_SIGNALS.has(raw.signal)) return null
+  const status = typeof raw.status === 'number' && Number.isInteger(raw.status) && raw.status >= 100 && raw.status <= 599 ? raw.status : null
+  return { signal: raw.signal, status, host: hostOnly(raw.host) }
+}
+
+/** `submitCheck.ai`: putusan AI lapis terakhir, dicatat terpisah dari lapis lain. Putusan tidak dikenal atau keyakinan bukan angka = null. */
+function sanitizeSubmitAi(raw: unknown): { verdict: string; confidence: number; model: string | null } | null {
+  if (!isRecord(raw) || typeof raw.verdict !== 'string' || !SUBMIT_AI_VERDICTS.has(raw.verdict)) return null
+  if (typeof raw.confidence !== 'number' || !Number.isFinite(raw.confidence)) return null
+  return {
+    verdict: raw.verdict,
+    confidence: Math.round(Math.max(0, Math.min(1, raw.confidence)) * 100) / 100,
+    model: cleanLine(raw.model, 80) || null,
+  }
+}
+
 /**
  * `details.submit_check`. Putusan ditentukan oleh `outcome` (laporan yang saling bertentangan tidak dipercaya);
  * ekstensi hanya menambah bukti: frasa konfirmasi, jumlah pesan validasi, apakah tombol masih ada, URL berubah.
+ * Jejak keputusan (semua opsional, null bila tidak ada atau tidak sah): `decided_by` (lapis yang memutuskan),
+ * `network` (sinyal, status HTTP, host), `ai` (putusan, keyakinan, model bila AI dipakai), `status_text` (teks status
+ * halaman). Kunci kiriman boleh camelCase (`decidedBy`, `statusText`) atau snake_case.
  */
-function buildSubmitCheck(raw: unknown, outcome: ExtensionRunOutcome, pageUrl: string): Record<string, unknown> | null {
+export function buildSubmitCheck(raw: unknown, outcome: ExtensionRunOutcome, pageUrl: string): Record<string, unknown> | null {
   const verdict = SUBMIT_VERDICT[outcome]
   if (!verdict) return null
   const rec = isRecord(raw) ? raw : {}
   const phrase = cleanLine(rec.confirmationPhrase, 160)
   const messages = typeof rec.validationMessages === 'number' && Number.isFinite(rec.validationMessages) ? Math.max(0, Math.min(999, Math.floor(rec.validationMessages))) : 0
+  const decidedBy = rec.decidedBy ?? rec.decided_by
   return {
     verdict,
     confirmation_phrase: phrase || null,
     validation_messages: messages,
     control_present: typeof rec.controlPresent === 'boolean' ? rec.controlPresent : null,
     url_changed: typeof rec.urlChanged === 'boolean' ? rec.urlChanged : false,
+    form_gone: typeof rec.formGone === 'boolean' ? rec.formGone : null,
     before_path: pathOnly(rec.beforeUrl),
     after_path: pathOnly(rec.afterUrl) ?? pathOnly(pageUrl),
+    decided_by: typeof decidedBy === 'string' && SUBMIT_DECIDED_BY.has(decidedBy) ? decidedBy : null,
+    network: sanitizeSubmitNetwork(rec.network),
+    ai: sanitizeSubmitAi(rec.ai),
+    status_text: cleanLine(rec.statusText ?? rec.status_text, 160) || null,
   }
 }
 
