@@ -1095,6 +1095,8 @@ const CARRIED_READY_KEYS = [
   'steps_count',
   'final_url',
 ] as const
+// BEKU sejak 2026-12-02 (UAT-006): terbukti di production (pertanyaan ESB tampil di kartu /approvals sesudah deploy 1c135d2d).
+// Tes penjaga: tests/extension-auto-submit-stop.test.ts.
 /**
  * Kode berhenti yang artinya pengguna masih harus menjawab pertanyaan wajib (`needs_input`) atau state antrean hilang
  * sesudah laporan `ready` (`run_state_cleared`). Hanya pada kode ini `questions` ikut dibawa, supaya UI Persetujuan
