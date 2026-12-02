@@ -96,7 +96,7 @@ test('POST /auto-submit-stop: persetujuan milik pengguna dan approved -> satu ba
   assert.equal(row.details.application_id, 'app-1')
   assert.equal(row.details.queue_job_id, QUEUE_JOB)
   assert.equal(row.details.submit_clicked, false)
-  // Bukti dari log ready sebelumnya ikut, pertanyaan lama tidak.
+  // Bukti dari log ready sebelumnya ikut. Pertanyaan tidak ikut untuk alasan selain needs_input / run_state_cleared.
   assert.equal(row.details.fields_filled, 16)
   assert.deepEqual(row.details.screenshots, { filled: { path: 'u/ext-1/filled.png' }, after: null })
   assert.equal(row.details.questions, undefined)
@@ -104,6 +104,71 @@ test('POST /auto-submit-stop: persetujuan milik pengguna dan approved -> satu ba
   assert.equal(store.tables.ai_applications[0].status, 'ready')
   assert.equal(store.tables.approval_submit_claims.length, 0)
   assert.equal(store.uploads.length, 0)
+})
+
+test('POST /auto-submit-stop: needs_input dan run_state_cleared membawa questions dari log ready sebelumnya, alasan lain tidak', async () => {
+  const questions = [{ key: 'q1', label: 'Saya setuju dengan kebijakan privasi', required: true, type: 'checkbox' }]
+  const { store, app } = setup({
+    logs: [
+      {
+        user_id: USER_ID,
+        job_id: 'job-1',
+        action: 'apply',
+        status: 'ready',
+        created_at: '2026-12-01T11:59:00Z',
+        details: { channel: 'extension', reason: null, approval_request_id: APPROVAL, fields_filled: 3, questions },
+      },
+    ],
+  })
+  const token = await issueToken(app)
+  const post = (code: string, queueJobId: string) =>
+    app.inject({
+      method: 'POST',
+      url: URL_STOP,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { approvalId: APPROVAL, code, message: 'Berhenti.', queueJobId },
+    })
+  const byQueue = (id: string) => stopLogs(store).find((l: any) => l.details.queue_job_id === id)
+
+  assert.deepEqual((await post('needs_input', QUEUE_JOB)).json(), { ok: true, recorded: true })
+  const needs = byQueue(QUEUE_JOB)
+  assert.deepEqual(needs.details.questions, questions)
+  assert.equal(needs.details.fields_filled, 3)
+
+  const CLEARED_JOB = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2'
+  assert.deepEqual((await post('run_state_cleared', CLEARED_JOB)).json(), { ok: true, recorded: true })
+  assert.deepEqual(byQueue(CLEARED_JOB).details.questions, questions)
+
+  const OTHER_JOB = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb3'
+  assert.deepEqual((await post('tab_gone', OTHER_JOB)).json(), { ok: true, recorded: true })
+  assert.equal(byQueue(OTHER_JOB).details.questions, undefined)
+  assert.equal(byQueue(OTHER_JOB).details.fields_filled, 3)
+})
+
+test('POST /auto-submit-stop: needs_input tanpa questions di log ready sebelumnya tidak menambah field questions', async () => {
+  const { store, app } = setup({
+    logs: [
+      {
+        user_id: USER_ID,
+        job_id: 'job-1',
+        action: 'apply',
+        status: 'ready',
+        created_at: '2026-12-01T11:59:00Z',
+        details: { channel: 'extension', reason: null, approval_request_id: APPROVAL, fields_filled: 2 },
+      },
+    ],
+  })
+  const token = await issueToken(app)
+  const res = await app.inject({
+    method: 'POST',
+    url: URL_STOP,
+    headers: { authorization: `Bearer ${token}` },
+    payload: { approvalId: APPROVAL, code: 'needs_input', message: 'Jawab dulu.' },
+  })
+  assert.equal(res.statusCode, 200)
+  const row = stopLogs(store)[0]
+  assert.equal('questions' in row.details, false)
+  assert.equal(row.details.fields_filled, 2)
 })
 
 test('POST /auto-submit-stop: laporan kedua untuk tugas antrean yang sama tidak menulis baris baru', async () => {

@@ -1095,6 +1095,12 @@ const CARRIED_READY_KEYS = [
   'steps_count',
   'final_url',
 ] as const
+/**
+ * Kode berhenti yang artinya pengguna masih harus menjawab pertanyaan wajib (`needs_input`) atau state antrean hilang
+ * sesudah laporan `ready` (`run_state_cleared`). Hanya pada kode ini `questions` ikut dibawa, supaya UI Persetujuan
+ * (yang membaca log terbaru) tetap menampilkan pertanyaan. Alasan berhenti lain tidak membawanya.
+ */
+const CARRY_QUESTIONS_CODES: ReadonlySet<string> = new Set(['needs_input', 'run_state_cleared'])
 
 export interface AutoSubmitStopInput {
   approvalId: unknown
@@ -1164,7 +1170,10 @@ export async function recordAutoSubmitStop(
       .order('created_at', { ascending: false })
       .limit(5)
     const source = (Array.isArray(prev) ? prev : []).find((r: any) => r?.details && r.details.reason !== AUTO_SUBMIT_STOPPED_REASON)
-    if (source) for (const key of CARRIED_READY_KEYS) if (source.details[key] !== undefined) carried[key] = source.details[key]
+    if (source) {
+      for (const key of CARRIED_READY_KEYS) if (source.details[key] !== undefined) carried[key] = source.details[key]
+      if (CARRY_QUESTIONS_CODES.has(code) && source.details.questions !== undefined) carried.questions = source.details.questions
+    }
   } catch {
     // Bukti lama hanya pelengkap: gagal dibaca tidak menggagalkan pencatatan alasan.
   }
