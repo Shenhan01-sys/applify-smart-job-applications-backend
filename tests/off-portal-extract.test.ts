@@ -596,3 +596,15 @@ test('save: tautan postingan sosial dari klien lama tidak pernah disimpan sebaga
   assert.equal(inserted[0].external_url, null)
   assert.equal(inserted[1].external_url, 'https://jobs.lever.co/acme/1')
 })
+
+// UAT-015 (3 Des 2026): teks lowongan Ashby Bjak apa adanya (posting API `bjakcareer`, 57f33e54-...), baris pertama
+// "Applied AI Engineer - BJAK". Sebelumnya kalimat badan "We are looking for applied AI engineers ..." menang.
+test('UAT-015: baris judul "<Jabatan> - <Perusahaan>" di awal teks didahulukan dari kalimat badan', async () => {
+  const { readFileSync } = await import('node:fs')
+  const text = readFileSync(new URL('./fixtures/off-portal/ashby-bjak-applied-ai-engineer.txt', import.meta.url), 'utf8')
+  assert.deepEqual(extractRoleTitles(text), ['Applied AI Engineer'])
+  assert.deepEqual(extractRoleTitles('Applied AI Engineer @ BJAK\nWe are looking for applied AI engineers to build things.'), ['Applied AI Engineer'])
+  assert.deepEqual(extractRoleTitles('Data Analyst at Acme\nKirim CV ke hr@acme.id'), ['Data Analyst'])
+  // Baris pertama tanpa kata jabatan tetap memakai jalur lama.
+  assert.deepEqual(extractRoleTitles('Info Loker - Jakarta\nPT Maju sedang mencari Staff Admin.'), extractRoleTitles('Info Loker\nPT Maju sedang mencari Staff Admin.'))
+})

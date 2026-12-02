@@ -620,6 +620,19 @@ export function extractRoleTitles(text: string, max: number = MAX_OFF_PORTAL_ROL
   const fromHeaders = [...new Set(roles)]
   if (fromHeaders.length > 0) return fromHeaders.slice(0, max)
 
+  // STATUS UAT-015: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/off-portal-extract.test.ts) | E2E BELUM
+  // 1b. Baris pertama berbentuk judul halaman portal: "Applied AI Engineer - BJAK", "Applied AI Engineer @ BJAK",
+  //     "Data Analyst at Acme" (UAT-015, teks lowongan Ashby Bjak 3 Des 2026). Tanpa ini kalimat badan
+  //     "We are looking for applied AI engineers to build ..." di langkah 2 dipakai sebagai judul.
+  const headline = lines.find((l) => l.text.trim().length > 0)
+  if (headline && !headline.kv && !URL_OR_EMAIL_RE.test(headline.text)) {
+    const m = /^(.{3,80}?)\s+(?:[-–—|@]|at)\s+(\S.{0,60})$/i.exec(headline.text.trim())
+    const role = m?.[1].trim() ?? ''
+    if (role && ROLE_WORD_RE.test(role) && wordCount(role) <= 8 && !NON_TITLE_LINE_RE.test(role) && !/^(?:pt|cv)(?:\.|\s)/i.test(role)) {
+      return [stripEmploymentSuffix(role)]
+    }
+  }
+
   // 2. Kalimat umum: "X is hiring a Backend Engineer", "membuka lowongan Data Analyst", "mencari Staff Admin".
   for (const line of lines) {
     const found = rolesFromPhrase(line.text)
