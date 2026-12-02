@@ -170,12 +170,12 @@ export async function fetchMarkSentFacts(
   // Same filter as the worker's one-approval-one-submission check.
   const { data: used, error: usedErr } = await db
     .from('application_logs')
-    .select('id, status, details')
+    .select('id, status, details, created_at')
     .eq('user_id', userId)
     .in('status', ['success', 'submit_unverified'])
     .contains('details', { approval_request_id: approvalId })
   if (usedErr) throw new Error(`application log lookup failed: ${usedErr.message}`)
-  const usedRows: Array<{ status?: string; details?: { manual?: unknown } | null }> = used ?? []
+  const usedRows: Array<{ status?: string; created_at?: string; details?: { manual?: unknown } | null }> = used ?? []
 
   // Earlier resolutions of the user (new approval asked, or closed). They are 'incomplete' rows, not "used" rows.
   const { data: resolved, error: resolvedErr } = await db
@@ -208,10 +208,15 @@ export async function fetchMarkSentFacts(
 
   // Same staleness rule as getClaimStatuses (approval-claim-recovery.ts): a worker claim is judged by the queue
   // (activeCount), an extension claim by its age.
+  // An extension that already reported the outcome of this claim (a success or submit_unverified row written at or after
+  // the claim) is no longer sending: the user may confirm right away (UAT-010, 2 Dec 2026: Dealls was sent, the
+  // extension logged submit_unverified, and "Sudah terkirim" was refused 409 agent_working for two minutes).
+  const latestUsedMs = Math.max(0, ...usedRows.map((r) => (r.created_at ? new Date(r.created_at).getTime() : 0)).filter(Number.isFinite))
   const claimInProgress = claimRows.some((c) => {
     if (c.channel !== 'extension') return false
     const claimedMs = c.created_at ? new Date(c.created_at).getTime() : 0
-    return Number.isFinite(claimedMs) && now.getTime() - claimedMs < EXTENSION_CLAIM_STALE_MS
+    if (!Number.isFinite(claimedMs) || now.getTime() - claimedMs >= EXTENSION_CLAIM_STALE_MS) return false
+    return !(claimedMs > 0 && latestUsedMs >= claimedMs)
   })
 
   return {

@@ -394,6 +394,26 @@ test('tandai terkirim: klaim ekstensi yang masih baru ditolak 409 agent_working,
   assert.equal((await run(stale)).status, 200)
 })
 
+test('tandai terkirim (UAT-010): klaim ekstensi baru tetapi ekstensi sudah lapor submit_unverified sesudahnya -> boleh dikonfirmasi', async () => {
+  const claimedAt = new Date(NOW.getTime() - 60_000).toISOString()
+  const reportedAt = new Date(NOW.getTime() - 50_000).toISOString()
+  const db = seed({
+    approval_submit_claims: [claimRow({ channel: 'extension', created_at: claimedAt })],
+    application_logs: [logRow({ status: 'submit_unverified', created_at: reportedAt, details: { approval_request_id: 'a1' } })],
+  })
+  assert.equal((await run(db)).status, 200)
+
+  // Laporan lama (sebelum klaim ini) tidak membebaskan klaim yang masih berjalan.
+  const olderReport = new Date(NOW.getTime() - 10 * 60_000).toISOString()
+  const busy = seed({
+    approval_submit_claims: [claimRow({ channel: 'extension', created_at: claimedAt })],
+    application_logs: [logRow({ status: 'submit_unverified', created_at: olderReport, details: { approval_request_id: 'a1' } })],
+  })
+  const refused = await run(busy)
+  assert.equal(refused.status, 409)
+  assert.equal((refused.body as any).code, 'agent_working')
+})
+
 test('tandai terkirim: persetujuan yang sudah diganti persetujuan baru ditolak 409 already_resolved', async () => {
   const db = seed({ application_logs: [logRow({ status: 'incomplete', details: { approval_request_id: 'a1', reason: 'user_not_sent' } })] })
   const res = await run(db)
