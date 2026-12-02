@@ -208,7 +208,7 @@ export async function fetchMarkSentFacts(
 
   // Same staleness rule as getClaimStatuses (approval-claim-recovery.ts): a worker claim is judged by the queue
   // (activeCount), an extension claim by its age.
-  // STATUS UAT-010: DIPERBAIKI 2026-12-02 | unit+integrasi LOLOS (tests/approval-mark-sent.test.ts) | E2E BELUM
+  // STATUS UAT-010: SELESAI | unit+integrasi LOLOS (tests/approval-mark-sent.test.ts) | E2E LOLOS 2026-12-02 oleh Claude (Sudah terkirim 50 detik sesudah klaim, BitHealth, bukti vault 51) | BEKU: jangan ubah
   // An extension that already reported the outcome of this claim (a success or submit_unverified row written at or after
   // the claim) is no longer sending: the user may confirm right away (UAT-010, 2 Dec 2026: Dealls was sent, the
   // extension logged submit_unverified, and "Sudah terkirim" was refused 409 agent_working for two minutes).
