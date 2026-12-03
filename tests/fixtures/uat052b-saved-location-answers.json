@@ -1,0 +1,10 @@
+{
+  "_source": "UAT-052b. Baris asli tabel user_form_answers milik pengguna uji (read-only, 4 Des 2026), terkait lamaran ElevenLabs 'GTM Enablement - Onboarding & Operations' (Ashby, persetujuan 2c0f1d4e, log cab828c1 dan 50f84790, 3 Des 2026). Kolom Location Ashby bertipe Location (locationTypes ['Country']); bentuk kontrolnya ada di uat052-ashby-elevenlabs-location.json. Baris 'location' disimpan 29 Nov 2026 00:24 UTC, 'current location' pada 29 Nov 01:13 UTC; keduanya berisi kota dan negara, sedangkan daftar saran portal hanya berisi nama negara. Pengaturan Otomasi pengguna: country 'Indonesia', current_city 'Yogyakarta'.",
+  "savedAnswers": [
+    { "question_key": "location", "question_label": "Location", "answer": "Yogyakarta, Indonesia" },
+    { "question_key": "current location", "question_label": "Current location", "answer": "Yogyakarta, Indonesia" },
+    { "question_key": "passport country", "question_label": "Passport Country", "answer": "Indonesia" },
+    { "question_key": "country", "question_label": "Country*", "answer": "Indonesia +62" }
+  ],
+  "settings": { "current_city": "Yogyakarta", "country": "Indonesia" }
+}
