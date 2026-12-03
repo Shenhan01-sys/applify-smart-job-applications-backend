@@ -357,7 +357,7 @@ test('buildApprovalAnswers: pertanyaan standar tetap, sponsor visa dari data ter
   const rows = await buildApprovalAnswers({
     settings: { first_name: 'Budi', last_name: 'Uji', phone_number: '+62811', current_city: 'Jogja', country: 'Indonesia', years_of_experience: '2', desired_salary: 5000000, notice_period: 30, require_visa: 'no', linkedin_url: 'https://linkedin.example/in/budi' },
     profile: { email: 'budi@example.test' },
-    job: { title: 'Intern', company: 'Coinbase', description: '' },
+    job: { title: 'Intern', company: 'Coinbase', description: '', location: 'Singapore' },
   })
   const visa = rows.find((r) => r.question.startsWith('Butuh sponsor visa'))!
   assert.equal(visa.answer, 'No')
@@ -368,7 +368,7 @@ test('buildApprovalAnswers: pertanyaan standar tetap, sponsor visa dari data ter
   const empty = await buildApprovalAnswers({
     settings: { first_name: 'Budi', last_name: 'Uji', use_ai: false },
     profile: { email: 'budi@example.test' },
-    job: { title: 'Intern', company: 'Coinbase', description: '' },
+    job: { title: 'Intern', company: 'Coinbase', description: '', location: 'Singapore' },
   })
   const emptyVisa = empty.find((r) => r.question.startsWith('Butuh sponsor visa'))!
   assert.equal(emptyVisa.answer, '')

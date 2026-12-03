@@ -41,7 +41,8 @@ const fullSettings = {
   require_visa: 'no',
   linkedin_url: 'https://linkedin.example/in/budi',
 }
-const job = { title: 'Backend Engineer', company: 'Contoh PT', description: 'Bangun API.' }
+// Lowongan di luar negara pelamar supaya kartu sponsor visa ikut (UAT-049); lowongan lokal diuji di tests/country-bound-cards.test.ts.
+const job = { title: 'Backend Engineer', company: 'Contoh PT', description: 'Bangun API.', location: 'Singapore' }
 const profile = { email: 'budi@contoh.test', skills: ['TypeScript'] }
 
 const byQuestion = (rows: Awaited<ReturnType<typeof buildApprovalAnswers>>, part: string) => {
@@ -152,7 +153,7 @@ test('prepareApprovalAnswers: baca pengaturan dari database dan tidak pernah mel
   const db = new FakeDb({
     user_automation_settings: [{ user_id: 'u1', ...fullSettings }],
     user_skills: [{ user_id: 'u1', name: 'TypeScript' }],
-    jobs: [{ id: 'j1', description: 'Bangun API.' }],
+    jobs: [{ id: 'j1', description: 'Bangun API.', location: 'Singapore' }],
   })
   const rows = await prepareApprovalAnswers(db, { userId: 'u1', email: 'budi@contoh.test', jobId: 'j1', jobTitle: 'BE', company: 'C' })
   assert.equal(rows.length, 11)

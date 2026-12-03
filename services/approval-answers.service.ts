@@ -15,6 +15,7 @@ import {
   countryFromLocation,
   isUnconfirmedVisaDefault,
 } from './applicant-fallbacks.js'
+import { VISA_SPONSORSHIP_QUESTION, explainCountryBound, type JobFacts } from './country-bound-questions.js'
 
 /** Kolom numerik Pengaturan Otomasi yang nilainya harus positif agar dianggap sudah diisi. */
 // STATUS UAT-051: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
@@ -51,6 +52,12 @@ export interface ApprovalAnswer {
   source: AnswerSource
   /** Catatan untuk pengguna di kartu persetujuan (mis. angka pengalaman yang berbeda dari profil). Hanya diisi server. */
   note?: string
+  /**
+   * Alasan kartu pribadi yang terikat negara (sponsor visa) ditanyakan untuk lowongan ini (UAT-049). Tidak disimpan di
+   * approval_requests.answers: dihitung saat dibaca (explainCountryBoundCards), karena penyegaran kartu saat dibaca
+   * membangun ulang kartu berbasis pengaturan tanpa kolom ini. Hanya diisi server.
+   */
+  reason?: string
 }
 
 /** Batas tampilan: di atas 0,8 tinggi; 0,5 sampai 0,8 sedang; di bawah 0,5 rendah. */
@@ -70,18 +77,44 @@ interface StandardQuestion {
   field: FormField
   /** kunci user_automation_settings yang harus terisi ('email' = email akun); bila kosong jawaban ditandai belum ada data */
   requires?: string
+  /** Fakta pribadi yang terikat negara (sponsor visa): kartunya hanya dibuat bila relevan untuk lowongan ini (UAT-049). */
+  countryBound?: true
 }
 
 /** Pertanyaan baku yang jawabannya menjadi satu angka lama pengalaman bagi semua teks lamaran (BL-017). */
 export const EXPERIENCE_QUESTION = 'Total pengalaman kerja (tahun)'
 
-export function standardQuestions(company: string): StandardQuestion[] {
+/** Teks kartu negara pelamar. Alasan kartu terikat negara memakai jawabannya (approval-card-reasons.ts). */
+export const COUNTRY_QUESTION = 'Negara'
+
+/** Lowongan dan pelamar yang menentukan kartu terikat negara mana yang ikut (UAT-049). */
+export interface CountryBoundContext {
+  job: JobFacts
+  /** Negara pelamar (Pengaturan Otomasi, atau diturunkan dari lokasi Profil lewat mergeProfileIntoSettings). */
+  applicantCountry: unknown
+}
+
+// STATUS UAT-049: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/country-bound-questions.test.ts, tests/country-bound-cards.test.ts) | E2E BELUM
+/**
+ * Daftar kartu standar. Tanpa `ctx` semua kartu dikembalikan: dipakai penyegaran kartu tersimpan
+ * (refreshApprovalAnswers), yang hanya menghitung ulang kartu yang sudah ada dan tidak pernah menambah kartu. Dengan
+ * `ctx` (pembuatan persetujuan) kartu terikat negara yang tidak relevan untuk lowongan ini dibuang (UAT-049): pelamar
+ * Indonesia pada lowongan Indonesia tidak ditanya "Butuh sponsor visa?" tanpa sebab.
+ */
+export function standardQuestions(company: string, ctx?: CountryBoundContext): StandardQuestion[] {
+  const all = allStandardQuestions(company)
+  if (!ctx) return all
+  const bound = explainCountryBound(ctx.job, ctx.applicantCountry)
+  return bound.relevant ? all : all.filter((q) => !q.countryBound)
+}
+
+function allStandardQuestions(company: string): StandardQuestion[] {
   return [
     { display: 'Nama lengkap', field: { type: 'text', label: 'Full name' }, requires: 'first_name' },
     { display: 'Email', field: { type: 'text', label: 'Email' }, requires: 'email' },
     { display: 'Nomor telepon', field: { type: 'text', label: 'Phone number' }, requires: 'phone_number' },
     { display: 'Kota domisili', field: { type: 'text', label: 'Current city' }, requires: 'current_city' },
-    { display: 'Negara', field: { type: 'text', label: 'Country' }, requires: 'country' },
+    { display: COUNTRY_QUESTION, field: { type: 'text', label: 'Country' }, requires: 'country' },
     {
       display: EXPERIENCE_QUESTION,
       field: { type: 'text', label: 'Total years of experience' },
@@ -94,9 +127,10 @@ export function standardQuestions(company: string): StandardQuestion[] {
       requires: 'notice_period',
     },
     {
-      display: 'Butuh sponsor visa?',
+      display: VISA_SPONSORSHIP_QUESTION,
       field: { type: 'radio', label: 'Do you require visa sponsorship?', options: ['Yes', 'No'] },
       requires: 'require_visa',
+      countryBound: true,
     },
     { display: 'Profil LinkedIn', field: { type: 'text', label: 'LinkedIn profile URL' }, requires: 'linkedin_url' },
     {
@@ -263,7 +297,13 @@ export async function buildApprovalAnswers(
   }
 
   const out: ApprovalAnswer[] = []
-  for (const q of standardQuestions(job.company)) out.push(await answerOne(q, run))
+  // STATUS UAT-049: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/country-bound-cards.test.ts) | E2E BELUM
+  // Kartu terikat negara (sponsor visa) hanya dibuat bila relevan untuk lowongan dan negara pelamar ini.
+  const questions = standardQuestions(job.company, {
+    job: { location: job.location, description: job.description },
+    applicantCountry: merged.settings.country,
+  })
+  for (const q of questions) out.push(await answerOne(q, run))
   return flagExperienceMismatch(out)
 }
 
