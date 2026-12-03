@@ -1,22 +1,30 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { FakeDb } from './helpers/fakeDb.js'
 import { approvalRoutes } from '../api/routes/approval.js'
 import { QueueService } from '../services/queue.service.js'
 import {
   WAKE_DEBOUNCE_MS,
+  buildSimularEnv,
   createWakeState,
+  defaultSimularRunner,
   readInstaboxConfig,
   readSimularConfig,
+  resolveSimularLauncher,
   triggerWorkerWake,
   wakeWorkerHosts,
+  type CliRunResult,
+  type CliRunner,
   type WakeDeps,
 } from '../services/worker-wake.js'
 
 /**
  * REQ-054: backend membangunkan host worker tambahan (InstaBox) setelah tugas worker masuk antrean.
- * Semua panggilan jaringan di sini memakai fetch tiruan; tidak ada InstaBox atau Simular sungguhan yang dipanggil.
+ * Semua panggilan jaringan di sini memakai fetch tiruan dan penjalan CLI tiruan; tidak ada InstaBox atau Simular sungguhan yang dipanggil.
  */
 
 const KEY = 'ibk_RAHASIA_UJI_123'
@@ -79,8 +87,17 @@ test('readInstaboxConfig dan readSimularConfig: harus lengkap, selain itu null',
   assert.deepEqual(readInstaboxConfig(ENV), { apiKey: KEY, machineId: MACHINE, workerCmd: CMD })
   assert.equal(readInstaboxConfig({ ...ENV, INSTABOX_MACHINE_ID: '  ' }), null)
   assert.equal(readInstaboxConfig({}), null)
-  assert.deepEqual(readSimularConfig({ SIMULAR_BOX_KEY: 'cb_x', SIMULAR_WORKER_CMD: 'run' }), { boxKey: 'cb_x', workerCmd: 'run' })
+  assert.deepEqual(readSimularConfig({ SIMULAR_BOX_KEY: 'cb_x', SIMULAR_WORKER_CMD: 'run' }), { boxKey: 'cb_x', workerCmd: 'run', boxName: 'main' })
   assert.equal(readSimularConfig({ SIMULAR_BOX_KEY: 'cb_x' }), null)
+  assert.equal(readSimularConfig({ SIMULAR_WORKER_CMD: 'run' }), null)
+})
+
+test('readSimularConfig: SIMULAR_BOX_NAME opsional (bawaan main); nama berawalan "-" atau berspasi ditolak', () => {
+  const base = { SIMULAR_BOX_KEY: 'cb_x', SIMULAR_WORKER_CMD: 'run' }
+  assert.equal(readSimularConfig({ ...base, SIMULAR_BOX_NAME: ' kotak-2 ' })?.boxName, 'kotak-2')
+  assert.equal(readSimularConfig({ ...base, SIMULAR_BOX_NAME: '   ' })?.boxName, 'main')
+  assert.equal(readSimularConfig({ ...base, SIMULAR_BOX_NAME: '--help' }), null)
+  assert.equal(readSimularConfig({ ...base, SIMULAR_BOX_NAME: 'a b' }), null)
 })
 
 test('env kosong: tidak melakukan apa-apa (tanpa fetch, tanpa log)', async () => {
@@ -279,24 +296,253 @@ test('triggerWorkerWake: kembali seketika (undefined), tidak melempar, dan tetap
   await new Promise((r) => setImmediate(r))
 })
 
-test('Simular: env lengkap hanya memeriksa konfigurasi dan mencatat TODO sekali; tidak ada panggilan jaringan', async () => {
+// ---- Simular: CLI `simular-box` ---------------------------------------------------------------------------------
+
+const SKEY = 'cb_RAHASIA_SIMULAR_987654321'
+const SCMD = 'bash /home/user/applify-worker/deploy/start-singgah.sh'
+const SENV = { SIMULAR_BOX_KEY: SKEY, SIMULAR_WORKER_CMD: SCMD }
+const OK_RUN: CliRunResult = { exitCode: 0, stderr: '', timedOut: false }
+
+type CliCall = { args: string[]; env: Record<string, string>; timeoutMs: number }
+
+/** Penjalan CLI tiruan: jawaban diambil berurutan; jawaban terakhir berulang. Fungsi boleh dipakai untuk jawaban dinamis. */
+function fakeCli(replies: Array<CliRunResult | (() => Promise<CliRunResult>)>) {
+  const calls: CliCall[] = []
+  const queue = [...replies]
+  const run: CliRunner = async (args, opts) => {
+    calls.push({ args: [...args], env: { ...opts.env }, timeoutMs: opts.timeoutMs })
+    const r = queue.length > 1 ? queue.shift()! : queue[0]
+    if (!r) throw new Error('penjalan tiruan: tidak ada jawaban')
+    return typeof r === 'function' ? r() : r
+  }
+  return { run, calls }
+}
+
+test('Simular: wake lalu exec dengan argumen yang benar, hasil started', async () => {
+  const cli = fakeCli([OK_RUN, OK_RUN])
   const f = fakeFetch({})
-  const h = harness({ env: { SIMULAR_BOX_KEY: 'cb_rahasia', SIMULAR_WORKER_CMD: 'bash start-singgah.sh' }, fetch: f.fn })
+  const h = harness({ env: { ...SENV }, fetch: f.fn, runCli: cli.run })
+  const res = await wakeWorkerHosts(h.deps)
+  assert.deepEqual(res, [{ host: 'simular', status: 'started' }])
+  assert.equal(cli.calls.length, 2)
+  assert.deepEqual(cli.calls[0].args, ['wake', '--box', 'main'])
+  assert.deepEqual(cli.calls[1].args, ['exec', '--box', 'main', '--sh', SCMD])
+  assert.equal(cli.calls[0].timeoutMs, 90_000)
+  assert.equal(cli.calls[1].timeoutMs, 30_000)
+  assert.equal(f.calls.length, 0, 'Simular tidak memakai fetch')
+})
+
+test('Simular: SIMULAR_BOX_NAME dipakai di kedua langkah', async () => {
+  const cli = fakeCli([OK_RUN])
+  const h = harness({ env: { ...SENV, SIMULAR_BOX_NAME: 'kotak-2' }, runCli: cli.run })
+  await wakeWorkerHosts(h.deps)
+  assert.deepEqual(cli.calls.map((c) => c.args.slice(0, 3)), [['wake', '--box', 'kotak-2'], ['exec', '--box', 'kotak-2']])
+})
+
+test('Simular: kunci hanya di env BOX_TOKEN, tidak pernah di argumen; env anak proses minimal', async () => {
+  const cli = fakeCli([OK_RUN])
+  const h = harness({
+    env: { ...SENV, PATH: '/usr/bin', HOME: '/home/node', SUPABASE_SERVICE_ROLE_KEY: 'rahasia-db', INSTABOX_API_KEY: 'ibk_lain', BOX_TOKEN: 'cb_lama_dari_proses' },
+    runCli: cli.run,
+  })
+  await wakeWorkerHosts(h.deps)
+  assert.equal(cli.calls.length, 2)
+  for (const c of cli.calls) {
+    assert.equal(c.env.BOX_TOKEN, SKEY, 'BOX_TOKEN dari SIMULAR_BOX_KEY menang atas BOX_TOKEN yang sudah ada')
+    assert.ok(!c.args.some((a) => a.includes(SKEY)), 'kunci tidak boleh ada di argumen')
+    assert.deepEqual(Object.keys(c.env).sort(), ['BOX_TOKEN', 'HOME', 'PATH'])
+  }
+})
+
+test('buildSimularEnv: hanya env yang diizinkan ditambah BOX_TOKEN', () => {
+  const env = buildSimularEnv({ PATH: '/bin', HTTPS_PROXY: 'http://p:1', SIMULAR_BOX_KEY: 'cb_k', SIMULAR_WORKER_CMD: 'x', AWS_SECRET: 's', EMPTY: '' , LANG: ''}, 'cb_k')
+  assert.deepEqual(env, { PATH: '/bin', HTTPS_PROXY: 'http://p:1', BOX_TOKEN: 'cb_k' })
+})
+
+test('Simular: wake keluar dengan kode 6 (antre) dicatat queued, exec tidak dijalankan', async () => {
+  const cli = fakeCli([{ exitCode: 6, stderr: 'waiting in line', timedOut: false }])
+  const h = harness({ env: { ...SENV }, runCli: cli.run })
+  const res = await wakeWorkerHosts(h.deps)
+  assert.deepEqual(res, [{ host: 'simular', status: 'cooldown', detail: 'queued' }])
+  assert.equal(cli.calls.length, 1)
+  assert.equal(cli.calls[0].args[0], 'wake')
+  assert.ok(h.logs.some((l) => /queued/.test(l)))
+})
+
+test('Simular: wake gagal (kode lain, batas waktu, CLI tidak bisa jalan): exec tidak dijalankan, hasil failed', async () => {
+  const cases: Array<[CliRunResult, string]> = [
+    [{ exitCode: 2, stderr: 'tidak masuk', timedOut: false }, 'wake_exit_2'],
+    [{ exitCode: null, stderr: '', timedOut: true }, 'timeout'],
+    [{ exitCode: null, stderr: '', timedOut: false, spawnError: 'ENOENT' }, 'spawn_ENOENT'],
+    [{ exitCode: null, stderr: '', timedOut: false, spawnError: 'launcher_not_found' }, 'spawn_launcher_not_found'],
+  ]
+  for (const [reply, detail] of cases) {
+    const cli = fakeCli([reply])
+    const h = harness({ env: { ...SENV }, runCli: cli.run })
+    const res = await wakeWorkerHosts(h.deps)
+    assert.deepEqual(res, [{ host: 'simular', status: 'failed', detail }], detail)
+    assert.equal(cli.calls.length, 1, `${detail}: exec tidak boleh jalan`)
+  }
+})
+
+test('Simular: exec gagal (kode perintah, 255, batas waktu): hasil failed dan tidak diulang', async () => {
+  const cases: Array<[CliRunResult, string]> = [
+    [{ exitCode: 255, stderr: 'gagal menjalankan', timedOut: false }, 'exit_255'],
+    [{ exitCode: 1, stderr: '', timedOut: false }, 'exit_1'],
+    [{ exitCode: null, stderr: '', timedOut: true }, 'timeout'],
+    [{ exitCode: null, stderr: '', timedOut: false, spawnError: 'EACCES' }, 'spawn_EACCES'],
+  ]
+  for (const [reply, detail] of cases) {
+    const cli = fakeCli([OK_RUN, reply])
+    const h = harness({ env: { ...SENV }, runCli: cli.run })
+    const res = await wakeWorkerHosts(h.deps)
+    assert.deepEqual(res, [{ host: 'simular', status: 'failed', detail }], detail)
+    assert.equal(cli.calls.length, 2, `${detail}: exec dijalankan satu kali saja`)
+    assert.ok(h.logs.some((l) => l.includes('[worker-wake] simular')), detail)
+  }
+})
+
+test('Simular: env tidak ada atau tidak lengkap: tanpa panggilan CLI; tidak lengkap memberi satu peringatan', async () => {
+  const cli = fakeCli([OK_RUN])
+  const h0 = harness({ env: {}, runCli: cli.run })
+  assert.deepEqual(await wakeWorkerHosts(h0.deps), [])
+  const h1 = harness({ env: { SIMULAR_BOX_KEY: SKEY }, runCli: cli.run })
+  assert.deepEqual(await wakeWorkerHosts(h1.deps), [])
+  assert.deepEqual(await wakeWorkerHosts(h1.deps), [])
+  const h2 = harness({ env: { ...SENV, SIMULAR_BOX_NAME: '--help' }, runCli: cli.run })
+  assert.deepEqual(await wakeWorkerHosts(h2.deps), [])
+  assert.equal(cli.calls.length, 0)
+  assert.deepEqual(h0.logs, [])
+  assert.equal(h1.logs.length, 1)
+  assert.match(h1.logs[0], /SIMULAR_WORKER_CMD/)
+  assert.equal(h2.logs.length, 1)
+  assert.match(h2.logs[0], /SIMULAR_BOX_NAME/)
+  assert.ok(!h1.logs.join('\n').includes(SKEY))
+})
+
+test('Simular: kunci dan perintah tidak pernah muncul di log, juga bila stderr CLI menggemakannya', async () => {
+  const echo = `error: token ${SKEY} ditolak saat menjalankan ${SCMD}\n\u001b[31mmerah\u001b[0m cb_lain_yang_bocor_123`
+  const replies: CliRunResult[][] = [
+    [{ exitCode: 3, stderr: echo, timedOut: false }],
+    [OK_RUN, { exitCode: 255, stderr: echo, timedOut: false }],
+    [{ exitCode: 6, stderr: echo, timedOut: false }],
+    [OK_RUN, OK_RUN],
+  ]
+  for (const r of replies) {
+    const cli = fakeCli(r)
+    const h = harness({ env: { ...SENV }, runCli: cli.run })
+    await wakeWorkerHosts(h.deps)
+    assert.ok(h.logs.length > 0)
+    for (const line of h.logs) {
+      assert.ok(!line.includes(SKEY) && !line.includes(SCMD) && !line.includes('cb_lain') && !line.includes('\u001b'), line)
+      assert.ok(line.length < 400, 'stderr dipotong')
+    }
+  }
+})
+
+test('Simular: debounce per host; selama wake masih jalan percobaan lain ditunda, sesudahnya normal', async () => {
+  let release!: () => void
+  const gate = new Promise<void>((r) => (release = r))
+  const cli = fakeCli([async () => (await gate, OK_RUN), OK_RUN])
+  const h = harness({ env: { ...SENV }, runCli: cli.run })
+  const first = wakeWorkerHosts(h.deps)
+  await new Promise((r) => setImmediate(r))
+  // Waktu bergerak melewati jeda debounce, tetapi CLI pertama belum selesai.
+  h.advance(WAKE_DEBOUNCE_MS + 1)
+  assert.deepEqual(await wakeWorkerHosts(h.deps), [{ host: 'simular', status: 'debounced' }])
+  release()
+  assert.deepEqual(await first, [{ host: 'simular', status: 'started' }])
+  assert.equal(cli.calls.length, 2, 'hanya satu rangkaian wake+exec')
+  // Rangkaian selesai lebih dari satu jeda sejak mulai: percobaan berikutnya boleh langsung.
+  assert.deepEqual((await wakeWorkerHosts(h.deps)).map((r) => r.status), ['started'])
+})
+
+test('Simular: dua tugas berdekatan memicu satu rangkaian saja (debounce 60 detik)', async () => {
+  const cli = fakeCli([OK_RUN])
+  const h = harness({ env: { ...SENV }, runCli: cli.run })
   const r1 = await wakeWorkerHosts(h.deps)
-  h.advance(WAKE_DEBOUNCE_MS)
+  h.advance(WAKE_DEBOUNCE_MS - 1)
   const r2 = await wakeWorkerHosts(h.deps)
-  assert.equal(r1[0].status, 'todo')
-  assert.equal(r2[0].status, 'todo')
-  assert.equal(f.calls.length, 0)
-  assert.equal(h.logs.filter((l) => /TODO/.test(l)).length, 1)
-  assert.ok(!h.logs.join('\n').includes('cb_rahasia'))
+  h.advance(1)
+  const r3 = await wakeWorkerHosts(h.deps)
+  assert.deepEqual([r1, r2, r3].map((r) => r[0].status), ['started', 'debounced', 'started'])
+  assert.equal(cli.calls.length, 4)
+})
+
+test('Simular: penjalan yang melempar tidak menjalar keluar; hasil failed', async () => {
+  const h = harness({
+    env: { ...SENV },
+    runCli: async () => {
+      throw new Error(`boom ${SKEY}`)
+    },
+  })
+  const res = await wakeWorkerHosts(h.deps)
+  assert.deepEqual(res, [{ host: 'simular', status: 'failed', detail: 'network_error' }])
+  assert.ok(!h.logs.join('\n').includes(SKEY))
+  assert.doesNotThrow(() => triggerWorkerWake({ ...h.deps, state: createWakeState() }))
+  await new Promise((r) => setImmediate(r))
 })
 
 test('InstaBox dan Simular dikonfigurasi bersama: masing-masing punya debounce sendiri', async () => {
   const f = fakeFetch({ [R]: [{ status: 202, body: OK_OP }], [X]: [{ status: 200, body: EXEC_OK }] })
-  const h = harness({ env: { ...ENV, SIMULAR_BOX_KEY: 'cb_x', SIMULAR_WORKER_CMD: 'run' }, fetch: f.fn })
+  const cli = fakeCli([OK_RUN])
+  const h = harness({ env: { ...ENV, ...SENV }, fetch: f.fn, runCli: cli.run })
   const res = await wakeWorkerHosts(h.deps)
-  assert.deepEqual(res.map((r) => `${r.host}:${r.status}`), ['instabox:started', 'simular:todo'])
+  assert.deepEqual(res.map((r) => `${r.host}:${r.status}`), ['instabox:started', 'simular:started'])
+  const again = await wakeWorkerHosts(h.deps)
+  assert.deepEqual(again.map((r) => `${r.host}:${r.status}`), ['instabox:debounced', 'simular:debounced'])
+})
+
+test('Simular: pembungkus CLI resmi terpasang dan terbaca dari paket @simular-ai/box', () => {
+  const launcher = resolveSimularLauncher()
+  assert.match(launcher.replace(/\\/g, '/'), /@simular-ai\/box\/bin\/simular-box\.js$/)
+  assert.ok(existsSync(launcher))
+})
+
+test('Simular: penjalan bawaan (execFile sungguhan, binary tiruan lewat SIMULAR_BOX_BINARY): BOX_TOKEN di env, bukan di argv', { skip: process.platform === 'win32' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'simular-uji-'))
+  try {
+    const out = join(dir, 'seen.txt')
+    const bin = join(dir, 'simular-box-tiruan.sh')
+    writeFileSync(
+      bin,
+      `#!/bin/sh\nprintf 'argv=%s\\ntoken=%s\\nlain=%s\\n' "$*" "$BOX_TOKEN" "$SECRET_LAIN" > "${out}"\necho "token ${SKEY} bocor" >&2\nexit 7\n`,
+    )
+    chmodSync(bin, 0o755)
+    const env = buildSimularEnv({ PATH: process.env.PATH, SIMULAR_BOX_BINARY: bin, SECRET_LAIN: 'jangan-ikut' }, SKEY)
+    const res = await defaultSimularRunner(['exec', '--box', 'main', '--sh', 'echo hai'], { env, timeoutMs: 15_000 })
+    assert.equal(res.exitCode, 7)
+    assert.equal(res.timedOut, false)
+    assert.equal(res.spawnError, undefined)
+    const seen = readFileSync(out, 'utf8')
+    assert.match(seen, /^argv=exec --box main --sh echo hai$/m)
+    assert.ok(seen.includes(`token=${SKEY}`), 'BOX_TOKEN sampai ke anak proses lewat env')
+    assert.match(seen, /^lain=$/m, 'env di luar daftar izin tidak ikut')
+    assert.ok(!seen.split('\n')[0].includes(SKEY), 'kunci tidak ada di argv')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Simular: penjalan bawaan memetakan batas waktu dan binary yang hilang tanpa melempar', { skip: process.platform === 'win32' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'simular-uji-'))
+  try {
+    const slow = join(dir, 'lambat.sh')
+    writeFileSync(slow, '#!/bin/sh\nexec sleep 30\n')
+    chmodSync(slow, 0o755)
+    const base = { PATH: process.env.PATH }
+    const t = await defaultSimularRunner(['wake', '--box', 'main'], { env: buildSimularEnv({ ...base, SIMULAR_BOX_BINARY: slow }, SKEY), timeoutMs: 400 })
+    assert.equal(t.timedOut, true)
+    assert.equal(t.exitCode, null)
+    const missing = await defaultSimularRunner(['wake', '--box', 'main'], {
+      env: buildSimularEnv({ ...base, SIMULAR_BOX_BINARY: join(dir, 'tidak-ada') }, SKEY),
+      timeoutMs: 15_000,
+    })
+    assert.equal(missing.timedOut, false)
+    assert.equal(missing.exitCode, 1, 'pembungkus keluar dengan kode 1 bila binary tidak bisa dijalankan')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('log tidak memuat kunci, id mesin, atau perintah', async () => {
@@ -313,15 +559,18 @@ test('log tidak memuat kunci, id mesin, atau perintah', async () => {
 
 test('dijalankan sebagai uji dengan process.env sungguhan: tidak ada panggilan keluar walau env terisi', async () => {
   const saved = { ...process.env }
-  Object.assign(process.env, ENV)
+  const both = { ...ENV, ...SENV }
+  Object.assign(process.env, both)
   try {
     const f = fakeFetch({})
-    const h = harness({ fetch: f.fn })
+    const cli = fakeCli([OK_RUN])
+    const h = harness({ fetch: f.fn, runCli: cli.run })
     delete h.deps.env
     assert.deepEqual(await wakeWorkerHosts(h.deps), [])
     assert.equal(f.calls.length, 0)
+    assert.equal(cli.calls.length, 0, 'CLI Simular juga tidak dijalankan')
   } finally {
-    for (const k of Object.keys(ENV)) {
+    for (const k of Object.keys(both)) {
       if (k in saved) process.env[k] = saved[k]
       else delete process.env[k]
     }

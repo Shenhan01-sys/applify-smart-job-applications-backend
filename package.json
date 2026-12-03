@@ -24,6 +24,7 @@
     "@fastify/swagger": "^9.0.0",
     "@fastify/swagger-ui": "^5.0.0",
     "@modelcontextprotocol/sdk": "^1.29.0",
+    "@simular-ai/box": "1.4.0",
     "@supabase/supabase-js": "^2.49.0",
     "axios": "^1.8.0",
     "cheerio": "^1.0.0",
