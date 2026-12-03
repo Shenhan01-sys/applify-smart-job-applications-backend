@@ -3,7 +3,7 @@ import { isNoticePeriodQuestion, noticePeriodAnswer, noticePeriodDays } from './
 import { currenciesIn, sensitiveConcept } from './personal-fact-concepts.js'
 import { salaryFieldCurrencies, savedSalaryCurrency, type SalaryFieldText } from './salary-currency.js'
 
-// STATUS UAT-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/settings-fact-precedence-uat054.test.ts) | E2E BELUM
+// STATUS UAT-054: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
 //
 // Fakta yang bersumber dari Pengaturan Otomasi (`user_automation_settings`): ekspektasi gaji (`desired_salary`), gaji saat ini
 // (`current_ctc`), dan masa pemberitahuan (`notice_period`). Nilai pengaturan SAAT INI menang atas jawaban tersimpan per pertanyaan

@@ -545,7 +545,7 @@ export async function resolveApplyChannel(
   return classifyJobChannel(job)
 }
 
-// STATUS BL-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-channel-create.test.ts) | E2E BELUM
+// STATUS BL-018: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
 /**
  * Kolom `approval_requests.apply_channel` (NOT NULL, bawaan 'worker', CHECK 'worker' atau 'extension') untuk satu target
  * eksekusi. `email_direct` dan `manual` tidak diantre, jadi kolomnya tidak ditulis (null).

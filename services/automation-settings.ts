@@ -65,7 +65,7 @@ export function coerceSettingsNumber(v: unknown): number | null {
   return v
 }
 
-// STATUS UAT-051: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-zero.test.ts) | E2E BELUM
+// STATUS UAT-051: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
 /**
  * Masa pemberitahuan (hari). Beda dengan gaji: 0 disimpan sebagai 0 karena berarti bisa mulai langsung (petunjuk di
  * Profil: "Isi 0 bila bisa langsung"). Kosong, null, NaN, negatif, teks bukan angka, dan nilai tak masuk akal menjadi null.
