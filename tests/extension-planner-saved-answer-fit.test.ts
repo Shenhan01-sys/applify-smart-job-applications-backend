@@ -181,3 +181,84 @@ test('kolom nama pendek menolak jawaban tersimpan multi-kalimat dan jatuh ke pro
   assert.equal(byId.fn?.value, 'Hans')
   assert.equal(byId.fn?.source, 'fact')
 })
+
+// ---------- UAT-029 (lanjutan): pengisian ulang di tab yang sama ----------
+// Putaran sebelumnya meninggalkan "N/A" di kolom Facebook (portal menandainya salah) dan headline di kolom City. Perencana yang
+// hanya membiarkan Facebook membuat "N/A" tetap menempel dan terus menghalangi kirim. Aksi bernilai "" berarti kosongkan kolom.
+
+const FB_ERROR = 'Please enter a valid Facebook profile URL.'
+const withFacebook = (extra: Record<string, unknown>) => GRAB_CONTROLS.map((c) => (c.controlId === 'fb' ? { ...c, ...extra } : c))
+const noFacebookAnswer = GRAB_ANSWERS.filter((a) => a.question_key !== 'facebook')
+
+test('UAT-029 rerun: Facebook berisi "N/A" dengan pesan galat dikosongkan (aksi bernilai kosong)', async () => {
+  const { res, byId, asked } = await run({ controls: withFacebook({ currentValue: 'N/A', errorText: FB_ERROR }) })
+  assert.deepEqual(byId.fb, { controlId: 'fb', kind: 'text', value: '', source: 'fact' })
+  assert.ok(!asked.includes('Facebook'), JSON.stringify(asked))
+  // Kolom lain tidak terganggu.
+  assert.equal(byId.x?.value, X_URL)
+  assert.equal(res.actions.filter((a) => a.value === '').length, 1)
+})
+
+test('UAT-029 rerun: Facebook berisi "N/A" tanpa pesan galat tetap dikosongkan karena jawaban tersimpannya "N/A"', async () => {
+  const { byId } = await run({ controls: withFacebook({ currentValue: 'N/A' }) })
+  assert.equal(byId.fb?.value, '')
+})
+
+test('UAT-029 rerun: isi bukan URL ("hans") dengan pesan galat dikosongkan walau tidak ada jawaban tersimpan', async () => {
+  const { byId, asked } = await run({ controls: withFacebook({ currentValue: 'hans', errorText: FB_ERROR }), answers: noFacebookAnswer })
+  assert.equal(byId.fb?.value, '')
+  assert.ok(!asked.includes('Facebook'))
+})
+
+test('UAT-029 rerun: Facebook berisi URL yang sah tidak disentuh, juga bila jawaban tersimpannya "N/A"', async () => {
+  const controls = withFacebook({ currentValue: 'https://www.facebook.com/hans.gunawan' })
+  for (const answers of [GRAB_ANSWERS, noFacebookAnswer]) {
+    const { byId, asked } = await run({ controls, answers })
+    assert.equal(byId.fb, undefined, 'tanpa aksi: isi yang sah dibiarkan')
+    assert.ok(!asked.includes('Facebook'))
+  }
+  const withError = await run({ controls: withFacebook({ currentValue: 'https://www.facebook.com/hans.gunawan', errorText: 'Profile not found' }) })
+  assert.equal(withError.byId.fb, undefined, 'isi yang sah tidak dikosongkan walau halaman menandai galat')
+})
+
+test('UAT-029 rerun: Facebook kosong tidak mendapat aksi apa pun', async () => {
+  for (const currentValue of ['', '   ', undefined]) {
+    const { res, byId, asked } = await run({ controls: withFacebook({ ...(currentValue === undefined ? {} : { currentValue }) }) })
+    assert.equal(byId.fb, undefined)
+    assert.ok(!res.actions.some((a) => a.controlId === 'fb'))
+    assert.ok(!asked.includes('Facebook'))
+  }
+})
+
+test('UAT-029 rerun: tanpa jawaban tersimpan dan tanpa pesan galat, isi "N/A" dibiarkan (tidak ada tanda halaman menolaknya)', async () => {
+  const { byId } = await run({ controls: withFacebook({ currentValue: 'N/A' }), answers: noFacebookAnswer })
+  assert.equal(byId.fb, undefined)
+})
+
+test('UAT-029 rerun: jawaban tersimpan URL yang sah menimpa "N/A", bukan mengosongkan', async () => {
+  const answers = GRAB_ANSWERS.map((a) => (a.question_key === 'facebook' ? { ...a, answer: 'https://www.facebook.com/hans.gunawan' } : a))
+  const { byId } = await run({ controls: withFacebook({ currentValue: 'N/A', errorText: FB_ERROR }), answers })
+  assert.equal(byId.fb?.value, 'https://www.facebook.com/hans.gunawan')
+  assert.equal(byId.fb?.source, 'saved')
+})
+
+test('UAT-029 rerun: kolom wajib tidak pernah dikosongkan; menjadi pertanyaan', async () => {
+  const { byId, asked } = await run({ controls: withFacebook({ required: true, currentValue: 'N/A', errorText: FB_ERROR }) })
+  assert.equal(byId.fb, undefined)
+  assert.ok(asked.includes('Facebook'), JSON.stringify(asked))
+})
+
+test('UAT-029 rerun: teks panjang di area teks opsional (bukan "N/A" atau URL salah) tidak dikosongkan', async () => {
+  const controls = GRAB_CONTROLS.map((c) => (c.controlId === 'interest' ? { ...c, currentValue: OLD_GRAB_MOTIVATION, errorText: 'Too long' } : c))
+  const { res, byId } = await run({ controls, ai: { actions: [] } })
+  assert.equal(byId.interest, undefined)
+  assert.ok(!res.actions.some((a) => a.value === ''))
+})
+
+test('UAT-031 rerun: City berisi headline dari putaran lama ditimpa nama kota dari profil', async () => {
+  const controls = GRAB_CONTROLS.map((c) => (c.controlId === 'city' ? { ...c, currentValue: HEADLINE, errorText: 'City is required' } : c))
+  const { byId } = await run({ controls })
+  assert.equal(byId.city?.value, 'Yogyakarta')
+  assert.equal(byId.city?.source, 'fact')
+  assert.equal(byId.city?.typeToSearch, true)
+})

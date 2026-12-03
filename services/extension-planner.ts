@@ -1931,6 +1931,8 @@ export class ExtensionPlanner {
     // STATUS UAT-029/030/031: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
     // Jawaban tersimpan yang dilewati dicatat (label dan alasan saja, tanpa isi jawaban) supaya proses menunjukkan kenapa kolom itu tidak terisi.
     const skippedSavedAnswers: NonNullable<PlanExtensionResult['skippedSavedAnswers']> = []
+    /** Kolom opsional yang sengaja dibiarkan kosong karena jawaban tersimpannya "N/A" atau bukan URL (lihat langkah 3a). */
+    const leftEmptyIds = new Set<string>()
     const logSavedAnswerSkipped = (c: SanitizedExtControl, reason: SavedAnswerRejection, detail: string): void => {
       const label = cleanLine(controlQuestionLabel(c), 120)
       if (!skippedSavedAnswers.some((s) => s.controlId === c.controlId)) skippedSavedAnswers.push({ controlId: c.controlId, label, reason })
@@ -2079,7 +2081,10 @@ export class ExtensionPlanner {
       const fit = savedAnswerFits(c, saved)
       if ('reason' in fit) {
         logSavedAnswerSkipped(c, fit.reason, fit.detail)
-        if (fit.leaveEmpty) plannedControlIds.add(c.controlId)
+        if (fit.leaveEmpty) {
+          plannedControlIds.add(c.controlId)
+          leftEmptyIds.add(c.controlId)
+        }
         continue
       }
       // Jawaban tersimpan dipakai apa adanya. Ras dan etnis adalah fakta pribadi: tidak ada pemetaan nilai (mis. "ASEAN" ke
@@ -2398,6 +2403,20 @@ export class ExtensionPlanner {
         // Kegagalan AI tidak menggagalkan aksi deterministik/saved yang sudah siap. Panel hanya diberi tanda generik.
         aiError = 'ai_failed'
       }
+    }
+
+    // STATUS UAT-029: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
+    // 3a. Sisa isian buruk dari putaran sebelumnya (UAT-029). Pengisian ulang berjalan di tab yang sama, jadi kolom opsional bisa
+    //     sudah berisi "N/A" atau teks bukan URL dan portal menandainya salah ("Please enter a valid Facebook profile URL."). Kolom
+    //     yang dibiarkan kosong karena jawaban tersimpannya tidak layak, atau yang membawa pesan galat, dikosongkan bila ISINYA
+    //     SENDIRI tidak layak (kosong-semu atau bukan URL). Isi yang layak tidak disentuh. Kolom wajib tidak dikosongkan: nilai
+    //     profil atau pertanyaan untuk pengguna menggantikannya. Aksi bernilai "" berarti kosongkan kolom.
+    for (const c of fillable) {
+      if (c.required || (c.kind !== 'text' && c.kind !== 'textarea')) continue
+      if (!c.currentValue.trim() || !(leftEmptyIds.has(c.controlId) || c.errorText)) continue
+      if (actions.some((a) => a.controlId === c.controlId)) continue
+      const fit = savedAnswerFits(c, c.currentValue)
+      if ('reason' in fit && fit.leaveEmpty) addAction(c, '', 'fact')
     }
 
     // 3b. Penjaga URL untuk semua jalur (tersimpan, fakta, AI): nilai yang berupa satu URL hanya boleh masuk kolom yang
