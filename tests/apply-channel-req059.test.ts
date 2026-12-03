@@ -47,6 +47,7 @@ test('REQ-059: Breezy, Teamtailor, dan Manatal diklasifikasi public_ats dan dike
     const c = classifyJobChannel({ platform_source: platform, external_url: url })
     assert.equal(c.channel, 'public_ats', name)
     assert.equal(c.autoWorkerSupported, true, name)
+    assert.equal(c.extensionFirst, undefined, `${name}: bukan ATS ekstensi-dulu (REQ-061)`)
     assert.equal(c.extensionSupported, true, `${name}: ekstensi tetap cadangan`)
     assert.equal(c.manualOnly, false, name)
     assert.equal(routesToExtension(c), false, name)
