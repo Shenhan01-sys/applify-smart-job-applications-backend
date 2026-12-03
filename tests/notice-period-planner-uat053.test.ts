@@ -161,13 +161,16 @@ test('UAT-053: radio masa pemberitahuan (Dealls ESB): 0 hari memilih "Can join A
   assert.ok(none.asked.includes('How long is your notice period?'), JSON.stringify(none.asked))
 })
 
-test('UAT-053: jawaban tersimpan pengguna untuk masa pemberitahuan menang atas aturan notice_period', async () => {
-  const { byId } = await plan([radioNotice(ESB_OPTIONS)], {
-    settings: { country: 'Indonesia', notice_period: 0 },
-    answers: [{ question_key: 'how long is your notice period', question_label: 'How long is your notice period?', answer: '1 Month' }],
-  })
-  assert.equal(byId.rg_9?.value, '1 Month')
-  assert.equal(byId.rg_9?.source, 'saved')
+test('UAT-053/UAT-054: jawaban tersimpan untuk masa pemberitahuan hanya dipakai bila notice_period kosong; yang terisi menang', async () => {
+  const answers = [{ question_key: 'how long is your notice period', question_label: 'How long is your notice period?', answer: '1 Month' }]
+  // STATUS UAT-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/settings-fact-precedence-uat054.test.ts) | E2E BELUM
+  // Dulu jawaban tersimpan menang ("1 Month"); sekarang nilai pengaturan saat ini (0 = langsung) menang, supaya formulir sama dengan kartu persetujuan.
+  const filled = await plan([radioNotice(ESB_OPTIONS)], { settings: { country: 'Indonesia', notice_period: 0 }, answers })
+  assert.equal(filled.byId.rg_9?.value, 'Can join ASAP')
+  assert.equal(filled.byId.rg_9?.source, 'fact')
+  const empty = await plan([radioNotice(ESB_OPTIONS)], { settings: { country: 'Indonesia', notice_period: null }, answers })
+  assert.equal(empty.byId.rg_9?.value, '1 Month')
+  assert.equal(empty.byId.rg_9?.source, 'saved')
 })
 
 test('UAT-053: pertanyaan lain yang menyebut kata "notice" atau tanggal mulai tidak ikut aturan', async () => {

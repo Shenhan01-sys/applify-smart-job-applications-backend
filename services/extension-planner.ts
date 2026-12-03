@@ -12,7 +12,8 @@ import { stripCodeFence, stripReasoning } from './ai-output-guard.js'
 import { positiveSettingNumber } from './form-autofill.service.js'
 import { cityFromLocation, countryFromLocation, isUnconfirmedVisaDefault, searchableCityName } from './applicant-fallbacks.js'
 import { asksForResidenceCountryText } from './country-question.js'
-import { isNoticePeriodQuestion, noticePeriodAnswer, noticePeriodDays } from './notice-period.js'
+import { isNoticePeriodQuestion, noticePeriodDays } from './notice-period.js'
+import { noticeAnswerForControl, settingsFactOverride } from './settings-fact-precedence.js'
 import { savedAnswerFits, type SavedAnswerRejection } from './saved-answer-fit.js'
 import { isYesLike, workAuthorizationFromUsCitizenship } from './us-work-authorization.js'
 import { matchOptionForQuestion, matchOptionStrict, normalizeOptionText } from './option-match.js'
@@ -1351,13 +1352,9 @@ function directFactMatch(control: SanitizedExtControl, tokens: Record<string, st
   // pertanyaannya sering berupa radio/select ("< 1 Month", "Can join ASAP"). Tanpa data atau tanpa pilihan yang padan hasilnya null.
   if (isNoticePeriodQuestion(rawQuestionLabel) && control.kind !== 'checkbox') {
     // Kolom angka (type=number, spinbutton ant-input-number, inputmode numeric) hanya menerima angka: "0", bukan "Immediately".
-    const numericField = control.inputType === 'number' || control.role === 'spinbutton' || control.inputMode === 'numeric' || control.inputMode === 'decimal'
-    const notice = noticePeriodAnswer(rawQuestionLabel, tokens.notice_period_days, {
-      type: numericField ? 'number' : control.inputType,
-      options: control.options,
-      phraseWhenUnitless: true,
-    })
-    return notice.value || null
+    // STATUS UAT-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-numeric-uat053.test.ts) | E2E BELUM
+    // Pertanyaan "berapa lama" dengan notice_period 0 dijawab "0" juga di kolom teks (Dealls: teks yang hanya menerima angka).
+    return noticeAnswerForControl(control, rawQuestionLabel, tokens.notice_period_days)
   }
   if (control.kind === 'checkbox' || control.kind === 'radio') return null
   // Nama institusi hanya dari tabel `education` (`planInstitutionAnswers`), tidak pernah dari kecocokan label di sini.
@@ -2082,6 +2079,28 @@ export class ExtensionPlanner {
       plannedControlIds.add(c.controlId)
     }
 
+    // STATUS UAT-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/settings-fact-precedence-uat054.test.ts) | E2E BELUM
+    /**
+     * Ganti jawaban tersimpan `savedAnswer` dengan nilai Pengaturan Otomasi bila pertanyaan ini konsep pengaturan (gaji, masa
+     * pemberitahuan) dan pengaturannya terisi. true = kontrol sudah ditangani (terisi dari pengaturan, atau pengaturan menang tetapi
+     * tidak bisa menjawab kolom ini sehingga jawaban lama tidak dipakai); false = pakai jawaban tersimpan seperti biasa.
+     */
+    const applySettingsFact = (c: FillableControl, label: string, savedAnswer: string): boolean => {
+      const override = settingsFactOverride(c, label, savedAnswer, settings as Record<string, any> | null)
+      if (!override) return false
+      const v = override.value
+      const matched =
+        v === null
+          ? null
+          : c.kind === 'select' || c.kind === 'radio'
+            ? isFreeTextSearch(c)
+              ? fitToConstraints(c, v.slice(0, 200))
+              : matchOption(v, c.options, c)
+            : fitToConstraints(c, v)
+      if (matched) addAction(c, matched, 'fact')
+      return true
+    }
+
     const isNoLike = (raw: string): boolean => {
       const n = raw.trim().toLowerCase().replace(/[.!\s]+$/, '')
       return ['no', 'tidak', 'tdk', 'enggak', 'gak', 'false', 'n', 'belum', 'tidak setuju'].includes(n)
@@ -2199,6 +2218,11 @@ export class ExtensionPlanner {
           findFlexibleSavedAnswer(qLabel, savedEntries.filter((e) => OTHER_PERSON_CONTEXT_RE.test(`${e.label} ${e.key}`.toLowerCase())))?.answer
         : scopedSaved ?? (k ? savedMap.get(k) : undefined) ?? findFlexibleSavedAnswer(qLabel, savedEntries)?.answer
       if (!saved) continue
+      // STATUS UAT-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/settings-fact-precedence-uat054.test.ts) | E2E BELUM
+      // Ekspektasi gaji, gaji saat ini, dan masa pemberitahuan: nilai Pengaturan Otomasi SAAT INI menang atas jawaban tersimpan per
+      // pertanyaan (kartu persetujuan dibangun dari pengaturan, jadi formulir harus sama). Jawaban tersimpan hanya dipakai bila
+      // pengaturannya kosong.
+      if (!otherPerson && applySettingsFact(c, qLabel, saved)) continue
       if (c.kind === 'checkbox') {
         const isChecked = c.checked === true || c.currentValue === 'true'
         if (isYesLike(saved)) addAction(c, true, 'saved')
@@ -2468,6 +2492,9 @@ export class ExtensionPlanner {
             if (savedTokenMatch) {
               const entry = promptSaved[Number(savedTokenMatch[1]) - 1]
               if (!entry) continue
+              // STATUS UAT-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/settings-fact-precedence-uat054.test.ts) | E2E BELUM
+              // Model yang memilih jawaban tersimpan untuk gaji atau masa pemberitahuan: nilai pengaturan saat ini tetap menang.
+              if (c.kind !== 'checkbox' && !otherPersonIds.has(c.controlId) && applySettingsFact(c, fieldLabel, entry.answer)) continue
               const entryConcept = savedAnswerConcept(entry)
               // Jawaban tersimpan berkonsep fakta pribadi tidak boleh pindah ke kolom yang konsepnya lain, bahkan kolom bebas.
               if (entryConcept && entryConcept !== sensitiveConcept(fieldLabel)) continue
