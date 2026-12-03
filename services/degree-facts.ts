@@ -303,7 +303,7 @@ const isGpaQuestionText = (question: string): boolean => {
   return GPA_QUESTION_RE.test(normalized) && !/\bhigh school\b|\bsma\b|\bsmk\b/.test(normalized)
 }
 
-// STATUS UAT-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E BELUM
+// STATUS UAT-018: SELESAI | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (Dealls BCA Digital IT QA Internship 09.25 WIB: IPK 3.79/4.00 dan tanggal lahir terisi, Dealls "Terdaftar", bukti vault 51) | BEKU: jangan ubah
 /**
  * Mengenali pertanyaan IPK yang dipecah jadi dua kolom teks (Dealls: `preScreeningQuestions_1_answer_value` dan
  * `..._answer_max`, keduanya berlabel sama). Dulu kedua kolom mendapat "3.79/4.00", dan kolom skala menolaknya
@@ -367,7 +367,7 @@ export function gpaQuestionOutcome(args: {
   if (gpa.ongoing && FINAL_GPA_RE.test(normalized) && !INTERIM_OK_RE.test(normalized)) return { ask: true }
   const scales = statedScales(args.context)
   if (scales.some((s) => Math.abs(s - gpa.scale) > 1e-9)) return { ask: true }
-  // STATUS UAT-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E BELUM
+  // STATUS UAT-018: SELESAI | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (Dealls BCA Digital IT QA Internship 09.25 WIB: IPK 3.79/4.00 dan tanggal lahir terisi, Dealls "Terdaftar", bukti vault 51) | BEKU: jangan ubah
   if (args.part === 'scale') return { answer: formatGpaScale(gpa.scale) }
   if (args.part === 'value') return { answer: gpa.value }
   const numeric = args.inputType === 'number' || args.inputMode === 'decimal' || args.inputMode === 'numeric'

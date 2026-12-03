@@ -2004,7 +2004,7 @@ export class ExtensionPlanner {
       if (c.repeaterIndex !== undefined && c.repeaterIndex > educationRowCount && inEducationSection) noAiControlIds.add(c.controlId)
     }
 
-    // STATUS UAT-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E BELUM
+    // STATUS UAT-018: SELESAI | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (Dealls BCA Digital IT QA Internship 09.25 WIB: IPK 3.79/4.00 dan tanggal lahir terisi, Dealls "Terdaftar", bukti vault 51) | BEKU: jangan ubah
     // IPK yang dipecah jadi dua kolom (nilai dan skala, Dealls): tiap kolom dijawab sendiri-sendiri, bukan "3.79/4.00" di keduanya.
     const gpaParts = splitGpaControls(
       fillable.map((c) => ({ controlId: c.controlId, kind: c.kind, question: controlQuestionLabel(c), elementId: c.elementId, name: c.name, placeholder: c.placeholder }))
@@ -2014,7 +2014,7 @@ export class ExtensionPlanner {
     //    tersimpan sudah dicoba dan tidak menempel di halaman. Persetujuan dan opt-in pemasaran tidak pernah diisi dari sini.
     for (const c of isRetry ? [] : fillable) {
       if (plannedControlIds.has(c.controlId)) continue
-      // STATUS UAT-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E BELUM
+      // STATUS UAT-018: SELESAI | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (Dealls BCA Digital IT QA Internship 09.25 WIB: IPK 3.79/4.00 dan tanggal lahir terisi, Dealls "Terdaftar", bukti vault 51) | BEKU: jangan ubah
       // Kolom IPK yang dipecah (nilai / skala) berlabel sama, jadi satu jawaban tersimpan ("3.79") akan masuk ke keduanya.
       // Bila IPK ada di profil, kedua kolom dijawab langkah 1c dari tabel `education`, bukan dari jawaban tersimpan.
       if (profileHasGpa && gpaParts.has(c.controlId)) continue
