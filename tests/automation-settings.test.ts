@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
 import { automationRoutes } from '../api/routes/automation.js'
+import { ExtensionPlanner } from '../services/extension-planner.js'
 import { coerceSettingsNumber, EDITABLE_SETTINGS_COLUMNS, sanitizeSettingsPatch } from '../services/automation-settings.js'
 import { KEYWORDS_REQUIRED_MESSAGE, SearchInputError } from '../services/automation.service.js'
 import { makeExtensionTestDb, OTHER_USER_ID, USER_ID } from './extension-test-db.js'
@@ -189,4 +190,23 @@ test('POST /search: kata kunci kosong dan profil kosong dijawab 400 berpesan Ind
 
   const broken = await run({ searchJobs: async () => { throw new Error('boom') } })
   assert.equal(broken.statusCode, 500)
+})
+
+// STATUS REQ-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS | E2E BELUM
+test('PUT /settings: cache konteks perencana ekstensi dibuang, jadi data pribadi baru langsung terpakai (REQ-053)', async () => {
+  const store = makeExtensionTestDb({
+    jobs: [{ id: 'job-cache', title: 'QA Intern', company: 'Contoh' }],
+    profiles: [{ id: USER_ID, full_name: 'Uji' }],
+    user_automation_settings: [{ user_id: USER_ID, current_city: 'Jakarta' }],
+  })
+  const app = await buildApp(store.db)
+  const planner: any = new ExtensionPlanner()
+  const before = await planner.loadContext(store.db, USER_ID, 'job-cache', false)
+  assert.equal(before.settings?.current_city, 'Jakarta')
+  const res = await put(app, { current_city: 'Yogyakarta' })
+  assert.equal(res.statusCode, 200)
+  const after = await planner.loadContext(store.db, USER_ID, 'job-cache', false)
+  assert.equal(await planner.loadContext(store.db, USER_ID, 'job-cache', false), after, 'tanpa perubahan, cache tetap dipakai')
+  assert.notEqual(after, before, 'tanpa invalidasi, konteks lama dari cache 90 detik dipakai lagi')
+  assert.equal(after.settings?.current_city, 'Yogyakarta')
 })
