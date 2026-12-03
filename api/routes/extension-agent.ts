@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import { ExtensionTokenConfigError, extractBearerToken, verifyExtensionToken } from '../../services/extension-token.js'
 import { ExtensionRunnerError, getUserMinTokenVersion } from '../../services/extension-runner.js'
-import { AgentRunError, agentRunStep, createProfileFact, replyToAgentRun, startAgentRun } from '../../services/agent-run.service.js'
+import { AgentRunError, agentRunStep, createProfileFact, replyToAgentRun, startAgentRun, stopAgentRun } from '../../services/agent-run.service.js'
 import { AgentModelError, createAgentModel } from '../../services/agent-model.js'
 import type { ModelReply, ModelRequest } from '../../services/agent-loop.js'
 
@@ -13,6 +13,7 @@ import type { ModelReply, ModelRequest } from '../../services/agent-loop.js'
  *
  * - POST /api/extension/agent/start  {approvalId, jobUrl, goal?}  -> {runId}
  * - POST /api/extension/agent/step   {runId, result?}             -> langkah berikutnya (execute | ask_user | finished)
+ * - POST /api/extension/agent/stop   {runId, reason}              -> tutup jalan (alasan dari daftar tetap)
  * - POST /api/agent-runs/:id/reply   {reply?}  (JWT pengguna, kartu /approvals)
  */
 
@@ -85,6 +86,17 @@ export async function extensionAgentRoutes(app: FastifyInstance, opts: Extension
       return await agentRunStep(db, userId, { runId: body.runId, result: body.result }, { model, profileFact: createProfileFact(db, userId), now })
     } catch (err) {
       return sendError(reply, err, 'Gagal menjalankan langkah agen')
+    }
+  })
+
+  app.post('/stop', async (request, reply) => {
+    const userId = await requireExtensionUser(request, reply)
+    if (!userId) return reply
+    const body = (request.body ?? {}) as Record<string, unknown>
+    try {
+      return await stopAgentRun(await getDb(), userId, body.runId, body.reason, new Date(now()))
+    } catch (err) {
+      return sendError(reply, err, 'Gagal menutup jalan agen')
     }
   })
 }

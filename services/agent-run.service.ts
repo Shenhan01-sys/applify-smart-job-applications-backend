@@ -75,7 +75,7 @@ export type AgentRunStepResponse = AgentStep & {
   tokens: { used: number; budget: number; input: number; output: number; calls: number }
 }
 
-type Db = { from(table: string): any }
+type Db = { from(table: string): any; auth?: any }
 
 const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
 
@@ -203,6 +203,30 @@ export async function replyToAgentRun(db: Db, userId: string, runId: unknown, in
   return { ok: true }
 }
 
+/** Alasan penutupan dari ekstensi. Daftar tetap: teks bebas klien tidak masuk ke kartu. */
+export const EXTENSION_STOP_REASONS = new Set(['queue_time_limit', 'user_timeout', 'driver_limit', 'cancelled'])
+const STOP_SUMMARY: Record<string, string> = {
+  queue_time_limit: 'Batas waktu tugas antrean hampir habis.',
+  user_timeout: 'Pengguna tidak kembali dalam 15 menit.',
+  driver_limit: 'Batas langkah ekstensi tercapai.',
+  cancelled: 'Jalan dihentikan dari ekstensi.',
+}
+
+/** Ekstensi menutup jalan yang belum selesai (tenggat antrean, batas tunggu) supaya kartu tidak menggantung. */
+export async function stopAgentRun(db: Db, userId: string, runId: unknown, reason: unknown, now: Date): Promise<{ ok: true }> {
+  const row = await loadRun(db, userId, runId)
+  if (typeof reason !== 'string' || !EXTENSION_STOP_REASONS.has(reason)) throw new AgentRunError(400, 'invalid_reason', 'Alasan penutupan tidak dikenal.')
+  if (row.status === 'finished') return { ok: true }
+  const iso = now.toISOString()
+  const { error } = await db
+    .from(AGENT_RUNS_TABLE)
+    .update({ status: 'finished', outcome: 'handoff', reason, summary: STOP_SUMMARY[reason], ask_kind: null, ask_message: null, finished_at: iso, updated_at: iso })
+    .eq('id', row.id)
+    .eq('user_id', userId)
+  if (error) throw new AgentRunError(500, 'db_error', 'Gagal menutup jalan agen.')
+  return { ok: true }
+}
+
 /** Kolom profil untuk fakta biasa. */
 const PROFILE_COLUMNS: Partial<Record<(typeof PROFILE_FACT_KEYS)[number], string>> = {
   full_name: 'full_name',
@@ -232,7 +256,22 @@ export function createProfileFact(db: Db, userId: string): (key: string) => Prom
       const hit = (Array.isArray(data) ? data : []).find((r: any) => typeof r.question_key === 'string' && re.test(r.question_key))
       return hit?.answer ? String(hit.answer).slice(0, 500) : null
     }
-    // email, education_level, university, major belum dipetakan (tabel `profiles` tidak memuatnya): "tidak ada".
+    if (key === 'email') {
+      // Email akun Supabase (auth.users), bukan kolom profil.
+      const res = await db.auth?.admin?.getUserById?.(userId).catch(() => null)
+      const email = res?.data?.user?.email
+      return typeof email === 'string' && email ? email : null
+    }
+    if (key === 'education_level' || key === 'university' || key === 'major') {
+      // Pendidikan terbaru (sedang berjalan dulu, lalu tahun lulus terbesar) dari tabel `education`.
+      const { data } = await db.from('education').select('institution, degree, field_of_study, end_year, is_current').eq('user_id', userId).limit(20)
+      const rows = (Array.isArray(data) ? data : []).sort(
+        (a: any, b: any) => Number(Boolean(b.is_current)) - Number(Boolean(a.is_current)) || Number(b.end_year ?? 0) - Number(a.end_year ?? 0),
+      )
+      const top = rows[0]
+      const v = !top ? null : key === 'university' ? top.institution : key === 'major' ? top.field_of_study : top.degree
+      return typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : null
+    }
     const col = PROFILE_COLUMNS[key as keyof typeof PROFILE_COLUMNS]
     if (!col) return null
     const { data } = await db.from('profiles').select(col).eq('id', userId).maybeSingle()
