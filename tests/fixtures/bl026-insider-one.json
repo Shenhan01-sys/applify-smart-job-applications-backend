@@ -1,0 +1,29 @@
+{
+  "_fixture_header": "BL-026 fixture. source: production run 2026-12-03 Lever Insider One, approval 45035c51. Salinan tetap: jangan diedit. Catatan: log produksi hanya menyimpan label+jenis; nilai pada known_real_values dibaca dari tangkapan layar dan approval_requests.answers. Pasangan 'long_ai_text_example' dengan kolom tertentu adalah asumsi tes (log tidak mencatat kolom mana yang menerimanya).",
+  "_source":"Production application_logs, Lever Insider One 'Software Engineer - (AI Native)', approval 45035c51, extension run 2026-12-03 09:45:59 UTC (details.filled_fields as stored: label+kind only, no value). Values below: 'Which AI assistants' read from the agent screenshot of the same run; the long text is the real AI answer stored in approval_requests.answers for this approval. Form submitted 09:47:53 UTC.",
+  "filled_fields_as_stored": [
+    {"kind": "text", "label": "Current location"},
+    {"kind": "text", "label": "Current company"},
+    {"kind": "text", "label": "Portfolio URL"},
+    {"kind": "select", "label": "Which university did you graduate from?"},
+    {"kind": "select", "label": "For how long you've been actively coding Golang?"},
+    {"kind": "select", "label": "How long have you been using AI assistants in your daily work?"},
+    {"kind": "select", "label": "How long have you been working with workflows, plugins, or agentic workflow systems?"},
+    {"kind": "text", "label": "Full name"},
+    {"kind": "text", "label": "Email"},
+    {"kind": "text", "label": "Phone"},
+    {"kind": "text", "label": "LinkedIn URL"},
+    {"kind": "select", "label": "Which statement describes your English level?"},
+    {"kind": "select", "label": "How would you describe your experience using AI tools (e.g. Claude, ChatGPT, Gemini) in your day-to-day work?"},
+    {"kind": "text", "label": "How do you use AI in your daily work? Please share the tools, workflows, or examples that are part of your content creat"},
+    {"kind": "text", "label": "Which AI assistants or AI-powered tools do you actively use?"},
+    {"kind": "upload", "label": "Resume/CV Hans-Gunawan-Resume.pdfATTACH RESUME/CVCouldn't auto-read resume.Analyzing resume...Success!"}
+  ],
+  "known_real_values": {
+    "Which AI assistants or AI-powered tools do you actively use?": "Claude, Google Gemini, Groq, Composio, MCP, Langfuse",
+    "Full name": "Hans Gunawan",
+    "Current location": "Yogyakarta",
+    "long_ai_text_example": "I'm interested in this role because it matches how I want to build software: setting intent, delegating implementation to agents, and owning the result through careful review. Most \"AI roles\" focus on building LLM features. This one focuses on rebuilding the engineering workflow around agents, in a production codebase that handles billions of requests a day. That is the kind of problem where judgment and good guardrails matter most.\n\nMy background fits this closely. I work with multi-agent workflows, MCP and Composio connectors, tool calling, schema validation, and human-in-the-loop approval gates. I also use Langfuse and prompt and model evaluation to see where agents fail and to improve them. My 2025 publication in ICIC-APTIKOM, on an applicant-centered autonomous AI agent for job vacancy applications, came from the same interest in agents that take multi-step actions while a human stays in control.\n\nI also like that the stack is Go and PHP/Laravel, since I work in both (Laravel 12, Go, plus Python and TypeScript). The role's emphasis on treating agent output as untrusted, keeping context lean, and turning recurring mistakes into shared rules and tooling matches how I think about reliability. I enjoy showing teammates my setup instead of keeping it to myself, so building prompts, skills, and guardrails that the wider team adopts appeals to me. Insider One's scale, its pace, and its willingness to change how engineering works make it the place I want to do this."
+  },
+  "frontend_card_text_before_fix": "Current location / tidak dicatat ... Which university did you graduate from? / dipilih ... Which AI assistants or AI-powered tools do you actively use? / tidak dicatat ... Resume/CV ... / berkas diunggah"
+}

@@ -544,7 +544,8 @@ test('report-run: baris application_logs memakai kolom dan kunci details yang sa
     { label: 'Password', kind: 'text' },
     { label: 'Willing to relocate?', kind: 'check' },
     { label: 'Resume', kind: 'upload', value: 'cv-budi.pdf' },
-    { label: 'Cover letter', kind: 'select', value: `${'x'.repeat(79)}…` },
+    // BL-026: batas nilai naik dari 80 ke 1500, jadi 200 karakter utuh (pemotongan dites di extension-filled-values.test.ts).
+    { label: 'Cover letter', kind: 'select', value: 'x'.repeat(200) },
     { label: 'Aneh', kind: 'text', value: 'v' },
     { label: '(tanpa label)', kind: 'text', value: 'tanpa label' },
   ])

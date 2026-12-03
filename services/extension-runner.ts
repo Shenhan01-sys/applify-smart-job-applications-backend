@@ -599,11 +599,24 @@ export interface FilledField {
 }
 
 const FILLED_KINDS = new Set<string>(['text', 'select', 'check', 'upload'])
-const MAX_FILLED_VALUE = 80
+// STATUS BL-026: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-filled-values.test.ts) | E2E BELUM
+/** Batas nilai isian di `details.filled_fields`: jawaban esai AI penuh harus muat (ekstensi dan kartu Persetujuan memakai 1500 juga). */
+const MAX_FILLED_VALUE = 1500
 const MAX_FILLED_LABEL = 120
 /** Label kontrol yang menyimpan rahasia: nilainya tidak pernah dicatat (sama dengan `SECRET_LABEL` worker). */
 const WORKER_SECRET_LABEL = /\b(?:password|passcode|passphrase|pass|kata\s*sandi|sandi|pin|otp|secret)\b/i
 const fileNameOnly = (p: string): string => String(p ?? '').split(/[\\/]/).filter(Boolean).pop() ?? ''
+// STATUS BL-026: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-filled-values.test.ts) | E2E BELUM
+/** Seperti `cleanLine`, tetapi baris baru dipertahankan (maks. satu baris kosong berturut-turut) supaya paragraf jawaban tetap terbaca. */
+const cleanMultiline = (raw: string, max: number): string =>
+  raw
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, max)
 
 /** `filledFields` kiriman ekstensi -> `details.filled_fields`: label dan nilai dipotong, tanpa nilai untuk rahasia dan centang. */
 export function sanitizeFilledFields(raw: unknown): FilledField[] {
@@ -617,7 +630,7 @@ export function sanitizeFilledFields(raw: unknown): FilledField[] {
     const entry: FilledField = { label, kind }
     const rawValue = typeof item.value === 'number' && Number.isFinite(item.value) ? String(item.value) : item.value
     if (kind !== 'check' && typeof rawValue === 'string' && !WORKER_SECRET_LABEL.test(label) && !isSecretLabel(label)) {
-      const v = cleanLine(kind === 'upload' ? fileNameOnly(rawValue) : rawValue, 4000)
+      const v = kind === 'upload' ? cleanLine(fileNameOnly(rawValue), 4000) : cleanMultiline(rawValue, 4000)
       if (v) entry.value = v.length > MAX_FILLED_VALUE ? `${v.slice(0, MAX_FILLED_VALUE - 1).trimEnd()}…` : v
     }
     out.push(entry)
