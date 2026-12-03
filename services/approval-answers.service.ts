@@ -1,4 +1,11 @@
-import { formAutofillService, positiveSettingNumber, type FillResult, type FormContext, type FormField } from './form-autofill.service.js'
+import {
+  formAutofillService,
+  noticePeriodDays,
+  positiveSettingNumber,
+  type FillResult,
+  type FormContext,
+  type FormField,
+} from './form-autofill.service.js'
 import { buildAchievementLines } from './profile-context.js'
 import { deriveExperienceYears } from './experience-years.js'
 import { experienceMismatchNote, findExperienceMismatches, parseDeclaredYears, resolveDeclaredYears } from './experience-figure.js'
@@ -10,7 +17,15 @@ import {
 } from './applicant-fallbacks.js'
 
 /** Kolom numerik Pengaturan Otomasi yang nilainya harus positif agar dianggap sudah diisi. */
-const POSITIVE_NUMBER_REQUIRES = new Set(['desired_salary', 'current_ctc', 'notice_period'])
+// STATUS UAT-051: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-zero.test.ts) | E2E BELUM
+// notice_period tidak lagi di sini: 0 yang tersimpan berarti bisa mulai langsung (noticePeriodDays), bukan "belum diisi".
+const POSITIVE_NUMBER_REQUIRES = new Set(['desired_salary', 'current_ctc'])
+
+/** Kolom numerik Pengaturan Otomasi yang belum diisi: gaji 0 atau kosong, masa pemberitahuan kosong (0 adalah jawaban sah). */
+function isUnsetNumber(key: string, value: unknown): boolean {
+  if (key === 'notice_period') return noticePeriodDays(value) === null
+  return POSITIVE_NUMBER_REQUIRES.has(key) && positiveSettingNumber(value) === null
+}
 
 /**
  * Jawaban formulir standar yang disiapkan agen untuk satu lamaran, lengkap dengan skor keyakinan, supaya
@@ -243,8 +258,8 @@ export async function buildApprovalAnswers(
   for (const q of standardQuestions(job.company)) {
     const missing = q.requires
       ? isBlank(q.requires === 'email' ? profile.email : settings[q.requires]) ||
-        // Gaji dan masa pemberitahuan 0 (UI lama menyimpan 0 untuk kolom kosong) belum diisi, bukan jawaban.
-        (POSITIVE_NUMBER_REQUIRES.has(q.requires) && positiveSettingNumber(settings[q.requires]) === null)
+        // Gaji 0 (UI lama menyimpan 0 untuk kolom kosong) belum diisi, bukan jawaban. Masa pemberitahuan 0 jawaban sah (langsung).
+        isUnsetNumber(q.requires, settings[q.requires])
       : false
     if (missing) {
       // Tanpa data sumber, nilai bawaan aturan (mis. "0 tahun") hanya menyesatkan: kosongkan dan tandai.

@@ -81,6 +81,30 @@ test('PUT /settings: gaji, CTC, masa pemberitahuan kosong/0/NaN menjadi null; an
   assert.equal(row.notice_period, 14)
 })
 
+// STATUS UAT-051: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/automation-settings.test.ts, tests/notice-period-zero.test.ts) | E2E BELUM
+test('PUT /settings: masa pemberitahuan 0 tersimpan sebagai 0 (bisa langsung); kosong atau null menjadi null; gaji 0 tetap null', async () => {
+  const store = makeExtensionTestDb({ user_automation_settings: [] })
+  const app = await buildApp(store.db)
+
+  await put(app, { desired_salary: 0, current_ctc: 0, notice_period: 0 })
+  let row = store.tables.user_automation_settings[0]
+  assert.equal(row.notice_period, 0)
+  assert.equal(row.desired_salary, null)
+  assert.equal(row.current_ctc, null)
+
+  await put(app, { notice_period: null })
+  row = store.tables.user_automation_settings[0]
+  assert.equal(row.notice_period, null)
+
+  await put(app, { notice_period: '0' })
+  row = store.tables.user_automation_settings[0]
+  assert.equal(row.notice_period, 0)
+
+  await put(app, { notice_period: '' })
+  row = store.tables.user_automation_settings[0]
+  assert.equal(row.notice_period, null)
+})
+
 test('coerceSettingsNumber: kosong, null, NaN, Infinity, 0, negatif, teks bukan angka: null', () => {
   for (const v of ['', '  ', null, undefined, Number.NaN, Infinity, 0, -5, 'abc', {}, [], true]) {
     assert.equal(coerceSettingsNumber(v), null, String(v))

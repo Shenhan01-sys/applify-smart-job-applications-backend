@@ -47,6 +47,25 @@ export function positiveSettingNumber(value: unknown): number | null {
   return String(value).trim() !== '' && Number.isFinite(n) && n > 0 ? n : null
 }
 
+// STATUS UAT-051: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-zero.test.ts) | E2E BELUM
+/**
+ * Masa pemberitahuan dalam hari dari kolom `notice_period`. Beda dengan positiveSettingNumber: 0 yang tersimpan
+ * berarti bisa mulai langsung (petunjuk di Profil: "Isi 0 bila bisa langsung"), jadi 0 dikembalikan sebagai 0.
+ * Belum diisi (null): kosong, null, teks kosong, bukan angka, tak terhingga, dan negatif.
+ */
+export function noticePeriodDays(value: unknown): number | null {
+  if (typeof value !== 'number' && typeof value !== 'string') return null
+  if (typeof value === 'string' && value.trim() === '') return null
+  const n = typeof value === 'number' ? value : Number(value.trim())
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
+
+/** Jawaban teks bebas untuk masa pemberitahuan 0. Pilihan select atau radio dicocokkan lewat option-match (alias Immediate, Segera, Langsung). */
+export const IMMEDIATE_NOTICE_ANSWER = 'Immediately'
+
+/** Label yang menyebut satuan: jawabannya angka (0), bukan kata. */
+const NOTICE_UNIT_LABEL = /\b(?:days?|weeks?|months?|hari|minggu|bulan)\b/i
+
 /** Pertanyaan yang menanyakan apakah pelamar MEMERLUKAN visa atau sponsor (bukan apakah ia memegang visa). */
 const ASKS_VISA_NEED =
   /\bsponsor|\b(?:need|needs|require|requires|required|memerlukan|butuh|perlu)\b[^?]{0,40}\b(?:visa|work permit)\b|\bvisa\b[^?]{0,30}\b(?:needed|required|diperlukan|dibutuhkan)\b/
@@ -193,7 +212,7 @@ export class FormAutofillService {
 
     // Notice period. Hanya nilai tersimpan yang dipakai; 30 hari bukan jawaban bawaan yang boleh diada-adakan.
     if (label.includes('notice') || label.includes('availability')) {
-      return this.noticeAnswer(label, settings)
+      return this.noticeAnswer(label, settings, { type, options })
     }
 
     // LinkedIn / Website
@@ -259,10 +278,31 @@ export class FormAutofillService {
     }
   }
 
-  /** Masa pemberitahuan dari `notice_period` (hari). Satuan yang menghasilkan 0 (mis. 14 hari dalam bulan) dibiarkan kosong untuk pengguna. */
-  private noticeAnswer(label: string, settings: any): { value: string; confidence: number } {
-    const days = positiveSettingNumber(settings.notice_period)
+  /**
+   * Masa pemberitahuan dari `notice_period` (hari). Satuan yang menghasilkan 0 (mis. 14 hari dalam bulan) dibiarkan kosong untuk pengguna.
+   * STATUS UAT-051: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-zero.test.ts) | E2E BELUM
+   * Nilai 0 yang tersimpan berarti bisa mulai langsung: teks bebas dijawab "Immediately", pertanyaan berangka atau bersatuan
+   * (label menyebut hari, minggu, atau bulan, atau kolom bertipe angka) dijawab "0", dan select atau radio memilih opsi
+   * yang padan dengan "Immediately" (tanpa padanan: kosong, pengguna ditanya). Null atau kosong tetap belum diisi.
+   */
+  private noticeAnswer(
+    label: string,
+    settings: any,
+    field: { type?: string; options?: string[] } = {}
+  ): { value: string; confidence: number } {
+    const days = noticePeriodDays(settings.notice_period)
     if (days === null) return { value: '', confidence: 0 }
+    if (days === 0) {
+      if (field.options && field.options.length > 0) {
+        for (const candidate of [IMMEDIATE_NOTICE_ANSWER, '0 days', '0 hari', '0']) {
+          const picked = this.pickOption(field.options, candidate)
+          if (picked.matched && picked.value !== '') return { value: picked.value, confidence: 0.9 }
+        }
+        return { value: '', confidence: 0 }
+      }
+      const numeric = NOTICE_UNIT_LABEL.test(label) || String(field.type) === 'number'
+      return { value: numeric ? '0' : IMMEDIATE_NOTICE_ANSWER, confidence: 0.9 }
+    }
     const inUnit = label.includes('month') ? Math.floor(days / 30) : label.includes('week') ? Math.floor(days / 7) : days
     return inUnit > 0 ? { value: String(inUnit), confidence: 0.9 } : { value: '', confidence: 0 }
   }
@@ -274,7 +314,7 @@ export class FormAutofillService {
    * "Decline", tidak ada opsi pertama, tidak ada tebakan dari lokasi.
    */
   private fillPersonalFact(field: FormField, personal: PersonalFactVerdict, context: FormContext): FillResult {
-    const saved = this.savedPersonalAnswer(personal, field.label.toLowerCase(), field.options, context)
+    const saved = this.savedPersonalAnswer(personal, field.label.toLowerCase(), field.options, context, field.type)
     if (saved && saved.value !== '' && saved.confidence > 0) {
       return { field, value: saved.value, confidence: saved.confidence, source: 'rule', needsReview: false }
     }
@@ -292,7 +332,8 @@ export class FormAutofillService {
     personal: PersonalFactVerdict,
     label: string,
     options: string[] | undefined,
-    context: FormContext
+    context: FormContext,
+    type?: string
   ): { value: string; confidence: number } | null {
     const settings = context.userSettings ?? {}
     switch (personal.category) {
@@ -316,7 +357,7 @@ export class FormAutofillService {
         return this.visaAnswer(options, settings)
       case 'internship_availability':
         // Hanya "notice period" yang punya kolom sendiri. Durasi magang, tanggal mulai, dan relokasi dijawab pengguna.
-        return /notice period|masa pemberitahuan/.test(label) ? this.noticeAnswer(label, settings) : null
+        return /notice period|masa pemberitahuan/.test(label) ? this.noticeAnswer(label, settings, { type, options }) : null
       case 'demographics': {
         const saved = /\b(?:gender|sex)\b|jenis kelamin/.test(label)
           ? settings.gender
