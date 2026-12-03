@@ -1,0 +1,847 @@
+{
+ "_source": "https://boards-api.greenhouse.io/v1/boards/acommerce/jobs",
+ "_captured": "2026-12-03",
+ "_note": "Respons nyata boards-api.greenhouse.io tanpa ?content, dipangkas ke bidang yang dipakai pemindai. Seluruh 84 lowongan papan.",
+ "jobs": [
+  {
+   "id": 7382874,
+   "title": "aCommerceTheNextGen [2026]",
+   "location": {
+    "name": "All Location; Bangkok, Thailand; Jakarta, Indonesia; Taguig, Philippines"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7382874",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8300267,
+   "title": "aCommerceTheNextGen [2027]",
+   "location": {
+    "name": "Bangkok, Thailand; Jakarta, Indonesia; Malaysia-Local; Singapore, North West, Singapore; Taguig, Philippines"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8300267",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7382933,
+   "title": "Admin - Communication Planning and Strategy (1 year contract)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7382933",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8420392,
+   "title": "AI Solutions Engineer",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8420392",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7984610,
+   "title": "AI Solutions Sales Consultant",
+   "location": {
+    "name": "Philippines-Regional; Taguig, Philippines"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7984610",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8127202,
+   "title": "AI Solutions Sales Consultant",
+   "location": {
+    "name": "Singapore-Regional"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8127202",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8104826,
+   "title": "AI Solutions Sales Consultant - Malaysia",
+   "location": {
+    "name": "Malaysia-Local; Malaysia-Regional"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8104826",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6596493,
+   "title": "AR Supervisor",
+   "location": {
+    "name": "Taguig, Philippines"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6596493",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8429111,
+   "title": "Associate Client Growth Manager",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8429111",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6962952,
+   "title": "Associate Manager - Academy Program",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6962952",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7290596,
+   "title": "Associate Manager - GL & Tax Accounting",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7290596",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7111090,
+   "title": "Associate Manager - Key Account Management",
+   "location": {
+    "name": "Malaysia-Local"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7111090",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8200499,
+   "title": "Business Development Manager/ Associate Manager",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8200499",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8324200,
+   "title": "Business Process Manager - (Marketing Operations)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8324200",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7068267,
+   "title": "Category Manager",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7068267",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8401819,
+   "title": "Creative Coordinator (6 Month Contract)",
+   "location": {
+    "name": "Bangkok, Thailand; Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8401819",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8420390,
+   "title": "Data Architect & Engineer",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8420390",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8222307,
+   "title": "Data Engineer (Freelance)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8222307",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8236268,
+   "title": "Data Engineering Manager (Billing Development)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8236268",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 5415457,
+   "title": "Digital Live - MC Live (Open to fresh graduates!)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/5415457",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 5399315,
+   "title": "Digital Marketing (Paid Performance Marketing/Biddable) - Specialist",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/5399315",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8405713,
+   "title": "E-commerce Operations Specialist (KAM Support) ",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8405713",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 5079700,
+   "title": "Finance Business Partner",
+   "location": {
+    "name": "Philippines-Regional; Taguig, Philippines"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/5079700",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7569922,
+   "title": "Graphic Designer (6 Months Contract)",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7569922",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8413398,
+   "title": "Head of Marketing",
+   "location": {
+    "name": "Malaysia-Local"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8413398",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8358589,
+   "title": "Intern - Channel & Partner Operations",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8358589",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6450720,
+   "title": "Intern - Live Streaming (Content & Creative) ",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6450720",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8416477,
+   "title": "Join Our Technology Talent Community",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8416477",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 3567348,
+   "title": "Key Account Management - All Level",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/3567348",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6508052,
+   "title": "Key Account Manager ",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6508052",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8376327,
+   "title": "Key Account Manager (PH-Based)",
+   "location": {
+    "name": "Taguig, Philippines"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8376327",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7976025,
+   "title": "Lead AI Trainer",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7976025",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7748539,
+   "title": "Lead - Communication Planning and Strategy",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7748539",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7641034,
+   "title": "Lead - Content Planner",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7641034",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8312145,
+   "title": "Lead - Fufillment (Inbound)",
+   "location": {
+    "name": "Malaysia-Local"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8312145",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8398506,
+   "title": "Lead - Marketing Key Account Management",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8398506",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7995161,
+   "title": "Lead - Marketing Planning & Strategy",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7995161",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6480264,
+   "title": "Lead - Paid Performance Marketing (Digital Marketing)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6480264",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6042387,
+   "title": "Live Operation (Moderator) - Specialist (Freelancer)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6042387",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8399306,
+   "title": "Live Streaming Host Coordinator",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8399306",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7597675,
+   "title": "Manager - Accounting ",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7597675",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8305387,
+   "title": "Manager - Affiliate Marketing & KOL Management",
+   "location": {
+    "name": "Malaysia-Local"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8305387",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 5289934,
+   "title": "Manager - Business Development",
+   "location": {
+    "name": "Taguig, Philippines"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/5289934",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6003622,
+   "title": "Manager - Corporate Finance & Investor Relations",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6003622",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7805369,
+   "title": "Manager - Financial Planning & Analysis",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7805369",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6806023,
+   "title": "Manager - Key Account Management ",
+   "location": {
+    "name": "Taguig, Philippines"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6806023",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8395089,
+   "title": "Manager - KOL/Creator Relationship Management",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8395089",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8280637,
+   "title": "Manager - Marketing Data Insights (Marketing Intelligence)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8280637",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8143397,
+   "title": "Manager - Marketing Planning & Strategy Manager",
+   "location": {
+    "name": "Indonesia-Regional; Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8143397",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7748620,
+   "title": "Manager - Marketing Planning & Strategy (Media Planner)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7748620",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 5815352,
+   "title": "Manager - Social Commerce Sales & Operations",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/5815352",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8401436,
+   "title": "Marketing Communication - Senior Specialist",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8401436",
+   "updated_at": "2026-12-02T01:47:32-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6596331,
+   "title": "Marketing Planning & Strategy Specialist ",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6596331",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7556220,
+   "title": "Media Planner - Senior Specialist ",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7556220",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7486111,
+   "title": "Project Manager",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7486111",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8333462,
+   "title": "Project Manager (Commercial Ops)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8333462",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8420381,
+   "title": "Senior AI Solutions Project Manager",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8420381",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8401796,
+   "title": "Senior Creative Coordinator (1 Year Contract)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8401796",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8401757,
+   "title": "Senior Digital Designer (1 Year Contract)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8401757",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8364532,
+   "title": "Senior Key Account Manager (FMCG)",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8364532",
+   "updated_at": "2026-12-03T02:10:41-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6127899,
+   "title": "Senior Software Engineer",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6127899",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8436618,
+   "title": "Senior Specialist - Account & Finance",
+   "location": {
+    "name": "Malaysia-Local"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8436618",
+   "updated_at": "2026-12-02T01:22:12-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8398132,
+   "title": "Senior Specialist - AI Livestreaming (Project Manager)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8398132",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 5589273,
+   "title": "Senior Specialist - Digital Marketing",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/5589273",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7865514,
+   "title": "Senior Specialist - Marketing Key Account Management",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7865514",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6990294,
+   "title": "Senior Specialist - Marketing Key Account Manager (Media)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6990294",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8364971,
+   "title": "Senior Talent Acquisition Specialist ",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8364971",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7869685,
+   "title": "Software Engineer (Full stack)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7869685",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8283810,
+   "title": "Specialist - Finance Reconciliation  (6-months CONTRACTUAL)",
+   "location": {
+    "name": "Taguig, Philippines"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8283810",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8436658,
+   "title": "Specialist - GL Accountant",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8436658",
+   "updated_at": "2026-12-02T00:46:38-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6278604,
+   "title": "Specialist - Inventory Control",
+   "location": {
+    "name": "Singapore, North West, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6278604",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6212000,
+   "title": "Specialist - KOL & Creator Relationship Management",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6212000",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 7546601,
+   "title": "Specialist - Live Commerce",
+   "location": {
+    "name": "Singapore, North West, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/7546601",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8185361,
+   "title": "Specialist - Marketing Key Account Management",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8185361",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 5636347,
+   "title": "Specialist - Store Operations (Fixed-term 6 months)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/5636347",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6833251,
+   "title": "Supervisor - Accounting",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6833251",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6833252,
+   "title": "Supervisor - Accounting",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6833252",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 4810337,
+   "title": "Supervisor - Fulfillment (Inbound)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/4810337",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8394826,
+   "title": "Talent Acquisition Sourcer",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8394826",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6077775,
+   "title": "Tax Accountant",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6077775",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 8236255,
+   "title": "Technical Development Lead",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/8236255",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6897184,
+   "title": "Tech Solutions Consultant (D2C & Ecommerce)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6897184",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6792166,
+   "title": "Video Production Coordinator (Freelancer 6 months) ",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6792166",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  },
+  {
+   "id": 6143067,
+   "title": "Warehouse Operations Associate",
+   "location": {
+    "name": "Singapore, North West, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/acommerce/jobs/6143067",
+   "updated_at": "2026-12-01T06:04:08-05:00",
+   "company_name": "aCommerce"
+  }
+ ]
+}

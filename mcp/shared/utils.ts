@@ -67,6 +67,102 @@ export function hasTerm(hay: string, term: string): boolean {
   return t.length >= 4 && h.includes(` ${t}`)
 }
 
+/**
+ * Mode saringan kata kunci untuk sumber ATS (lihat matchesKeywords).
+ *  - 'title'     : kata kunci yang diketik pengguna. Lowongan harus cocok di JUDUL; deskripsi saja tidak cukup.
+ *  - 'relevance' : kueri turunan profil atau Pengaturan Otomasi (jabatan + skill). Cukup satu token cocok.
+ */
+export type KeywordMode = 'title' | 'relevance'
+
+// STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
+// Pencocokan token untuk saringan kata kunci. hasTerm di atas mencocokkan awalan bebas untuk token >= 4 huruf, sehingga
+// "intern" cocok dengan "international"/"internal" dan hampir semua deskripsi lolos untuk kata kunci "Intern"
+// (data nyata aCommerce: 47 dari 84 lowongan). Di sini hanya akhiran umum yang diizinkan.
+const WORD_SUFFIXES = new Set(['s', 'es', 'ed', 'er', 'ers', 'ing', 'ings', 'ship', 'ships'])
+
+/**
+ * Sinonim peran, kecil dan eksplisit, searah (kata kueri -> padanan yang ikut dicari di judul). Sebagian besar sama
+ * dengan entri ID_EN_SYNONYM_GROUPS di services/job-ranking.service.ts (tidak diimpor dari sana karena modul itu
+ * sendiri mengimpor berkas ini).
+ *  - "Software Engineer" ~ "Software Developer": engineer mencakup developer dan programmer.
+ *  - "Developer" ~ "Software Engineer", tetapi TIDAK mencakup semua judul "Engineer" (Sales Engineer bukan developer).
+ *  - Sengaja tidak ada ai ~ machine learning: di job-ranking keduanya kelompok terpisah.
+ * Bentuk berakhiran ikut lewat sameWord ("developers", "internship").
+ */
+const WORD_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  engineer: ['developer', 'programmer'],
+  developer: ['programmer', 'software engineer'],
+  programmer: ['developer', 'software engineer'],
+  intern: ['magang'],
+  magang: ['intern'],
+  qa: ['sdet', 'tester'],
+}
+
+/** Samakan penulisan majemuk yang lazim di judul lowongan (sudah dinormalisasi): back-end, full stack, quality assurance. */
+function canonicalKeywordText(normalized: string): string {
+  return normalized
+    .replace(/\bback[\s-]end\b/g, 'backend')
+    .replace(/\bfront[\s-]end\b/g, 'frontend')
+    .replace(/\bfull[\s-]stack\b/g, 'fullstack')
+    .replace(/\bquality assurance\b/g, 'qa')
+}
+
+const matchWords = (s: string): string[] => s.split(/[\s./-]+/).filter(Boolean)
+
+/** Kata teks `word` setara dengan kata kueri `term`: sama persis, atau beda akhiran umum (engineer ~ engineering). */
+function sameWord(word: string, term: string): boolean {
+  if (word === term) return true
+  const [short, long] = word.length <= term.length ? [word, term] : [term, word]
+  return short.length >= 4 && long.startsWith(short) && WORD_SUFFIXES.has(long.slice(short.length))
+}
+
+/** Kata kueri beserta sinonimnya; bentuk berakhiran ikut ("engineering" memakai entri "engineer"). */
+function aliasesOf(term: string): readonly string[] {
+  const key = Object.keys(WORD_ALIASES).find((k) => sameWord(k, term))
+  return key ? [term, ...WORD_ALIASES[key]] : [term]
+}
+
+/** Teks (sudah dinormalisasi dan dipecah per kata) memuat `term` atau salah satu sinonimnya. */
+function wordsHaveTerm(words: readonly string[], term: string): boolean {
+  for (const alt of aliasesOf(term)) {
+    const parts = matchWords(alt)
+    if (parts.length === 0) continue
+    for (let i = 0; i + parts.length <= words.length; i++) {
+      if (parts.every((p, k) => sameWord(words[i + k], p))) return true
+    }
+  }
+  return false
+}
+
+/** Token kata kunci untuk pencocokan: tanpa duplikat, penulisan majemuk disamakan, stopword dibuang. */
+export function keywordTokens(keywords: unknown): string[] {
+  return [...new Set(tokenize(canonicalKeywordText(normalizeText(keywords))))]
+}
+
+const textWords = (s: unknown): string[] => matchWords(canonicalKeywordText(normalizeText(s)))
+
+/**
+ * Banyak token kueri yang cocok di judul, dan di judul atau deskripsi. Deskripsi hanya dibaca bila `withDescription`
+ * (deskripsi panjang, dan pencocokan judul saja sering sudah cukup untuk memutuskan).
+ */
+function keywordHits(
+  job: { title?: string; description?: string },
+  tokens: readonly string[],
+  withDescription = true,
+): { title: number; any: number } {
+  const title = textWords(job.title)
+  const desc = withDescription ? textWords(job.description) : []
+  let inTitle = 0
+  let inAny = 0
+  for (const t of tokens) {
+    if (wordsHaveTerm(title, t)) {
+      inTitle++
+      inAny++
+    } else if (withDescription && wordsHaveTerm(desc, t)) inAny++
+  }
+  return { title: inTitle, any: inAny }
+}
+
 /** Hasil penilaian kata kunci satu lowongan (lihat keywordScore). */
 export interface KeywordScore {
   /** 0-100: bobot token yang cocok (judul 3, deskripsi 1) dibagi bobot maksimum seluruh token. */
@@ -85,26 +181,15 @@ export interface KeywordScore {
  * dengan bobot yang sama seperti relevanceScore. Stopword dan token 1 huruf diabaikan oleh tokenize.
  */
 export function keywordScore(job: { title?: string; description?: string }, keywords?: string): KeywordScore {
-  const tokens = [...new Set(tokenize(keywords))]
+  const tokens = keywordTokens(keywords)
   if (tokens.length === 0) return { score: 0, matched: 0, total: 0, all: true }
-  const title = normalizeText(job.title)
-  const desc = normalizeText(job.description)
-  let got = 0
-  let matched = 0
-  for (const t of tokens) {
-    if (hasTerm(title, t)) {
-      got += 3
-      matched++
-    } else if (hasTerm(desc, t)) {
-      got += 1
-      matched++
-    }
-  }
+  const { title, any } = keywordHits(job, tokens)
+  const got = title * 3 + (any - title)
   return {
     score: Math.round((got / (tokens.length * 3)) * 10000) / 100,
-    matched,
+    matched: any,
     total: tokens.length,
-    all: matched === tokens.length,
+    all: any === tokens.length,
   }
 }
 
@@ -113,14 +198,47 @@ export function compareKeywordScore(a: Pick<KeywordScore, 'all' | 'score'>, b: P
   return Number(b.all) - Number(a.all) || b.score - a.score
 }
 
+/** Kueri sependek ini dianggap jabatan yang diketik pengguna: SEMUA katanya harus ada di judul. */
+export const MAX_TITLE_ONLY_TOKENS = 3
+
 /**
- * Filter kata kunci berbasis relevansi: lolos bila SETIDAKNYA SATU token bermakna muncul di judul+deskripsi.
- * Kueri kosong (atau hanya stopword) selalu lolos. Urutan lowongan ditentukan keywordScore, bukan filter ini:
- * semula semua token wajib cocok sehingga kueri dari profil hampir selalu menghasilkan 0 lowongan.
+ * Prasaring judul untuk sumber yang daftar lowongannya hanya memuat judul (Greenhouse): lolos bila judul sudah
+ * memenuhi bagian syarat matchesKeywords yang bisa dinilai tanpa deskripsi. Mode 'title' tidak pernah lebih ketat
+ * dari matchesKeywords. Mode 'relevance' sengaja lebih ketat: daftar Greenhouse tidak memuat deskripsi, jadi
+ * lowongan yang hanya cocok lewat deskripsi tidak terjangkau tanpa mengunduh semua deskripsi (4-10 MB per papan).
  */
-export function matchesKeywords(job: { title?: string; description?: string }, keywords?: string): boolean {
-  const k = keywordScore(job, keywords)
-  return k.total === 0 || k.matched > 0
+export function matchesTitleKeywords(title: string | undefined, keywords?: string, mode: KeywordMode = 'title'): boolean {
+  const tokens = keywordTokens(keywords)
+  if (tokens.length === 0) return true
+  const { title: hits } = keywordHits({ title }, tokens, false)
+  if (mode === 'relevance' || tokens.length > MAX_TITLE_ONLY_TOKENS) return hits >= 1
+  return hits === tokens.length
+}
+
+/**
+ * Filter kata kunci untuk lowongan sumber ATS (seluruh isi papan diunduh, jadi disaring di sini).
+ *
+ * Mode 'title' (bawaan, kata kunci yang diketik pengguna):
+ *  - sampai MAX_TITLE_ONLY_TOKENS token bermakna: semua token harus cocok di JUDUL. Kata umum seperti "software"
+ *    atau "engineer" ada di hampir semua deskripsi perusahaan teknologi, jadi deskripsi tidak dihitung;
+ *  - kueri lebih panjang: sedikitnya satu token di judul dan setengah dari semua token di judul atau deskripsi.
+ * Mode 'relevance' (kueri turunan profil dan Pengaturan Otomasi, mis. "Web Developer MySQL Supabase"): satu token
+ * bermakna di judul atau deskripsi sudah cukup. Urutan hasil ditentukan keywordScore, bukan filter ini.
+ * Kueri kosong (atau hanya stopword) selalu lolos.
+ *
+ * Riwayat: semula semua token wajib cocok sehingga kueri profil menghasilkan 0 lowongan. Perbaikan 1 Des 2026
+ * (384c531) melonggarkannya menjadi satu token di judul ATAU deskripsi untuk semua kueri, sehingga "Software
+ * Engineer" meloloskan Key Account Manager yang deskripsinya menyebut software dan engineer (UAT-038, 3 Des 2026).
+ */
+// STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
+export function matchesKeywords(job: { title?: string; description?: string }, keywords?: string, mode: KeywordMode = 'title'): boolean {
+  const tokens = keywordTokens(keywords)
+  if (tokens.length === 0) return true
+  if (mode === 'relevance') return keywordHits(job, tokens).any > 0
+  const titleOnly = keywordHits(job, tokens, false)
+  if (tokens.length <= MAX_TITLE_ONLY_TOKENS) return titleOnly.title === tokens.length
+  if (titleOnly.title < 1) return false
+  return keywordHits(job, tokens).any >= Math.ceil(tokens.length / 2)
 }
 
 /** Sinonim lokasi Indonesia yang umum dipakai portal. */

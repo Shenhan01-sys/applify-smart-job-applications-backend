@@ -1,0 +1,2307 @@
+{
+ "_source": "https://boards-api.greenhouse.io/v1/boards/binance/jobs",
+ "_captured": "2026-12-03",
+ "_note": "Respons nyata boards-api.greenhouse.io tanpa ?content, dipangkas ke bidang yang dipakai pemindai. Seluruh 230 lowongan papan.",
+ "jobs": [
+  {
+   "id": 5002667101,
+   "title": "AI Agent  Engineer",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002667101",
+   "updated_at": "2026-12-02T19:46:54-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5025840101,
+   "title": "AI Agent Product Manager",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5025840101",
+   "updated_at": "2026-12-02T21:10:31-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5041060101,
+   "title": "AI Engineer （internal tool)",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5041060101",
+   "updated_at": "2026-12-02T19:47:19-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5056195101,
+   "title": "AI Evaluation Product Manager",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5056195101",
+   "updated_at": "2026-12-03T02:32:58-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002533101,
+   "title": "AI Product Manager",
+   "location": {
+    "name": "Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002533101",
+   "updated_at": "2026-12-02T19:46:51-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002703101,
+   "title": "AI & Recommendation Product Manager",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002703101",
+   "updated_at": "2026-12-02T19:46:56-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5030531101,
+   "title": "AI Security Engineer (APAC Remote)",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5030531101",
+   "updated_at": "2026-12-02T19:47:16-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002683101,
+   "title": "Algorithm Engineer - Search & Recommendation（APAC - Remote)",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002683101",
+   "updated_at": "2026-12-02T21:02:13-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5036439101,
+   "title": "Android Engineer (APAC Remote)",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5036439101",
+   "updated_at": "2026-12-02T21:08:32-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002607101,
+   "title": "Android Engineer（APAC - Remote)",
+   "location": {
+    "name": "Hong Kong; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002607101",
+   "updated_at": "2026-12-02T21:03:23-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002677101,
+   "title": "Android Engineer, Futures",
+   "location": {
+    "name": "Hong Kong; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002677101",
+   "updated_at": "2026-12-02T21:03:15-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5005447101,
+   "title": "Audit Manager",
+   "location": {
+    "name": "United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5005447101",
+   "updated_at": "2026-12-02T21:08:16-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5008234101,
+   "title": "Backend Engineer (Java) - KYB Tech",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5008234101",
+   "updated_at": "2026-12-02T21:08:43-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002387101,
+   "title": "Backend Engineer (Java) - KYC Tech",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002387101",
+   "updated_at": "2026-12-02T21:03:59-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002248101,
+   "title": "Backend Engineer (Java) -Trading",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002248101",
+   "updated_at": "2026-12-02T21:05:53-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002679101,
+   "title": "Backend Engineer, Java - Web 3 Wallet",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002679101",
+   "updated_at": "2026-12-02T21:04:51-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5011788101,
+   "title": "Backend (Java) Engineer - 1 Year Contract (Fully Remote) ",
+   "location": {
+    "name": "Brazil"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5011788101",
+   "updated_at": "2026-12-02T02:46:21-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5008396101,
+   "title": "Backend Java Engineer - Kazakhstan/Russian Speaker (6-Month Contract）",
+   "location": {
+    "name": "Kazakhstan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5008396101",
+   "updated_at": "2026-12-02T02:45:34-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5013528101,
+   "title": "Binance Acceleration Program - Product Data Analyst ",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5013528101",
+   "updated_at": "2026-12-02T21:09:27-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002743101,
+   "title": "Binance Accelerator Program - Ads Implementation",
+   "location": {
+    "name": "Hong Kong; India; Malaysia; Taiwan; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002743101",
+   "updated_at": "2026-12-02T21:01:42-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002599101,
+   "title": "Binance Accelerator Program - Affiliate BD",
+   "location": {
+    "name": "Hong Kong; Kazakhstan; Singapore; United Arab Emirates; United Kingdom"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002599101",
+   "updated_at": "2026-12-02T21:04:54-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002633101,
+   "title": "Binance Accelerator Program - Affiliate BD (Greater China)",
+   "location": {
+    "name": "Hong Kong; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002633101",
+   "updated_at": "2026-12-02T21:05:06-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5010675101,
+   "title": "Binance Accelerator Program - Affiliate Operations",
+   "location": {
+    "name": "Indonesia; Malaysia; Philippines; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5010675101",
+   "updated_at": "2026-12-02T21:08:52-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5025885101,
+   "title": "Binance Accelerator Program - Brand Design",
+   "location": {
+    "name": "Australia; Malaysia; Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5025885101",
+   "updated_at": "2026-12-02T21:10:57-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5010677101,
+   "title": "Binance Accelerator Program - Brand KOL",
+   "location": {
+    "name": "United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5010677101",
+   "updated_at": "2026-12-02T21:09:19-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002491101,
+   "title": "Binance Accelerator Program - Brand Partnerships",
+   "location": {
+    "name": "Hong Kong; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002491101",
+   "updated_at": "2026-12-02T21:05:14-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5015528101,
+   "title": " Binance Accelerator Program- Business Intelligence Analyst",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5015528101",
+   "updated_at": "2026-12-02T19:47:05-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5036865101,
+   "title": "Binance Accelerator Program - CIS Growth Marketing",
+   "location": {
+    "name": "Kazakhstan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5036865101",
+   "updated_at": "2026-12-02T21:12:50-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002317101,
+   "title": "Binance Accelerator Program - Community & Events (Africa)",
+   "location": {
+    "name": "South Africa"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002317101",
+   "updated_at": "2026-12-02T21:03:04-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5007956101,
+   "title": "Binance Accelerator Program -Earn Operations",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5007956101",
+   "updated_at": "2026-12-02T02:44:37-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002319101,
+   "title": "Binance Accelerator Program - Events",
+   "location": {
+    "name": "Hong Kong; Malaysia; Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002319101",
+   "updated_at": "2026-12-02T21:06:52-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002445101,
+   "title": "Binance Accelerator Program - Global Swag",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002445101",
+   "updated_at": "2026-12-02T21:06:58-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5020869101,
+   "title": "Binance Accelerator Program - Growth Marketing (Vietnam)",
+   "location": {
+    "name": "Vietnam"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5020869101",
+   "updated_at": "2026-12-02T21:09:56-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5033076101,
+   "title": "Binance Accelerator Program - Growth Operations (BigPay)",
+   "location": {
+    "name": "Hong Kong; Malaysia; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5033076101",
+   "updated_at": "2026-12-02T21:11:37-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5015084101,
+   "title": "Binance Accelerator Program - Marketing (South East Asia)",
+   "location": {
+    "name": "Philippines"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5015084101",
+   "updated_at": "2026-12-02T21:05:09-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002421101,
+   "title": "Binance Accelerator Program- Monitorship",
+   "location": {
+    "name": "Hong Kong; Mexico; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002421101",
+   "updated_at": "2026-12-02T21:06:14-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002621101,
+   "title": "Binance Accelerator Program - Paid Ads (Greater China)",
+   "location": {
+    "name": "Hong Kong; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002621101",
+   "updated_at": "2026-12-02T21:06:49-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5012687101,
+   "title": "Binance Accelerator Program - Public Relations",
+   "location": {
+    "name": "United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5012687101",
+   "updated_at": "2026-12-02T21:09:36-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002563101,
+   "title": "Binance Accelerator Program - Research Data Analyst",
+   "location": {
+    "name": "Hong Kong; Malaysia; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002563101",
+   "updated_at": "2026-12-02T21:03:56-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5026804101,
+   "title": "Binance Accelerator Program - Social & Content",
+   "location": {
+    "name": "Philippines"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5026804101",
+   "updated_at": "2026-12-02T21:09:52-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5040940101,
+   "title": "Binance Accelerator Program - Strategy Product Manager  ",
+   "location": {
+    "name": "Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5040940101",
+   "updated_at": "2026-12-02T21:12:39-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002315101,
+   "title": "Binance Accelerator Program - TradFI Business Development",
+   "location": {
+    "name": "Hong Kong; Malaysia; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002315101",
+   "updated_at": "2026-12-02T21:03:12-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5044142101,
+   "title": "Binance Accelerator Program - User Communications Specialist (Chinese Content)",
+   "location": {
+    "name": "Hong Kong; Malaysia; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5044142101",
+   "updated_at": "2026-12-02T21:13:25-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5020282101,
+   "title": "Binance Accelerator Program- VIP & Institutional Sales",
+   "location": {
+    "name": "United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5020282101",
+   "updated_at": "2026-12-02T21:10:20-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5005247101,
+   "title": "Binance Accelerator Program - VIP Sales operation",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5005247101",
+   "updated_at": "2026-12-02T21:07:42-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002453101,
+   "title": "Binance Wallet Senior Operation ",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002453101",
+   "updated_at": "2026-12-02T21:05:50-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002268101,
+   "title": "Business Insight Lead (User Growth)",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002268101",
+   "updated_at": "2026-12-02T21:04:39-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002365101,
+   "title": "Business Intelligence/ Data Analytics Manager",
+   "location": {
+    "name": "Hong Kong; Malaysia; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002365101",
+   "updated_at": "2026-12-02T21:05:47-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5054550101,
+   "title": "Campaign Manager, LATAM",
+   "location": {
+    "name": "Argentina; Colombia; Mexico; Peru"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5054550101",
+   "updated_at": "2026-12-02T21:14:48-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5028749101,
+   "title": "Card Fraud & Chargeback Risk Strategist (Issuing Risk)",
+   "location": {
+    "name": "Australia; Hong Kong; Singapore; Taiwan; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5028749101",
+   "updated_at": "2026-12-02T21:11:06-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5004908101,
+   "title": "Case Analyst (Arabic speaker)",
+   "location": {
+    "name": "Jordan; LATAM"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5004908101",
+   "updated_at": "2026-12-02T21:08:02-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5033032101,
+   "title": "Case Investigation Specialist - 1yr contract ",
+   "location": {
+    "name": "United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5033032101",
+   "updated_at": "2026-12-02T02:52:08-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5015623101,
+   "title": " CDD Manager (Fiat & Banking Partners)",
+   "location": {
+    "name": "Singapore; United Arab Emirates; United Kingdom"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5015623101",
+   "updated_at": "2026-12-02T21:10:14-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5030535101,
+   "title": "Chief Information Security Officer - Japan",
+   "location": {
+    "name": "Japan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5030535101",
+   "updated_at": "2026-12-02T21:11:46-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002749101,
+   "title": "Client Manager, VIP/ Institutional Clients- Senior Specialist",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002749101",
+   "updated_at": "2026-12-02T21:05:27-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5016265101,
+   "title": "Community and Events Specialist",
+   "location": {
+    "name": "Brazil"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5016265101",
+   "updated_at": "2026-12-02T21:10:17-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5025838101,
+   "title": "Community & Events Manager (SEA)",
+   "location": {
+    "name": "Vietnam"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5025838101",
+   "updated_at": "2026-12-02T21:10:28-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5010885101,
+   "title": "Compliance Analyst, Kazakhstan",
+   "location": {
+    "name": "Kazakhstan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5010885101",
+   "updated_at": "2026-12-02T21:09:22-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5054554101,
+   "title": "Compliance EDD & High Risk Client Team Lead",
+   "location": {
+    "name": "United Arab Emirates; United Kingdom"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5054554101",
+   "updated_at": "2026-12-02T02:56:13-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5034453101,
+   "title": "Compliance Head of Business Advisory",
+   "location": {
+    "name": "Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5034453101",
+   "updated_at": "2026-12-02T21:11:40-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5044352101,
+   "title": "Compliance Lead, Japan",
+   "location": {
+    "name": "Japan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5044352101",
+   "updated_at": "2026-12-02T21:13:47-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5036521101,
+   "title": "Content Product Manager（12 months contractor）",
+   "location": {
+    "name": "Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5036521101",
+   "updated_at": "2026-12-02T02:52:55-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5029235101,
+   "title": "Control Monitoring & Testing (CMAT) Analyst  - 1 Year Contractor",
+   "location": {
+    "name": "Australia; Hong Kong; Singapore; Taiwan; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5029235101",
+   "updated_at": "2026-12-02T02:50:22-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5047189101,
+   "title": "Corporate Governance Lead",
+   "location": {
+    "name": "United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5047189101",
+   "updated_at": "2026-12-02T02:55:24-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5013118101,
+   "title": "Customer Service Representative (French & English) ",
+   "location": {
+    "name": "Portugal"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5013118101",
+   "updated_at": "2026-12-02T21:09:30-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5045087101,
+   "title": "Customer Service Representative ( Polish & English) ",
+   "location": {
+    "name": "Portugal"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5045087101",
+   "updated_at": "2026-12-02T21:14:08-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5009464101,
+   "title": "Customer Service Representative ( Spanish / English) ",
+   "location": {
+    "name": "Argentina"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5009464101",
+   "updated_at": "2026-12-02T21:08:46-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5045089101,
+   "title": "Customer Service Representative ( Spanish & English)",
+   "location": {
+    "name": "Chile; Uruguay"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5045089101",
+   "updated_at": "2026-12-02T21:14:11-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5032336101,
+   "title": "Customer Service Representative (Spanish & English) ",
+   "location": {
+    "name": "Panama"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5032336101",
+   "updated_at": "2026-12-02T21:11:26-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5042806101,
+   "title": "Customer Service Representative - Urdu Speaker",
+   "location": {
+    "name": "India; Nepal; Sri Lanka"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5042806101",
+   "updated_at": "2026-12-03T01:31:11-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5035140101,
+   "title": "Customer Support Representative ( Arabic & English) ",
+   "location": {
+    "name": "Jordan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5035140101",
+   "updated_at": "2026-12-02T21:12:11-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5004445101,
+   "title": "Data Analyst (12 months contract)",
+   "location": {
+    "name": "Hong Kong; Malaysia; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5004445101",
+   "updated_at": "2026-12-02T02:43:26-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5024711101,
+   "title": "Data Analyst (AI compliance)",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5024711101",
+   "updated_at": "2026-12-02T21:09:58-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5015530101,
+   "title": "Data Analyst (compliance)",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5015530101",
+   "updated_at": "2026-12-02T21:09:58-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5032464101,
+   "title": "Data Scientist – Computer Vision / AI Manipulation Detection (Risk AI)",
+   "location": {
+    "name": "Australia; Hong Kong; Singapore; Taiwan; Thailand"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5032464101",
+   "updated_at": "2026-12-02T21:11:29-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002473101,
+   "title": "Deputy MLRO - Taiwan",
+   "location": {
+    "name": "Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002473101",
+   "updated_at": "2026-12-02T21:06:08-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002493101,
+   "title": "Deputy Regulatory Compliance Officer - ADGM",
+   "location": {
+    "name": "United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002493101",
+   "updated_at": "2026-12-02T21:06:55-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5010474101,
+   "title": "Earn Institutional BD & Growth",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5010474101",
+   "updated_at": "2026-12-02T21:09:07-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5007958101,
+   "title": "Earn Operation BD (Onchain Direction) ",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5007958101",
+   "updated_at": "2026-12-02T21:08:35-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002301101,
+   "title": "Earn Operations Specialist (Onchain Direction)",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002301101",
+   "updated_at": "2026-12-02T21:05:03-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002256101,
+   "title": "Earn Product Operation Manager (Tradfi)",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002256101",
+   "updated_at": "2026-12-02T21:05:17-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002397101,
+   "title": "Earn Product Operations & User Growth",
+   "location": {
+    "name": "Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002397101",
+   "updated_at": "2026-12-02T21:05:59-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002277101,
+   "title": "Enterprise Wide Risk Assessment (EWRA) Specialist",
+   "location": {
+    "name": "Singapore; United Arab Emirates; United Kingdom"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002277101",
+   "updated_at": "2026-12-02T21:07:16-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5021832101,
+   "title": "Finance Analyst (12 months contract)",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5021832101",
+   "updated_at": "2026-12-02T02:48:50-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002687101,
+   "title": "Financial Data Engineer, AI/LLM",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002687101",
+   "updated_at": "2026-12-02T21:06:05-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5014488101,
+   "title": "Financial Data Engineer, Stock & AI Data（APAC - Remote)",
+   "location": {
+    "name": "Australia; Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5014488101",
+   "updated_at": "2026-12-02T21:06:05-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5028200101,
+   "title": "Flutter Engineer(iOS)",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5028200101",
+   "updated_at": "2026-12-02T21:11:00-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002661101,
+   "title": "Frontend Engineer - KYC",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002661101",
+   "updated_at": "2026-12-02T21:03:18-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5005781101,
+   "title": "Fullstack Engineer",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5005781101",
+   "updated_at": "2026-12-02T21:07:45-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5025783101,
+   "title": "Full Stack Engineer - Recommendation Engine (APAC Remote)",
+   "location": {
+    "name": "Hong Kong; Japan; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5025783101",
+   "updated_at": "2026-12-02T02:50:30-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5028202101,
+   "title": "Fullstack Engineer - Square (APAC Remote)",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5028202101",
+   "updated_at": "2026-12-02T21:11:12-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5007086101,
+   "title": "Full Stack Engineer (Web,Frontend Oriented) — AI Facial Recognition, Identity & Security (Fully Remote)",
+   "location": {
+    "name": "Australia; Hong Kong; New Zealand; Singapore; Taiwan; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5007086101",
+   "updated_at": "2026-12-02T21:08:32-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002770101,
+   "title": "Global Crypto-as-a-Service Partnership-  Senior Specialist",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002770101",
+   "updated_at": "2026-12-02T21:01:52-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002551101,
+   "title": "Global Financial Crime/Sanctions Legal Counsel",
+   "location": {
+    "name": "United States"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002551101",
+   "updated_at": "2026-12-03T01:36:02-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5040761101,
+   "title": "Global Head of Sanctions",
+   "location": {
+    "name": "Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5040761101",
+   "updated_at": "2026-12-02T21:12:22-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002529101,
+   "title": "Global Product Marketing Lead",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002529101",
+   "updated_at": "2026-12-02T21:05:35-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002327101,
+   "title": "Government Relations - APAC",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002327101",
+   "updated_at": "2026-12-02T21:03:06-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002539101,
+   "title": "Graphic Designer Contractor - Gulf Binance",
+   "location": {
+    "name": "Thailand"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002539101",
+   "updated_at": "2026-12-02T02:39:10-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5042154101,
+   "title": "Growth & Campaign Manager - SEA",
+   "location": {
+    "name": "Philippines"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5042154101",
+   "updated_at": "2026-12-02T21:05:09-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002463101,
+   "title": "Growth Lead, Pakistan",
+   "location": {
+    "name": "Pakistan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002463101",
+   "updated_at": "2026-12-02T21:06:44-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002603101,
+   "title": "Growth Marketing Lead-ANZ",
+   "location": {
+    "name": "Australia"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002603101",
+   "updated_at": "2026-12-02T21:04:27-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5020833101,
+   "title": "Growth Marketing Manager — Kazakhstan",
+   "location": {
+    "name": "Kazakhstan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5020833101",
+   "updated_at": "2026-12-02T21:10:11-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002377101,
+   "title": "Growth & Partnerships Manager - Earn",
+   "location": {
+    "name": "Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002377101",
+   "updated_at": "2026-12-02T21:04:05-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5011790101,
+   "title": "Head of Compliance Programs, Training & External Assurance",
+   "location": {
+    "name": "Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5011790101",
+   "updated_at": "2026-12-02T21:09:01-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5035563101,
+   "title": "Head of Finance — Kenya",
+   "location": {
+    "name": "Kenya"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5035563101",
+   "updated_at": "2026-12-02T21:11:55-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5028150101,
+   "title": "Head of Remediation - ANZ - Fixed Term contract",
+   "location": {
+    "name": "Australia"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5028150101",
+   "updated_at": "2026-12-02T07:40:28-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002587101,
+   "title": "HR Business Partner",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002587101",
+   "updated_at": "2026-12-02T21:07:33-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5036434101,
+   "title": "Incident Manager",
+   "location": {
+    "name": "Finland; Hong Kong; Singapore; Taiwan; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5036434101",
+   "updated_at": "2026-12-02T21:12:14-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002765101,
+   "title": "Institutional Product Solutions Senior Specialist",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002765101",
+   "updated_at": "2026-12-02T21:02:10-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002741101,
+   "title": "Internal Audit - Investigations Specialist",
+   "location": {
+    "name": "Hong Kong; Malaysia; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002741101",
+   "updated_at": "2026-12-02T21:06:35-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5025779101,
+   "title": "Internal Audit- Latam",
+   "location": {
+    "name": "Brazil"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5025779101",
+   "updated_at": "2026-12-02T21:10:52-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002471101,
+   "title": "Internal Auditor - Taiwan",
+   "location": {
+    "name": "Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002471101",
+   "updated_at": "2026-12-02T21:02:26-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5017147101,
+   "title": "Internal Controls Specialist/ Manager (12 months Contract/ FTE)",
+   "location": {
+    "name": "Hong Kong; Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5017147101",
+   "updated_at": "2026-12-02T04:06:04-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5013113101,
+   "title": "Investigative Attorney (1 year contract)",
+   "location": {
+    "name": "Hong Kong; Singapore; United Arab Emirates; United Kingdom; United States"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5013113101",
+   "updated_at": "2026-12-02T02:47:15-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5028192101,
+   "title": "iOS Engineer(Flutter)",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5028192101",
+   "updated_at": "2026-12-02T19:47:13-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5025781101,
+   "title": "IT Auditor (APAC Remote)",
+   "location": {
+    "name": "Hong Kong; Malaysia; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5025781101",
+   "updated_at": "2026-12-02T21:10:55-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002673101,
+   "title": "Java Backend Engineer, Global Travel Rule (GTR)",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002673101",
+   "updated_at": "2026-12-02T21:05:44-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5028198101,
+   "title": "Join Binance's Global Talent Network",
+   "location": {
+    "name": "APAC; CIS & CEE; LATAM"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5028198101",
+   "updated_at": "2026-11-16T02:10:44-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5013821101,
+   "title": "KYB Compliance Analyst (1 year contractor)",
+   "location": {
+    "name": "Australia; Hong Kong; Singapore; Taiwan; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5013821101",
+   "updated_at": "2026-12-02T02:47:48-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002335101,
+   "title": "KYC/KYB Analyst - Japanese Speaker",
+   "location": {
+    "name": "Indonesia; Japan; Malaysia; Philippines; Vietnam"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002335101",
+   "updated_at": "2026-12-02T21:04:16-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5025667101,
+   "title": "Lead of Monitorship Remediation ( 1 year contract) ",
+   "location": {
+    "name": "United States"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5025667101",
+   "updated_at": "2026-12-02T02:50:04-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002295101,
+   "title": "Legal Operations & Admin Executive - 12 months contract",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan; United Kingdom; Vietnam"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002295101",
+   "updated_at": "2026-12-02T02:33:09-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5034589101,
+   "title": "Legal Project Manager",
+   "location": {
+    "name": "Hong Kong; Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5034589101",
+   "updated_at": "2026-12-02T21:12:05-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002451101,
+   "title": "Lifecycle & CRM - LATAM",
+   "location": {
+    "name": "Brazil; Mexico"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002451101",
+   "updated_at": "2026-12-02T21:07:01-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5049663101,
+   "title": "Lifecycle Marketing Manager, North LATAM",
+   "location": {
+    "name": "Colombia; Mexico"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5049663101",
+   "updated_at": "2026-12-02T21:13:55-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5047354101,
+   "title": "Litigation Paralegal",
+   "location": {
+    "name": "Hong Kong; Kazakhstan; Singapore; United Arab Emirates; United Kingdom"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5047354101",
+   "updated_at": "2026-12-02T02:54:32-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002635101,
+   "title": "LLM Applied Data Scientist (RAG/ NLP)",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002635101",
+   "updated_at": "2026-12-02T21:07:10-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5009522101,
+   "title": "LLM Data Scientist/Algorithm Engineer (Top Talent Program)",
+   "location": {
+    "name": "Australia; Hong Kong; New Zealand; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5009522101",
+   "updated_at": "2026-12-02T21:07:10-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002503101,
+   "title": "Macro Research Analyst",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002503101",
+   "updated_at": "2026-12-02T21:03:51-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002513101,
+   "title": "Manager, Card Business Development & Operations",
+   "location": {
+    "name": "Hong Kong; Malaysia; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002513101",
+   "updated_at": "2026-12-02T21:02:58-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002321101,
+   "title": "Marketing Manager - Central Africa",
+   "location": {
+    "name": "South Africa"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002321101",
+   "updated_at": "2026-12-02T21:02:31-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5028165101,
+   "title": "Marketing Manager – Events & Community (Tokyo based)",
+   "location": {
+    "name": "Japan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5028165101",
+   "updated_at": "2026-12-02T21:10:38-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5032503101,
+   "title": "Marketing Manager (Thailand)",
+   "location": {
+    "name": "Thailand"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5032503101",
+   "updated_at": "2026-12-02T21:11:34-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5032397101,
+   "title": "Market Surveillance Investigator - 12 months contract",
+   "location": {
+    "name": "India; Malaysia; Philippines; Singapore; Thailand"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5032397101",
+   "updated_at": "2026-12-02T02:51:27-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002479101,
+   "title": "MLRO - ADGM",
+   "location": {
+    "name": "United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002479101",
+   "updated_at": "2026-12-02T21:07:22-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5029666101,
+   "title": "Mobile Security Engineer (Android / Web)",
+   "location": {
+    "name": "Australia; Hong Kong; Singapore; Taiwan; Thailand"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5029666101",
+   "updated_at": "2026-12-02T21:11:24-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5014400101,
+   "title": "Office Administrator/ Manager (Japan)",
+   "location": {
+    "name": "Japan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5014400101",
+   "updated_at": "2026-12-02T21:09:44-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5041410101,
+   "title": "Operational Risk Specialist",
+   "location": {
+    "name": "Australia; Hong Kong; Singapore; Taiwan; Thailand"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5041410101",
+   "updated_at": "2026-12-02T21:13:13-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5012885101,
+   "title": "Operations Specialist",
+   "location": {
+    "name": "Bahrain"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5012885101",
+   "updated_at": "2026-12-02T21:09:16-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002345101,
+   "title": "Operations Specialist - Gulf Binance",
+   "location": {
+    "name": "Thailand"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002345101",
+   "updated_at": "2026-12-02T21:06:19-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5005249101,
+   "title": "OTC Sales Trader",
+   "location": {
+    "name": "Hong Kong; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5005249101",
+   "updated_at": "2026-12-02T19:16:34-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5047033101,
+   "title": "P2P Dispute Analyst (Africa)",
+   "location": {
+    "name": "Ghana; Kenya; South Africa"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5047033101",
+   "updated_at": "2026-12-02T02:55:19-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5047031101,
+   "title": "P2P Dispute Analyst (LATAM)",
+   "location": {
+    "name": "Argentina; Chile; Colombia; El Salvador"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5047031101",
+   "updated_at": "2026-12-02T02:55:15-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5033097101,
+   "title": "P2P Growth Operations Manager (SEA)",
+   "location": {
+    "name": "Vietnam"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5033097101",
+   "updated_at": "2026-12-02T02:52:14-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002627101,
+   "title": "Payment Product Manager (Fiat)",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002627101",
+   "updated_at": "2026-12-02T21:31:31-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002655101,
+   "title": "Payments Business Director, Africa",
+   "location": {
+    "name": "Ghana; Kenya; South Africa"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002655101",
+   "updated_at": "2026-12-02T21:01:49-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002729101,
+   "title": "Pioneer Talent Program - Applied Data Scientist",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002729101",
+   "updated_at": "2026-12-02T21:03:20-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002575101,
+   "title": "Pioneer Talent Program - Applied Data Scientist",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002575101",
+   "updated_at": "2026-12-02T21:07:48-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002565101,
+   "title": "Pioneer Talent Program - Research Data Scientist (APAC Remote)",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002565101",
+   "updated_at": "2026-12-02T21:03:40-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5041039101,
+   "title": "Platform Engineer (CI/CD & Developer Productivity) - Fully Remote ",
+   "location": {
+    "name": "Australia; Hong Kong; Malaysia; New Zealand; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5041039101",
+   "updated_at": "2026-12-02T23:08:15-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5044155101,
+   "title": "PR & Communications Manager (Turkey)",
+   "location": {
+    "name": "Turkey"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5044155101",
+   "updated_at": "2026-12-02T21:13:44-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002611101,
+   "title": "PR KOL Specialist - APAC",
+   "location": {
+    "name": "Hong Kong; Japan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002611101",
+   "updated_at": "2026-12-02T21:05:30-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002218101,
+   "title": "PR KOL Specialist - MENA",
+   "location": {
+    "name": "United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002218101",
+   "updated_at": "2026-12-02T21:01:40-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002497101,
+   "title": "Product and Funnel Optimisation Manager - CIS",
+   "location": {
+    "name": "Kazakhstan; Ukraine; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002497101",
+   "updated_at": "2026-12-02T21:05:41-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002601101,
+   "title": "Product Communications Specialist",
+   "location": {
+    "name": "United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002601101",
+   "updated_at": "2026-12-02T21:05:00-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002389101,
+   "title": "Product Counsel – Equities & Tokenized Securities",
+   "location": {
+    "name": "Hong Kong; Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002389101",
+   "updated_at": "2026-12-02T21:03:54-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5036519101,
+   "title": "Product Designer",
+   "location": {
+    "name": "Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5036519101",
+   "updated_at": "2026-12-02T21:12:17-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002391101,
+   "title": "Product Lead Counsel",
+   "location": {
+    "name": "Hong Kong; Singapore; United Arab Emirates; United Kingdom"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002391101",
+   "updated_at": "2026-12-02T21:05:38-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002637101,
+   "title": "Product Manager - Community Strategy",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002637101",
+   "updated_at": "2026-12-02T21:05:24-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5029134101,
+   "title": "Product Manager (marketplace - order flow)",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5029134101",
+   "updated_at": "2026-12-02T21:11:18-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002535101,
+   "title": "Product Manager, Trading Systems（APAC - Remote)",
+   "location": {
+    "name": "Australia; Hong Kong; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002535101",
+   "updated_at": "2026-12-02T21:31:28-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002689101,
+   "title": "Product Manager - VIP/Institution",
+   "location": {
+    "name": "Hong Kong; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002689101",
+   "updated_at": "2026-12-02T21:04:48-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002581101,
+   "title": "Product Marketing Manager - LATAM",
+   "location": {
+    "name": "Brazil; Mexico"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002581101",
+   "updated_at": "2026-12-02T21:07:04-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002761101,
+   "title": "Project Research & Due Diligence",
+   "location": {
+    "name": "Hong Kong; Malaysia; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002761101",
+   "updated_at": "2026-12-02T21:02:16-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5021408101,
+   "title": "Recommendation Engine & Audio Backend Engineer (Golang) (APAC Remote)",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5021408101",
+   "updated_at": "2026-12-02T02:49:18-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5017480101,
+   "title": "Regulatory Governance Manager",
+   "location": {
+    "name": "Brazil; Mexico; United Arab Emirates; United Kingdom"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5017480101",
+   "updated_at": "2026-12-02T21:10:05-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002555101,
+   "title": "Regulatory Legal Counsel -  US Monitorships",
+   "location": {
+    "name": "Singapore; United Arab Emirates; United Kingdom; United States"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002555101",
+   "updated_at": "2026-12-02T21:04:19-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002431101,
+   "title": "Research Analyst- Equity Capital Markets",
+   "location": {
+    "name": "Hong Kong; Malaysia; Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002431101",
+   "updated_at": "2026-12-02T21:01:46-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5005422101,
+   "title": "Risk Analyst (SQL), Fraud Prevention",
+   "location": {
+    "name": "Australia; Hong Kong; Singapore; Taiwan; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5005422101",
+   "updated_at": "2026-12-02T21:08:21-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5039791101,
+   "title": "Risk Analyst (SQL), KYC Fraud Prevention & Compliance Rule Analysis",
+   "location": {
+    "name": "Australia; Hong Kong; Singapore; Taiwan; Thailand"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5039791101",
+   "updated_at": "2026-12-02T21:12:53-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5036391101,
+   "title": "Risk Operations Agent (AMER, US Timezone) - 8-months Contract",
+   "location": {
+    "name": "Argentina; Costa Rica; Mexico"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5036391101",
+   "updated_at": "2026-12-02T02:52:29-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002467101,
+   "title": "Risk Specialist, Taiwan",
+   "location": {
+    "name": "Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002467101",
+   "updated_at": "2026-12-02T21:04:25-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5013604101,
+   "title": "RWA Growth Specialist",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5013604101",
+   "updated_at": "2026-12-02T02:47:29-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5012269101,
+   "title": "Sanctions Investigator (1 year contractor) ",
+   "location": {
+    "name": "Argentina; Brazil; Colombia; Mexico"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5012269101",
+   "updated_at": "2026-12-02T05:22:10-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5012271101,
+   "title": "Sanctions Investigator (1 year contractor) - APAC ",
+   "location": {
+    "name": "Australia; Hong Kong; Malaysia; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5012271101",
+   "updated_at": "2026-12-02T02:47:20-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5012267101,
+   "title": "Sanctions Investigator (1 year contractor) - MENA",
+   "location": {
+    "name": "Bahrain; Kuwait; Qatar; Saudi Arabia; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5012267101",
+   "updated_at": "2026-12-02T02:46:53-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5040021101,
+   "title": "Security Architect",
+   "location": {
+    "name": "Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5040021101",
+   "updated_at": "2026-12-02T19:47:21-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002369101,
+   "title": "Senior Algorithmic Trader / Liquidity Researcher",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002369101",
+   "updated_at": "2026-11-19T22:03:56-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002707101,
+   "title": "Senior Android Developer - Cryptographic",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002707101",
+   "updated_at": "2026-12-02T21:03:01-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002487101,
+   "title": "Senior Application Security Architect",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002487101",
+   "updated_at": "2026-12-02T21:05:33-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002583101,
+   "title": "Senior Card Product Manager",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002583101",
+   "updated_at": "2026-12-02T21:03:26-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002232101,
+   "title": "Senior Cloud AI Engineer (Legal Product)",
+   "location": {
+    "name": "Argentina"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002232101",
+   "updated_at": "2026-12-02T21:03:09-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002547101,
+   "title": "Senior Corporate Legal Counsel",
+   "location": {
+    "name": "Hong Kong; Singapore; United Arab Emirates; United Kingdom"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002547101",
+   "updated_at": "2026-12-02T21:03:35-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5047457101,
+   "title": "Senior Data Engineer",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5047457101",
+   "updated_at": "2026-12-02T21:14:13-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5028320101,
+   "title": "Senior Data Engineer - Square (APAC Remote)",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5028320101",
+   "updated_at": "2026-12-02T21:11:03-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5021503101,
+   "title": "Senior Enterprise Risk Manager",
+   "location": {
+    "name": "Australia; Hong Kong; Singapore; Taiwan; Thailand"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5021503101",
+   "updated_at": "2026-12-02T21:10:23-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002281101,
+   "title": "Senior Evaluation Algorithm Engineer（APAC - Remote)",
+   "location": {
+    "name": "Australia; Hong Kong; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002281101",
+   "updated_at": "2026-12-02T21:02:34-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5017478101,
+   "title": "Senior Fraud & AML Investigation Analyst (Geofencing) — 12-Month Contract",
+   "location": {
+    "name": "Australia; Hong Kong; New Zealand; Singapore; Taiwan; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5017478101",
+   "updated_at": "2026-12-02T02:48:15-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002495101,
+   "title": "Senior Growth Manager - CIS",
+   "location": {
+    "name": "Armenia; Georgia; Kazakhstan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002495101",
+   "updated_at": "2026-12-02T21:04:22-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5041041101,
+   "title": "Senior Infrastructure Security Engineer(DevSecOps) - APAC Remote ",
+   "location": {
+    "name": "Australia; Hong Kong; Malaysia; New Zealand; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5041041101",
+   "updated_at": "2026-12-02T21:12:45-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5047704101,
+   "title": "Senior Internal Auditor – ANZ (12 months contract)",
+   "location": {
+    "name": "Australia"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5047704101",
+   "updated_at": "2026-12-02T02:54:34-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002723101,
+   "title": "Senior iOS Engineer, Futures",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002723101",
+   "updated_at": "2026-12-02T21:07:25-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5036566101,
+   "title": "Senior Legal Operations Executive (fully remote!)",
+   "location": {
+    "name": "Hong Kong; Singapore; United Arab Emirates; United Kingdom"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5036566101",
+   "updated_at": "2026-12-02T21:12:47-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002517101,
+   "title": "Senior Manager, Global Card Business Development & Operations",
+   "location": {
+    "name": "Hong Kong; Malaysia; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002517101",
+   "updated_at": "2026-12-02T21:02:46-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5056744101,
+   "title": "Senior Operations Manager, Equities - APAC Remote",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5056744101",
+   "updated_at": "2026-12-02T22:09:28-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5015604101,
+   "title": "Senior OTC Sales Trader",
+   "location": {
+    "name": "United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5015604101",
+   "updated_at": "2026-12-02T21:10:01-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002409101,
+   "title": "Senior Product Manager, Core Trading",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002409101",
+   "updated_at": "2026-12-02T21:04:11-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002305101,
+   "title": "Senior Product Manager — TradFi Wealth - （APAC - Remote)",
+   "location": {
+    "name": "Australia; Hong Kong; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002305101",
+   "updated_at": "2026-12-02T21:02:37-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5047657101,
+   "title": "Senior Product Manager, Trading & Data",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5047657101",
+   "updated_at": "2026-12-02T21:14:19-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002747101,
+   "title": "Senior Product Strategy Manager",
+   "location": {
+    "name": "Ireland; Malta; Spain; United Arab Emirates; United Kingdom"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002747101",
+   "updated_at": "2026-12-02T21:02:01-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5011227101,
+   "title": "Senior Regulatory Manager, Global MLRO",
+   "location": {
+    "name": "Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5011227101",
+   "updated_at": "2026-12-02T21:08:55-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5011782101,
+   "title": "Senior Risk Strategist, Market Manipulation (Trading Risk)",
+   "location": {
+    "name": "Australia; Hong Kong; Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5011782101",
+   "updated_at": "2026-12-02T21:08:58-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5049681101,
+   "title": "Senior Security Architect - SPIFFE / SPIRE",
+   "location": {
+    "name": "Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5049681101",
+   "updated_at": "2026-12-03T02:32:34-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5048967101,
+   "title": "Senior Software Engineer (Security) – Platform & Supply Chain Security (Fully Remote)",
+   "location": {
+    "name": "Australia; Hong Kong; Malaysia; New Zealand; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5048967101",
+   "updated_at": "2026-12-02T23:06:32-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002337101,
+   "title": "Senior Talent Acquisition Operations Specialist (Contract)",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002337101",
+   "updated_at": "2026-12-02T02:42:30-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5012231101,
+   "title": " Senior Talent Acquisition Specialist (Corporate)",
+   "location": {
+    "name": "Hong Kong; Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5012231101",
+   "updated_at": "2026-12-02T21:09:24-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5012331101,
+   "title": "Senior Talent Acquisition Specialist (Executive Hiring)",
+   "location": {
+    "name": "Hong Kong; Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5012331101",
+   "updated_at": "2026-12-02T21:09:33-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002559101,
+   "title": "Senior Talent Acquisition Specialist (Technical and Product)",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002559101",
+   "updated_at": "2026-12-02T21:07:39-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5018617101,
+   "title": "Social & Content Manager",
+   "location": {
+    "name": "Philippines"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5018617101",
+   "updated_at": "2026-12-02T21:09:52-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5004806101,
+   "title": "Social Media Manager",
+   "location": {
+    "name": "Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5004806101",
+   "updated_at": "2026-12-02T21:08:08-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5004802101,
+   "title": "Social Media Specialist",
+   "location": {
+    "name": "Singapore; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5004802101",
+   "updated_at": "2026-12-02T21:07:56-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002691101,
+   "title": "Software Engineer - Blockchain Security (Full-stack)",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002691101",
+   "updated_at": "2026-12-02T21:03:43-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5005251101,
+   "title": "Spot Operations Specialist",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5005251101",
+   "updated_at": "2026-12-02T21:08:19-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5010207101,
+   "title": "Strategy and Operations - LATAM",
+   "location": {
+    "name": "Brazil; Mexico"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5010207101",
+   "updated_at": "2026-12-02T21:08:49-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002631101,
+   "title": "Talent Acquisition - Tech Sourcer  (6 months contract, Remote)",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002631101",
+   "updated_at": "2026-12-02T02:43:13-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002226101,
+   "title": "Team Lead — Compliance Monitoring, Assurance & Testing (CMAT)",
+   "location": {
+    "name": "United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002226101",
+   "updated_at": "2026-12-02T21:02:52-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5013690101,
+   "title": "Techical Support",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5013690101",
+   "updated_at": "2026-12-02T21:09:41-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5008266101,
+   "title": "Techical Support Engineer",
+   "location": {
+    "name": "Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5008266101",
+   "updated_at": "2026-12-02T21:08:41-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5011501101,
+   "title": "Techops Engineer",
+   "location": {
+    "name": "Singapore"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5011501101",
+   "updated_at": "2026-12-02T21:09:10-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5041062101,
+   "title": "TechOps Engineer",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5041062101",
+   "updated_at": "2026-12-02T21:13:07-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5047655101,
+   "title": "Trading Risk Analyst, Derivatives (US Hours)",
+   "location": {
+    "name": "United States"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5047655101",
+   "updated_at": "2026-12-02T21:13:52-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002527101,
+   "title": "User Growth & Lifecycle Marketing Manager",
+   "location": {
+    "name": "Bahrain; Saudi Arabia; United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002527101",
+   "updated_at": "2026-12-02T21:04:36-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5025499101,
+   "title": "VIP & Institutional Sales",
+   "location": {
+    "name": "Australia"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5025499101",
+   "updated_at": "2026-12-02T21:10:40-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5028253101,
+   "title": "VIP & Institutional Sales Manager ",
+   "location": {
+    "name": "Brazil; Mexico; United Kingdom"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5028253101",
+   "updated_at": "2026-12-02T21:10:46-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002629101,
+   "title": "VIP & Institutional Sales (Mandarin Speaker)",
+   "location": {
+    "name": "Malaysia; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002629101",
+   "updated_at": "2026-12-02T21:02:43-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002303101,
+   "title": "VIP & Institutional Sales - MENA",
+   "location": {
+    "name": "United Arab Emirates"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002303101",
+   "updated_at": "2026-12-02T21:04:14-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5013122101,
+   "title": "VIP Product Manager ",
+   "location": {
+    "name": "Hong Kong; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5013122101",
+   "updated_at": "2026-12-02T02:47:42-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002260101,
+   "title": "VIP Sales, SEA (6 months contract)",
+   "location": {
+    "name": "Philippines"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002260101",
+   "updated_at": "2026-12-02T02:39:52-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5002751101,
+   "title": "VIP User Operation Senior Specialist",
+   "location": {
+    "name": "Hong Kong"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5002751101",
+   "updated_at": "2026-12-02T21:06:29-05:00",
+   "company_name": "Binance"
+  },
+  {
+   "id": 5009524101,
+   "title": "Wallet Integration Specialist (Tokenized Stocks)",
+   "location": {
+    "name": "Hong Kong; Malaysia; Singapore; Taiwan"
+   },
+   "absolute_url": "https://job-boards.eu.greenhouse.io/binance/jobs/5009524101",
+   "updated_at": "2026-12-02T21:09:04-05:00",
+   "company_name": "Binance"
+  }
+ ]
+}

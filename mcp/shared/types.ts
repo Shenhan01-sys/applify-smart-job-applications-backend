@@ -53,6 +53,11 @@ export interface MCPResponse {
 
 export interface SearchParams {
   keywords?: string
+  /**
+   * Cara klien ATS menyaring `keywords` (lihat matchesKeywords di utils.ts). Kosong = 'title': kata kunci yang
+   * diketik pengguna harus cocok di judul. 'relevance' dipakai untuk kueri turunan profil.
+   */
+  keywordMode?: 'title' | 'relevance'
   location?: string
   /** Slug papan perusahaan; WAJIB untuk klien ATS (requiresCompany = true). */
   company?: string

@@ -94,7 +94,8 @@ export function normalizeGlintsJob(item: any): JobPosting | null {
  */
 export function isGlintsDecoy(jobs: readonly JobPosting[], keywords?: string): boolean {
   if (!keywords?.trim() || jobs.length === 0) return false
-  return !jobs.some((j) => matchesKeywords({ title: j.title }, keywords))
+  // Mode 'relevance': penilaian umpan Glints tetap longgar seperti sebelum UAT-038 (satu token di judul sudah cukup).
+  return !jobs.some((j) => matchesKeywords({ title: j.title }, keywords, 'relevance'))
 }
 
 export const MAX_GLINTS_BROWSER_CONCURRENCY = 1

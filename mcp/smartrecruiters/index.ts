@@ -93,7 +93,8 @@ export class SmartRecruitersMCPClient extends BaseMCPClient {
       // urutan membuang lowongan yang justru paling cocok. sort() stabil: skor sama tetap berurutan seperti dari API.
       const candidates = all
         .filter((j) => matchesLocation(j.location, params.location))
-        .filter((j) => matchesKeywords({ title: j.title, description: j.description }, params.keywords))
+        // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
+        .filter((j) => matchesKeywords({ title: j.title, description: j.description }, params.keywords, params.keywordMode))
         .map((job) => ({ job, k: keywordScore({ title: job.title, description: job.description }, params.keywords) }))
         .sort((a, b) => compareKeywordScore(a.k, b.k))
         .map((c) => c.job)

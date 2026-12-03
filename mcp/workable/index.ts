@@ -42,7 +42,7 @@ export class WorkableMCPClient extends BaseMCPClient {
   requiresCompany = true
 
   async searchJobs(params: SearchParams): Promise<MCPResponse> {
-    const { company, keywords } = params
+    const { company, keywords, keywordMode } = params
     if (!company) return { success: false, error: 'workable: parameter company (slug papan) wajib diisi' }
     try {
       const data = await getOrFetchBoardPayload(`workable:${company}`, () =>
@@ -50,7 +50,8 @@ export class WorkableMCPClient extends BaseMCPClient {
       )
       const jobs = (Array.isArray(data?.jobs) ? data.jobs : [])
         .map((j: any) => normalizeWorkableJob(j, company, data?.name))
-        .filter((j: JobPosting | null): j is JobPosting => !!j && matchesKeywords(j, keywords))
+        // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
+        .filter((j: JobPosting | null): j is JobPosting => !!j && matchesKeywords(j, keywords, keywordMode))
       return { success: true, data: { jobs, total: jobs.length } }
     } catch (error: any) {
       return { success: false, error: `workable(${company}): ${error.message}` }

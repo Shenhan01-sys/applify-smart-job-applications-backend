@@ -48,29 +48,32 @@ test('keywordScore: kueri kosong atau hanya stopword = tidak ada token, semua lo
   }
 })
 
-test('matchesKeywords: lolos bila SATU token bermakna cocok; tidak ada yang cocok ditolak; kueri kosong lolos', () => {
+// UAT-038 (3 Des 2026): perilaku longgar 1 Des 2026 ini kini adalah mode 'relevance', dipakai untuk kueri turunan profil
+// dan Pengaturan Otomasi. Kata kunci ketikan pengguna memakai mode 'title' (lihat greenhouse-discovery.test.ts).
+test("matchesKeywords mode 'relevance': lolos bila SATU token bermakna cocok; tidak ada yang cocok ditolak; kueri kosong lolos", () => {
   const job = { title: 'Senior Data Analyst', description: 'SQL, Python, Tableau dashboard untuk tim bisnis' }
-  assert.ok(matchesKeywords(job, 'data analyst'))
-  assert.ok(matchesKeywords(job, QUERY))
-  assert.ok(matchesKeywords({ title: 'Backend Developer', description: 'Kami memakai SQL' }, QUERY), 'cocok sebagian lolos')
-  assert.ok(matchesKeywords({ title: 'Data Entry' }, 'Data Analyst'), 'satu dari dua token cukup')
-  assert.ok(!matchesKeywords(job, 'frontend developer'))
-  assert.ok(!matchesKeywords({ title: 'Akuntan', description: 'Pembukuan' }, QUERY))
-  assert.ok(matchesKeywords({ title: 'Apa saja' }, ''))
-  assert.ok(matchesKeywords({ title: 'Apa saja' }, undefined))
-  assert.ok(matchesKeywords({ title: 'Apa saja' }, 'the of and'))
+  assert.ok(matchesKeywords(job, 'data analyst', 'relevance'))
+  assert.ok(matchesKeywords(job, QUERY, 'relevance'))
+  assert.ok(matchesKeywords({ title: 'Backend Developer', description: 'Kami memakai SQL' }, QUERY, 'relevance'), 'cocok sebagian lolos')
+  assert.ok(matchesKeywords({ title: 'Data Entry' }, 'Data Analyst', 'relevance'), 'satu dari dua token cukup')
+  assert.ok(!matchesKeywords(job, 'frontend developer', 'relevance'))
+  assert.ok(!matchesKeywords({ title: 'Akuntan', description: 'Pembukuan' }, QUERY, 'relevance'))
+  assert.ok(matchesKeywords({ title: 'Apa saja' }, '', 'relevance'))
+  assert.ok(matchesKeywords({ title: 'Apa saja' }, undefined, 'relevance'))
+  assert.ok(matchesKeywords({ title: 'Apa saja' }, 'the of and', 'relevance'))
 })
 
-test('matchesKeywords: kueri turunan profil dari log produksi tidak lagi menolak semua lowongan', () => {
-  assert.ok(matchesKeywords({ title: 'Database Administrator', description: 'Mengelola MySQL' }, 'MySQL PostgreSQL Supabase'))
-  assert.ok(matchesKeywords({ title: 'Prompt Engineer', description: 'Prompting LLM' }, 'Prompting'))
+test("matchesKeywords mode 'relevance': kueri turunan profil dari log produksi tidak lagi menolak semua lowongan", () => {
+  assert.ok(matchesKeywords({ title: 'Database Administrator', description: 'Mengelola MySQL' }, 'MySQL PostgreSQL Supabase', 'relevance'))
+  assert.ok(matchesKeywords({ title: 'Prompt Engineer', description: 'Prompting LLM' }, 'Prompting', 'relevance'))
   assert.ok(
     matchesKeywords(
       { title: 'Compliance Officer', description: 'ISO 27001 dan manajemen risiko' },
       'Security Compliance Manajemen Risiko Pemahaman Dasar ISO 27001',
+      'relevance',
     ),
   )
-  assert.ok(!matchesKeywords({ title: 'Barista', description: 'Kopi' }, 'Indonesian Privy Wallet Web3'))
+  assert.ok(!matchesKeywords({ title: 'Barista', description: 'Kopi' }, 'Indonesian Privy Wallet Web3', 'relevance'))
 })
 
 test('compareKeywordScore: cocok semua token dulu, lalu skor menurun', () => {
@@ -167,6 +170,7 @@ mcpRegistry.register('kwtie', new KwTie())
 test('aggregateJobs: kueri gaya profil "Data Analyst SQL Python Tableau" tidak 0, "Data Analyst" di atas yang hanya cocok "SQL"', async () => {
   const r = await aggregateJobs({
     keywords: QUERY,
+    keywordMode: 'relevance', // kueri turunan profil (UAT-038: kata kunci ketikan memakai mode 'title')
     location: 'Indonesia',
     platforms: ['kwats', 'kwboard'],
     companies: { kwats: ['acme'] },
@@ -201,6 +205,7 @@ test('aggregateJobs: kueri gaya profil "Data Analyst SQL Python Tableau" tidak 0
 test('aggregateJobs: batas per sumber dipotong SETELAH diurutkan menurut kata kunci', async () => {
   const r = await aggregateJobs({
     keywords: QUERY,
+    keywordMode: 'relevance',
     location: 'Indonesia',
     platforms: ['kwats'],
     companies: { kwats: ['acme'] },

@@ -4,7 +4,9 @@
  * Berbatas jumlah entri agar memori proses tetap aman.
  */
 export const ATS_BOARD_CACHE_TTL_MS = 5 * 60 * 1000
-export const ATS_BOARD_CACHE_MAX_ENTRIES = 100
+// UAT-038: Greenhouse menyimpan satu daftar ringan per papan (~0,1 MB) ditambah satu entri kecil (~10-30 KB) per
+// lowongan yang deskripsinya diunduh (paling banyak 10 per papan), jadi 28 papan butuh sekitar 300 entri, bukan 28.
+export const ATS_BOARD_CACHE_MAX_ENTRIES = 500
 
 interface CacheEntry<T> {
   value: T

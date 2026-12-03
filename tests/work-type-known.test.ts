@@ -191,7 +191,7 @@ test('searchJobs: log "scan" mempertahankan bentuk stats dan menambah keyword_mo
   const db = new FakeDb({})
   await search(db, { keywords: 'data analyst' })
   const log = db.rows('application_logs').find((r) => r.action === 'scan')!
-  assert.equal(log.details.keyword_mode, 'relevance')
+  assert.equal(log.details.keyword_mode, 'title') // kata kunci ketikan; kueri profil memakai 'relevance' (UAT-038)
   assert.deepEqual(log.details.token_fallback, ['flagboard'])
   assert.equal(log.details.results_count, 5)
   assert.equal(log.details.stats.length, 1)
@@ -239,6 +239,7 @@ test('searchJobs: kueri dari profil ("Data Analyst SQL Python Tableau") tidak la
   assert.deepEqual(res.jobs.map((j) => j.id), ['p3', 'p2', 'p1']) // p4 tidak cocok satu token pun
   const log = db.rows('application_logs').find((r) => r.action === 'scan')!
   assert.equal(log.details.keywords_source, 'profile')
+  assert.equal(log.details.keyword_mode, 'relevance') // UAT-038: kueri turunan profil tetap longgar
   assert.equal(log.details.stats[0].fetched, 4)
   assert.equal(log.details.stats[0].kept, 3)
   assert.deepEqual(log.details.token_fallback, [])

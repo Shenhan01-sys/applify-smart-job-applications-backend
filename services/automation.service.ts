@@ -139,8 +139,13 @@ export class AutomationService {
     const workTypes: string[] = settings?.work_type_filter ?? []
     const levels: string[] = settings?.experience_level_filter ?? []
 
+    // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
+    // Kata kunci ketikan pengguna harus cocok di judul lowongan ATS. Kueri turunan profil/Pengaturan Otomasi (jabatan + skill)
+    // jarang muncul utuh di judul, jadi tetap memakai mode relevansi (cukup satu token), seperti perbaikan 1 Des 2026.
+    const keywordMode = keywordsSource === 'request' ? 'title' : 'relevance'
     const result = await aggregateJobs({
       keywords,
+      keywordMode,
       location,
       platforms: params.platforms,
       companies: params.companies,
@@ -173,8 +178,8 @@ export class AutomationService {
       keywords_source: keywordsSource,
       location,
       platforms: result.query.platforms,
-      // 'relevance': kata kunci dinilai per token (cocok sebagian lolos), bukan semua token wajib cocok.
-      keyword_mode: 'relevance',
+      // 'title': kata kunci ketikan harus cocok di judul ATS. 'relevance': kueri profil, cocok sebagian lolos.
+      keyword_mode: keywordMode,
       // Portal yang kueri utuhnya kosong sehingga pencarian diulang per kata.
       token_fallback: result.stats.filter((s) => s.tokenFallback).map((s) => s.platform),
       results_count: result.total,

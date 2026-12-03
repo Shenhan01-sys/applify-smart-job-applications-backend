@@ -1,0 +1,187 @@
+{
+ "_source": "https://boards-api.greenhouse.io/v1/boards/xendit/jobs",
+ "_captured": "2026-12-03",
+ "_note": "Respons nyata boards-api.greenhouse.io tanpa ?content, dipangkas ke bidang yang dipakai pemindai. Seluruh 18 lowongan papan.",
+ "jobs": [
+  {
+   "id": 7813473003,
+   "title": "Customer Success Manager (Greater China)",
+   "location": {
+    "name": "Hong Kong; Shanghai, China; Taipei, Taiwan"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/7813473003",
+   "updated_at": "2026-12-01T05:21:34-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 8201138003,
+   "title": "Customer Success Manager (ID/MY)",
+   "location": {
+    "name": "Jakarta, Indonesia; Kuala Lumpur, Malaysia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/8201138003",
+   "updated_at": "2026-12-01T05:21:34-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 8201154003,
+   "title": "Customer Success Manager (TH)",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/8201154003",
+   "updated_at": "2026-12-01T05:21:34-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 8025918003,
+   "title": "Growth Account Manager",
+   "location": {
+    "name": "Manila, Philippines"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/8025918003",
+   "updated_at": "2026-12-01T05:21:34-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 8220137003,
+   "title": "Merchant Underwriting Analyst",
+   "location": {
+    "name": "Kuala Lumpur, Malaysia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/8220137003",
+   "updated_at": "2026-12-03T02:24:22-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 8036633003,
+   "title": "MLRO Thailand ",
+   "location": {
+    "name": "Bangkok, Thailand"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/8036633003",
+   "updated_at": "2026-12-01T22:31:16-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 8204645003,
+   "title": "Product Director",
+   "location": {
+    "name": "Jakarta, Indonesia; Kuala Lumpur, Malaysia; Singapore, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/8204645003",
+   "updated_at": "2026-12-01T22:05:22-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 7992374003,
+   "title": "Product Manager - Developer Experience",
+   "location": {
+    "name": "Bali, Indonesia; Bangkok, Thailand; Jakarta, Indonesia; Kuala Lumpur, Malaysia; Manila, Philippines; Singapore, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/7992374003",
+   "updated_at": "2026-12-01T05:21:34-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 8221923003,
+   "title": "Salesforce Engineer",
+   "location": {
+    "name": "Singapore, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/8221923003",
+   "updated_at": "2026-12-01T21:08:30-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 7731774003,
+   "title": "Senior Implementations Manager",
+   "location": {
+    "name": "Hong Kong; Singapore, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/7731774003",
+   "updated_at": "2026-12-01T05:21:34-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 8223111003,
+   "title": "Senior Merchant Underwriting Analyst",
+   "location": {
+    "name": "Singapore, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/8223111003",
+   "updated_at": "2026-12-03T02:19:49-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 8204620003,
+   "title": "Senior Product Manager - Cards",
+   "location": {
+    "name": "India; Jakarta, Indonesia; Kuala Lumpur, Malaysia; Singapore, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/8204620003",
+   "updated_at": "2026-12-01T05:21:34-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 8204621003,
+   "title": "Senior Product Manager - Payments Acceptance (Merchant of Record)",
+   "location": {
+    "name": "Bangalore, India ; Jakarta, Indonesia; Kuala Lumpur, Malaysia; Mumbai, India; Singapore, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/8204621003",
+   "updated_at": "2026-12-01T05:21:34-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 8032565003,
+   "title": "Senior Product Manager - XenPlatform",
+   "location": {
+    "name": "Bangalore, India ; Jakarta, Indonesia; Kuala Lumpur, Malaysia; Manila, Philippines; Mumbai, India; Singapore, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/8032565003",
+   "updated_at": "2026-12-01T05:21:34-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 8043813003,
+   "title": "Strategic Account Manager",
+   "location": {
+    "name": "Singapore, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/8043813003",
+   "updated_at": "2026-12-03T00:27:15-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 7997856003,
+   "title": "Strategic Account Manager",
+   "location": {
+    "name": "Jakarta, Indonesia"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/7997856003",
+   "updated_at": "2026-12-01T05:21:34-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 7992382003,
+   "title": "UX Researcher",
+   "location": {
+    "name": "Bangkok, Thailand; Jakarta, Indonesia; Kuala Lumpur, Malaysia; Manila, Philippines; Singapore, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/7992382003",
+   "updated_at": "2026-11-30T00:26:34-05:00",
+   "company_name": "Xendit"
+  },
+  {
+   "id": 8034243003,
+   "title": "VP, Customer Success and Support",
+   "location": {
+    "name": "Singapore, Singapore"
+   },
+   "absolute_url": "https://job-boards.greenhouse.io/xendit/jobs/8034243003",
+   "updated_at": "2026-11-30T00:25:32-05:00",
+   "company_name": "Xendit"
+  }
+ ]
+}

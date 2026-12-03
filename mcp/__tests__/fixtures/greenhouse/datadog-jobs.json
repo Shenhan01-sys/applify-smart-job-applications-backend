@@ -1,0 +1,1407 @@
+{
+ "_source": "https://boards-api.greenhouse.io/v1/boards/datadog/jobs",
+ "_captured": "2026-12-03",
+ "_note": "Respons nyata boards-api.greenhouse.io tanpa ?content, dipangkas ke bidang yang dipakai pemindai. Sampel 140 dari 387 lowongan.",
+ "jobs": [
+  {
+   "id": 7194969,
+   "title": "AI Research Engineer - Datadog AI Research",
+   "location": {
+    "name": "Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7194969/?gh_jid=7194969",
+   "updated_at": "2026-11-19T10:12:25-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 6652564,
+   "title": "AI Research Scientist - Datadog AI Research",
+   "location": {
+    "name": "Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/6652564/?gh_jid=6652564",
+   "updated_at": "2026-11-19T10:11:25-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 6572669,
+   "title": "AI Research Scientist – Datadog AI Research",
+   "location": {
+    "name": "New York, New York, USA; Pittsburgh, Pennsylvania, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/6572669/?gh_jid=6572669",
+   "updated_at": "2026-11-19T11:41:39-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8181440,
+   "title": "Applied Science Intern",
+   "location": {
+    "name": "Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8181440/?gh_jid=8181440",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8130580,
+   "title": "Commercial & Mid-Market Sales Engineer",
+   "location": {
+    "name": "Seoul, South Korea"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8130580/?gh_jid=8130580",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8131949,
+   "title": "Commercial & Mid-Market Sales Engineer",
+   "location": {
+    "name": "Seoul, South Korea"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8131949/?gh_jid=8131949",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8053714,
+   "title": "Commercial Sales Engineer 2 (AMER - West)",
+   "location": {
+    "name": "Denver, Colorado, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8053714/?gh_jid=8053714",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7452669,
+   "title": "Commercial Sales Engineer - Boston",
+   "location": {
+    "name": "Boston, Massachusetts, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7452669/?gh_jid=7452669",
+   "updated_at": "2026-11-24T10:45:01-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8398963,
+   "title": "Commercial Sales Engineer (Italian Speaking)",
+   "location": {
+    "name": "Amsterdam, The Netherlands; Dublin, Ireland"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8398963/?gh_jid=8398963",
+   "updated_at": "2026-11-20T03:53:29-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8211090,
+   "title": "Commercial Sales Engineer (Sao Paulo)",
+   "location": {
+    "name": "Sao Paulo, Brazil"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8211090/?gh_jid=8211090",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8139662,
+   "title": "Developer Advocate - Service Management",
+   "location": {
+    "name": "California, USA, Remote; New York, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8139662/?gh_jid=8139662",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8161455,
+   "title": "Developer Advocate - Service Management EMEA",
+   "location": {
+    "name": "France, Remote; Spain, Remote; The Netherlands, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8161455/?gh_jid=8161455",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8103045,
+   "title": "Developer Engagement Lead",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8103045/?gh_jid=8103045",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8098863,
+   "title": "Director, Engineering",
+   "location": {
+    "name": "Tel Aviv, Israel"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8098863/?gh_jid=8098863",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8359339,
+   "title": "Director, Engineering - Graphing and Visualization",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8359339/?gh_jid=8359339",
+   "updated_at": "2026-11-17T12:10:10-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8172864,
+   "title": "Director, Sales Engineering - ASEAN",
+   "location": {
+    "name": "Singapore, Singapore"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8172864/?gh_jid=8172864",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8393631,
+   "title": "Director, Technical Support Engineering, Premier - EMEA",
+   "location": {
+    "name": "Dublin, Ireland; Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8393631/?gh_jid=8393631",
+   "updated_at": "2026-11-30T06:30:42-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8051616,
+   "title": "Engineering Compensation Partner",
+   "location": {
+    "name": "Boston, Massachusetts, USA; New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8051616/?gh_jid=8051616",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8098939,
+   "title": "Engineering Manager I, Commercial Audit",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8098939/?gh_jid=8098939",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 6430289,
+   "title": "Enterprise Sales Engineer",
+   "location": {
+    "name": "Osaka, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/6430289/?gh_jid=6430289",
+   "updated_at": "2026-11-17T23:01:31-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 6703351,
+   "title": "Enterprise Sales Engineer",
+   "location": {
+    "name": "Osaka, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/6703351/?gh_jid=6703351",
+   "updated_at": "2026-11-17T23:01:33-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8414434,
+   "title": "Enterprise Sales Engineer - Germany",
+   "location": {
+    "name": "Germany, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8414434/?gh_jid=8414434",
+   "updated_at": "2026-11-26T05:43:59-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8414272,
+   "title": "Enterprise Sales Engineer - NorthCentral",
+   "location": {
+    "name": "Illinois, USA, Remote; Minnesota, USA, Remote; Missouri, USA, Remote; Wisconsin, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8414272/?gh_jid=8414272",
+   "updated_at": "2026-12-02T17:42:15-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7857714,
+   "title": "Enterprise Sales Engineer - Rockies",
+   "location": {
+    "name": "Colorado, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7857714/?gh_jid=7857714",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8413903,
+   "title": "Enterprise Sales Engineer - SLED",
+   "location": {
+    "name": "California, USA, Remote; Colorado, USA, Remote; Oregon, USA, Remote; Texas, USA, Remote; Washington, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8413903/?gh_jid=8413903",
+   "updated_at": "2026-12-01T15:27:28-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7487353,
+   "title": "Enterprise Sales Engineer - UK/Ireland",
+   "location": {
+    "name": "Dublin, Ireland; London, United Kingdom"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7487353/?gh_jid=7487353",
+   "updated_at": "2026-12-01T07:42:57-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8003181,
+   "title": "Forward Deployed Engineering Manager - Datadog for Startups",
+   "location": {
+    "name": "New York, New York, USA; San Francisco, California, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8003181/?gh_jid=8003181",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8129799,
+   "title": "IT Support Technician Intern",
+   "location": {
+    "name": "Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8129799/?gh_jid=8129799",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8380309,
+   "title": "Manager 2, Forward Deployed Engineering - Implementation Services",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8380309/?gh_jid=8380309",
+   "updated_at": "2026-11-24T05:25:46-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8403219,
+   "title": "Manager, Commercial Sales Engineering",
+   "location": {
+    "name": "Boston, Massachusetts, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8403219/?gh_jid=8403219",
+   "updated_at": "2026-12-01T11:27:41-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8211078,
+   "title": "Manager, Commercial Sales Engineering (Sao Paulo)",
+   "location": {
+    "name": "Sao Paulo, Brazil"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8211078/?gh_jid=8211078",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8259839,
+   "title": "Manager I, Engineering - Anomaly Detection",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8259839/?gh_jid=8259839",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8213715,
+   "title": "Manager I, Engineering - Code Intelligence",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8213715/?gh_jid=8213715",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7959705,
+   "title": "Manager I, Engineering - Husky",
+   "location": {
+    "name": "Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7959705/?gh_jid=7959705",
+   "updated_at": "2026-11-13T07:27:09-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8260933,
+   "title": "Manager I, Engineering - Language Platform",
+   "location": {
+    "name": "Madrid, Spain; Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8260933/?gh_jid=8260933",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8261223,
+   "title": "Manager I, Engineering - Language Platform",
+   "location": {
+    "name": "Lisbon, Portugal"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8261223/?gh_jid=8261223",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8378768,
+   "title": "Manager I, Engineering - Observability Pipelines",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8378768/?gh_jid=8378768",
+   "updated_at": "2026-11-11T09:18:37-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8102794,
+   "title": "Manager I, Engineering - Sensitive Data Scanner",
+   "location": {
+    "name": "Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8102794/?gh_jid=8102794",
+   "updated_at": "2026-11-13T07:27:09-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8350419,
+   "title": "Manager I, Engineering - Zero Trust Networking",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8350419/?gh_jid=8350419",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8282140,
+   "title": "Manager II, Developer Advocacy",
+   "location": {
+    "name": "California, USA, Remote; New York, USA, Remote; Washington, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8282140/?gh_jid=8282140",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8212114,
+   "title": "Manager II, Engineering - AI DBM",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8212114/?gh_jid=8212114",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8261861,
+   "title": "Manager II, Engineering - Datadog Agent SDLC",
+   "location": {
+    "name": "Boston, Massachusetts, USA; New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8261861/?gh_jid=8261861",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8128810,
+   "title": "Manager, Internal Product Analytics",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8128810/?gh_jid=8128810",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8083563,
+   "title": "Manager I, Premier Support Engineering - Denver",
+   "location": {
+    "name": "Denver, Colorado, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8083563/?gh_jid=8083563",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8383509,
+   "title": "Manager, Mid-Market Sales Engineering",
+   "location": {
+    "name": "Chicago, Illinois, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8383509/?gh_jid=8383509",
+   "updated_at": "2026-12-01T11:28:18-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8385561,
+   "title": "Mid-Market Sales Engineer",
+   "location": {
+    "name": "Chicago, Illinois, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8385561/?gh_jid=8385561",
+   "updated_at": "2026-11-23T04:21:02-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8383542,
+   "title": "Mid-Market Sales Engineer (Arabic Speaking) - Dubai ",
+   "location": {
+    "name": "Dubai, United Arab Emirates"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8383542/?gh_jid=8383542",
+   "updated_at": "2026-11-20T04:33:41-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8094924,
+   "title": "Program Manager, AI and Developer Community Content and Events",
+   "location": {
+    "name": "San Francisco, California, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8094924/?gh_jid=8094924",
+   "updated_at": "2026-11-18T12:57:24-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8284998,
+   "title": "Regional Manager, Sales Engineering - AI Accounts",
+   "location": {
+    "name": "California, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8284998/?gh_jid=8284998",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8284995,
+   "title": "Regional Manager, Sales Engineering - Key Accounts (East)",
+   "location": {
+    "name": "New York, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8284995/?gh_jid=8284995",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8113562,
+   "title": "Regional Manager, Sales Engineering - Public Sector",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8113562/?gh_jid=8113562",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8003531,
+   "title": "Regional Manager, Sales Engineering - Public Sector",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8003531/?gh_jid=8003531",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8203657,
+   "title": "Research Science Intern (PhD)",
+   "location": {
+    "name": "New York, New York, USA; Pittsburgh, Pennsylvania, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8203657/?gh_jid=8203657",
+   "updated_at": "2026-11-09T08:32:01-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8288916,
+   "title": "Research Science Intern (PhD)",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8288916/?gh_jid=8288916",
+   "updated_at": "2026-11-30T10:23:01-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8258855,
+   "title": "Sales Engineer",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8258855/?gh_jid=8258855",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8323909,
+   "title": "Sales Engineer",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8323909/?gh_jid=8323909",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8185903,
+   "title": "Sales Engineer 2 (Customer Success) - Denver",
+   "location": {
+    "name": "Denver, Colorado, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8185903/?gh_jid=8185903",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8386438,
+   "title": "Sales Engineer 3 (Customer Success)",
+   "location": {
+    "name": "Denver, Colorado, USA; San Francisco, California, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8386438/?gh_jid=8386438",
+   "updated_at": "2026-11-30T14:45:02-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8090275,
+   "title": "Sales Engineer - Enterprise",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8090275/?gh_jid=8090275",
+   "updated_at": "2026-11-11T01:38:30-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8088095,
+   "title": "Sales Engineer - Enterprise",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8088095/?gh_jid=8088095",
+   "updated_at": "2026-11-11T01:38:28-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8365206,
+   "title": "Senior AI Research Engineer - GPU Systems & Kernels",
+   "location": {
+    "name": "Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8365206/?gh_jid=8365206",
+   "updated_at": "2026-11-24T11:11:15-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8364908,
+   "title": "Senior AI Research Engineer - LLM Training & Inference Infrastructure",
+   "location": {
+    "name": "Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8364908/?gh_jid=8364908",
+   "updated_at": "2026-11-24T11:11:52-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8404061,
+   "title": "Senior Automation Engineer",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8404061/?gh_jid=8404061",
+   "updated_at": "2026-12-01T13:14:12-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7985840,
+   "title": "Senior Developer Advocate - Modern App Development",
+   "location": {
+    "name": "California, USA, Remote; Nevada, USA, Remote; Texas, USA, Remote; Washington, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7985840/?gh_jid=7985840",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8418089,
+   "title": "Senior Developer Advocate, OpenTelemetry",
+   "location": {
+    "name": "California, USA, Remote; Massachusetts, USA, Remote; New York, USA, Remote; Washington, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8418089/?gh_jid=8418089",
+   "updated_at": "2026-11-25T16:41:35-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8148092,
+   "title": "Senior Enablement Program Manager, Sales Engineering",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8148092/?gh_jid=8148092",
+   "updated_at": "2026-11-30T14:57:37-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8267561,
+   "title": "Senior Network Engineer, Office Technology",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8267561/?gh_jid=8267561",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8334640,
+   "title": "Senior Sales Engineer",
+   "location": {
+    "name": "Melbourne, Australia"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8334640/?gh_jid=8334640",
+   "updated_at": "2026-11-08T19:25:02-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7811662,
+   "title": "Senior Sales Engineer",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7811662/?gh_jid=7811662",
+   "updated_at": "2026-11-18T22:38:34-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8401334,
+   "title": "Senior Sales Engineer",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8401334/?gh_jid=8401334",
+   "updated_at": "2026-11-27T05:15:53-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8238455,
+   "title": "Senior Sales Engineer - AI Accounts",
+   "location": {
+    "name": "California, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8238455/?gh_jid=8238455",
+   "updated_at": "2026-11-05T16:29:30-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8144628,
+   "title": "Senior Sales Engineer - FED",
+   "location": {
+    "name": "District of Columbia, USA, Remote; Maryland, USA, Remote; Virginia, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8144628/?gh_jid=8144628",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7516279,
+   "title": "Senior Sales Engineer - Key Accounts",
+   "location": {
+    "name": "Arizona, USA, Remote; California, USA, Remote; Nevada, USA, Remote; Oregon, USA, Remote; Washington, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7516279/?gh_jid=7516279",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8238457,
+   "title": "Senior Sales Engineer - Majors (Central)",
+   "location": {
+    "name": "Illinois, USA, Remote; Texas, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8238457/?gh_jid=8238457",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7917340,
+   "title": "Senior Sales Engineer - Majors (East)",
+   "location": {
+    "name": "New York, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7917340/?gh_jid=7917340",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7904634,
+   "title": "Senior Sales Engineer - Majors (UK/Nordics/Netherlands)",
+   "location": {
+    "name": "Denmark, Remote; Sweden, Remote; The Netherlands, Remote; United Kingdom, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7904634/?gh_jid=7904634",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8126596,
+   "title": "Senior Sales Engineer - Majors (West)",
+   "location": {
+    "name": "California, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8126596/?gh_jid=8126596",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8142150,
+   "title": "Senior Sales Engineer - Paris",
+   "location": {
+    "name": "Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8142150/?gh_jid=8142150",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8377133,
+   "title": "Senior Sales Engineer - Public Sector",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8377133/?gh_jid=8377133",
+   "updated_at": "2026-11-11T22:43:27-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8377430,
+   "title": "Senior Sales Engineer - Public Sector",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8377430/?gh_jid=8377430",
+   "updated_at": "2026-11-11T22:43:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8030214,
+   "title": "Senior Sales Engineer - Public Sector (UK)",
+   "location": {
+    "name": "London, United Kingdom"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8030214/?gh_jid=8030214",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8141240,
+   "title": "Senior Security Sales Engineer",
+   "location": {
+    "name": "Florida, USA, Remote; Georgia, USA, Remote; Massachusetts, USA, Remote; New York, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8141240/?gh_jid=8141240",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7554877,
+   "title": "Senior Security Sales Engineer",
+   "location": {
+    "name": "Illinois, USA, Remote; Texas, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7554877/?gh_jid=7554877",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8141243,
+   "title": "Senior Security Sales Engineer",
+   "location": {
+    "name": "California, USA, Remote; Colorado, USA, Remote; Washington, USA, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8141243/?gh_jid=8141243",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 3851935,
+   "title": "Senior Software Engineer ",
+   "location": {
+    "name": "Boston, Massachusetts, USA; New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/3851935/?gh_jid=3851935",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8248968,
+   "title": "Senior Software Engineer - Autonomous Ops & Maintenance (ATOM)",
+   "location": {
+    "name": "Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8248968/?gh_jid=8248968",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 3851927,
+   "title": "Senior Software Engineer - Distributed Systems",
+   "location": {
+    "name": "Boston, Massachusetts, USA; New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/3851927/?gh_jid=3851927",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 4599111,
+   "title": "Senior Software Engineer - Distributed Systems",
+   "location": {
+    "name": "Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/4599111/?gh_jid=4599111",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8247686,
+   "title": "Senior Technology Partner Engineer",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8247686/?gh_jid=8247686",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8114161,
+   "title": "Software Engineering Intern",
+   "location": {
+    "name": "Madrid, Spain"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8114161/?gh_jid=8114161",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8114186,
+   "title": "Software Engineering Intern",
+   "location": {
+    "name": "Paris, France"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8114186/?gh_jid=8114186",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7536402,
+   "title": "Solution Architect, Datadog for Startups",
+   "location": {
+    "name": "San Francisco, California, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7536402/?gh_jid=7536402",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8128450,
+   "title": "Staff Engineer - Cloud Networks",
+   "location": {
+    "name": "Boston, Massachusetts, USA; Denver, Colorado, USA; New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8128450/?gh_jid=8128450",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8202699,
+   "title": "Staff Software Engineer - Frontend",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8202699/?gh_jid=8202699",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8351509,
+   "title": "Technical Escalations Engineer 2 (Web Platform)",
+   "location": {
+    "name": "Seoul, South Korea; Sydney, Australia; Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8351509/?gh_jid=8351509",
+   "updated_at": "2026-11-07T19:36:15-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8095826,
+   "title": "Technical Escalations Engineer II (Revenue and Cost Management) - APJ",
+   "location": {
+    "name": "Seoul, South Korea; Sydney, Australia; Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8095826/?gh_jid=8095826",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8096181,
+   "title": "Technical Support Engineer 2, Premier - Sao Paulo",
+   "location": {
+    "name": "Sao Paulo, Brazil"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8096181/?gh_jid=8096181",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8097533,
+   "title": "Technical Support Engineer 3, Premier - Sao Paulo",
+   "location": {
+    "name": "Sao Paulo, Brazil"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8097533/?gh_jid=8097533",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8400585,
+   "title": "Art Director - Brand",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8400585/?gh_jid=8400585",
+   "updated_at": "2026-11-19T13:31:40-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8301102,
+   "title": "Associate Customer Success Manager - Boston",
+   "location": {
+    "name": "Boston, Massachusetts, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8301102/?gh_jid=8301102",
+   "updated_at": "2026-12-02T00:51:58-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 1694375,
+   "title": "Commercial Account Executive",
+   "location": {
+    "name": "Denver, Colorado, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/1694375/?gh_jid=1694375",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7463765,
+   "title": "Commercial Account Executive",
+   "location": {
+    "name": "Sydney, Australia"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7463765/?gh_jid=7463765",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 6512321,
+   "title": "Commercial Account Executive",
+   "location": {
+    "name": "Bangalore, India"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/6512321/?gh_jid=6512321",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 5798241,
+   "title": "Commercial Account Executive",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/5798241/?gh_jid=5798241",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 6009777,
+   "title": "Commercial Account Executive",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/6009777/?gh_jid=6009777",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 6512586,
+   "title": "Commercial Account Executive",
+   "location": {
+    "name": "Seoul, South Korea"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/6512586/?gh_jid=6512586",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 6512326,
+   "title": "Commercial Account Executive",
+   "location": {
+    "name": "Seoul, South Korea"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/6512326/?gh_jid=6512326",
+   "updated_at": "2026-11-23T21:03:55-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8200728,
+   "title": "Commercial Account Executive (Benelux)",
+   "location": {
+    "name": "Amsterdam, The Netherlands"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8200728/?gh_jid=8200728",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 1497543,
+   "title": "Commercial Account Executive - Boston",
+   "location": {
+    "name": "Boston, Massachusetts, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/1497543/?gh_jid=1497543",
+   "updated_at": "2026-12-02T12:33:53-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 5283132,
+   "title": "Commercial Account Executive (DACH)",
+   "location": {
+    "name": "Amsterdam, The Netherlands; Dublin, Ireland"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/5283132/?gh_jid=5283132",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8418996,
+   "title": "Commercial Account Executive - France",
+   "location": {
+    "name": "Amsterdam, The Netherlands; Dublin, Ireland"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8418996/?gh_jid=8418996",
+   "updated_at": "2026-11-30T09:12:07-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7919037,
+   "title": "Commercial Account Executive (Hong Kong and Taiwan Market)",
+   "location": {
+    "name": "Singapore, Singapore"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7919037/?gh_jid=7919037",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8245889,
+   "title": "Commercial Account Executive - Israel",
+   "location": {
+    "name": "Tel Aviv, Israel"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8245889/?gh_jid=8245889",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8147489,
+   "title": "Commercial Account Executive - LATAM (Portuguese Speaking) - Boston",
+   "location": {
+    "name": "Boston, Massachusetts, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8147489/?gh_jid=8147489",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7858788,
+   "title": "Commercial Account Executive - LATAM (Portuguese Speaking) - Denver",
+   "location": {
+    "name": "Denver, Colorado, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7858788/?gh_jid=7858788",
+   "updated_at": "2026-11-06T08:53:54-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7329207,
+   "title": "Commercial Account Executive - LATAM (Spanish Speaking) - Boston",
+   "location": {
+    "name": "Boston, Massachusetts, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7329207/?gh_jid=7329207",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8411119,
+   "title": "Commercial Account Executive (Middle East)",
+   "location": {
+    "name": "Dubai, United Arab Emirates; Riyadh, Saudi Arabia"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8411119/?gh_jid=8411119",
+   "updated_at": "2026-12-01T04:55:19-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7792997,
+   "title": "Commercial Account Executive - Sao Paulo (Portuguese Speaking)",
+   "location": {
+    "name": "Sao Paulo, Brazil"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7792997/?gh_jid=7792997",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8354556,
+   "title": "Commercial Account Executive (Singapore & Philippines Market)",
+   "location": {
+    "name": "Singapore, Singapore"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8354556/?gh_jid=8354556",
+   "updated_at": "2026-11-12T23:36:15-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 6427176,
+   "title": "Commercial Account Executive UKI/Nordics",
+   "location": {
+    "name": "Dublin, Ireland"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/6427176/?gh_jid=6427176",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8366583,
+   "title": "Commercial Counsel, Enterprise",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8366583/?gh_jid=8366583",
+   "updated_at": "2026-11-17T14:49:16-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7128703,
+   "title": "Commercial Customer Success Manager (Key Accounts)",
+   "location": {
+    "name": "Boston, Massachusetts, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7128703/?gh_jid=7128703",
+   "updated_at": "2026-11-20T09:15:51-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7232590,
+   "title": "Commercial Customer Success Manager (Key Accounts) - Denver or San Francisco",
+   "location": {
+    "name": "Denver, Colorado, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7232590/?gh_jid=7232590",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8238495,
+   "title": "Compensation Program Manager",
+   "location": {
+    "name": "Boston, Massachusetts, USA; New York, New York, USA; San Francisco, California, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8238495/?gh_jid=8238495",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8263113,
+   "title": "Compensation Specialist",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8263113/?gh_jid=8263113",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8238444,
+   "title": "Compensation Specialist, Executive",
+   "location": {
+    "name": "Boston, Massachusetts, USA; New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8238444/?gh_jid=8238444",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8246307,
+   "title": "Content Optimization Specialist",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8246307/?gh_jid=8246307",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8430192,
+   "title": "Curriculum Manager, Product",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8430192/?gh_jid=8430192",
+   "updated_at": "2026-12-02T12:24:49-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 5486716,
+   "title": "Customer Success Associate",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/5486716/?gh_jid=5486716",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 6009779,
+   "title": "Customer Success Associate",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/6009779/?gh_jid=6009779",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 7172466,
+   "title": "Customer Success Associate - Boston",
+   "location": {
+    "name": "Boston, Massachusetts, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/7172466/?gh_jid=7172466",
+   "updated_at": "2026-12-02T12:47:16-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8206747,
+   "title": "Customer Success Manager",
+   "location": {
+    "name": "Seoul, South Korea"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8206747/?gh_jid=8206747",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8206923,
+   "title": "Customer Success Manager",
+   "location": {
+    "name": "Seoul, South Korea"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8206923/?gh_jid=8206923",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8330344,
+   "title": "Customer Success Manager (Key Accounts)",
+   "location": {
+    "name": "Singapore, Singapore"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8330344/?gh_jid=8330344",
+   "updated_at": "2026-11-24T21:27:03-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8243071,
+   "title": "Customer Success Manager (Key Accounts) - DACH",
+   "location": {
+    "name": "Amsterdam, The Netherlands; Dublin, Ireland"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8243071/?gh_jid=8243071",
+   "updated_at": "2026-11-16T09:35:16-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8335262,
+   "title": "Delivery Manager, Web",
+   "location": {
+    "name": "New York, New York, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8335262/?gh_jid=8335262",
+   "updated_at": "2026-11-05T13:56:03-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8059382,
+   "title": "Director, Commercial Sales",
+   "location": {
+    "name": "Tokyo, Japan"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8059382/?gh_jid=8059382",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8368886,
+   "title": "Director, Enterprise Sales",
+   "location": {
+    "name": "Colombia, Remote"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8368886/?gh_jid=8368886",
+   "updated_at": "2026-11-11T15:07:12-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8303221,
+   "title": "Director, Enterprise Sales",
+   "location": {
+    "name": "San Francisco, California, USA"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8303221/?gh_jid=8303221",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  },
+  {
+   "id": 8196248,
+   "title": "Director, Enterprise Sales",
+   "location": {
+    "name": "Sao Paulo, Brazil"
+   },
+   "absolute_url": "https://careers.datadoghq.com/detail/8196248/?gh_jid=8196248",
+   "updated_at": "2026-11-05T12:12:56-05:00",
+   "company_name": "Datadog"
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 import { mcpRegistry, BoardEntry } from './mcp-registry.js'
 import { JobPosting } from '../mcp/shared/types.js'
-import { compareKeywordScore, keywordScore, mapWithConcurrency, matchScoreOf, matchesKeywords, matchesLocation, relevanceScore } from '../mcp/shared/utils.js'
+import { compareKeywordScore, keywordScore, mapWithConcurrency, matchScoreOf, matchesKeywords, matchesLocation, relevanceScore, type KeywordMode } from '../mcp/shared/utils.js'
 import { rankJobC1, type RankBreakdown } from './job-ranking.service.js'
 
 /**
@@ -37,13 +37,32 @@ export interface AggregateParams {
   nowMs?: number
   /** Batas lowongan per sumber setelah filter (default 25). */
   limitPerSource?: number
-  /** Batas papan per sumber ATS (default 8). */
+  /** Batas papan per sumber ATS (default DEFAULT_MAX_BOARDS = 30; semula 8, sehingga papan ke-9 dan seterusnya tidak pernah dipindai). */
   maxBoardsPerSource?: number
+  /**
+   * Cara sumber ATS menyaring `keywords` (lihat matchesKeywords). Default 'title': kata kunci yang diketik pengguna harus
+   * cocok di judul. 'relevance' untuk kueri turunan profil atau Pengaturan Otomasi (cukup satu token cocok).
+   */
+  keywordMode?: KeywordMode
+  /** Batas waktu (ms) memulai papan baru pada satu sumber ATS (default ATS_SOURCE_DEADLINE_MS). Papan yang belum mulai dilewati. */
+  sourceDeadlineMs?: number
   /** Jumlah halaman hasil per sumber portal (default 1, maksimum MAX_PAGES). Sumber ATS tidak memakainya. */
   pages?: number
 }
 
 export const MAX_PAGES = 5
+/**
+ * Batas papan per sumber ATS dan konkurensinya. Greenhouse kini punya 28 papan (config/job-boards.json); dengan batas 8
+ * lama, hanya delapan papan pertama yang dipindai. Tiap papan Greenhouse memakai satu permintaan daftar ringan ditambah
+ * paling banyak 10 permintaan detail, jadi enam papan serentak berarti sampai sekitar 30 permintaan serentak.
+ */
+export const DEFAULT_MAX_BOARDS = 30
+export const ATS_BOARD_CONCURRENCY = 6
+/**
+ * Setelah selisih waktu ini sejak sumber ATS mulai, papan yang belum dimulai dilewati dan dicatat sebagai galat sumber
+ * (hasil papan lain tetap dipakai). Menjaga pencarian tetap selesai walau API satu perusahaan lambat.
+ */
+export const ATS_SOURCE_DEADLINE_MS = 45_000
 /** Jeda antarhalaman pada sumber yang sama (ms). Diubah lewat env supaya tes tidak menunggu. */
 const rawPageDelay = Number(process.env.SEARCH_PAGE_DELAY_MS)
 const PAGE_DELAY_MS = Number.isFinite(rawPageDelay) && rawPageDelay >= 0 ? rawPageDelay : 800
@@ -129,7 +148,9 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
   const location = (params.location ?? 'Indonesia').trim()
   const locFilter = /^(any|all|semua|)$/i.test(location) ? '' : location
   const limit = params.limitPerSource ?? 25
-  const maxBoards = params.maxBoardsPerSource ?? 8
+  const maxBoards = params.maxBoardsPerSource ?? DEFAULT_MAX_BOARDS
+  const keywordMode: KeywordMode = params.keywordMode ?? 'title'
+  const sourceDeadlineMs = params.sourceDeadlineMs ?? ATS_SOURCE_DEADLINE_MS
   const pages = Math.min(Math.max(Math.floor(params.pages ?? 1), 1), MAX_PAGES)
 
   const available = mcpRegistry.describe()
@@ -161,8 +182,12 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
       const boards: BoardEntry[] = (override?.length ? override.map((slug) => ({ slug })) : mcpRegistry.boardsFor(platform)).slice(0, maxBoards)
       stat.boards = boards.map((b) => b.slug)
       if (boards.length === 0) stat.errors.push('tidak ada papan (company) terdaftar untuk sumber ini')
-      await mapWithConcurrency(boards, 3, async (board) => {
-        const res = await client.searchJobs({ keywords, company: board.slug, location: locFilter, limit: 50 })
+      await mapWithConcurrency(boards, ATS_BOARD_CONCURRENCY, async (board) => {
+        if (Date.now() - s0 > sourceDeadlineMs) {
+          stat.errors.push(`${board.slug}: dilewati, batas waktu pemindaian ${Math.round(sourceDeadlineMs / 1000)} detik terlampaui`)
+          return
+        }
+        const res = await client.searchJobs({ keywords, keywordMode, company: board.slug, location: locFilter, limit: 50 })
         if (!res.success) {
           stat.errors.push(res.error || `gagal: ${board.slug}`)
           return
@@ -192,8 +217,10 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
       .filter((j) => matchesLocation(j.location, locFilter))
       // Sumber 'board' umumnya memfilter kata kunci di server, kecuali ATS (seluruh isi papan) dan Glints
       // (fallback browser/pencarian Glints sering melonggarkan kata kunci — audit 47.3 P1-02).
-      // matchesKeywords bersifat longgar (cukup satu token cocok); urutan ditentukan keywordScore di bawah.
-      .filter((j) => (client.kind !== 'ats' && platform !== 'glints') || matchesKeywords(j, keywords))
+      // Mode 'title' (bawaan): kata kunci ketikan harus cocok di judul. Mode 'relevance' (kueri profil): cukup satu token
+      // cocok. Urutan ditentukan keywordScore di bawah.
+      // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
+      .filter((j) => (client.kind !== 'ats' && platform !== 'glints') || matchesKeywords(j, keywords, keywordMode))
       .map((j) => {
         const kw = keywordScore(j, keywords)
         const legacy = relevanceScore(j, keywords, params.skills ?? [])
