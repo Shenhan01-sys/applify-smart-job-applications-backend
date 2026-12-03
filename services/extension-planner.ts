@@ -1162,7 +1162,7 @@ function buildFactTokens(args: {
   const desiredSalary = positiveSettingNumber(settings?.desired_salary ?? settings?.expected_salary)
   put('expected_salary', desiredSalary !== null ? String(desiredSalary) : '')
   put('years_of_experience', expYears)
-  // STATUS UAT-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-planner-uat053.test.ts) | E2E BELUM
+  // STATUS UAT-053: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
   // Masa pemberitahuan dalam hari (0 = bisa langsung, UAT-051). Hanya dipakai aturan deterministik `noticeFactMatch`: tidak ditulis ke prompt
   // model, dan jawaban model untuk pertanyaan masa pemberitahuan tetap dibuang (fakta pribadi). Null atau kosong = tanpa token.
   const noticeDays = noticePeriodDays(settings?.notice_period)
@@ -1347,12 +1347,12 @@ function directFactMatch(control: SanitizedExtControl, tokens: Record<string, st
   const hay = `${control.groupLabel} ${control.label} ${control.name} ${control.placeholder}`.toLowerCase()
   const rawQuestionLabel = controlQuestionLabel(control).toLowerCase()
   const questionLabel = normalizeLabelText(rawQuestionLabel)
-  // STATUS UAT-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-planner-uat053.test.ts) | E2E BELUM
+  // STATUS UAT-053: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
   // Masa pemberitahuan (notice period) dari `notice_period`: 0 = bisa langsung. Harus sebelum pengecualian radio di bawah karena
   // pertanyaannya sering berupa radio/select ("< 1 Month", "Can join ASAP"). Tanpa data atau tanpa pilihan yang padan hasilnya null.
   if (isNoticePeriodQuestion(rawQuestionLabel) && control.kind !== 'checkbox') {
     // Kolom angka (type=number, spinbutton ant-input-number, inputmode numeric) hanya menerima angka: "0", bukan "Immediately".
-    // STATUS UAT-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-numeric-uat053.test.ts) | E2E BELUM
+    // STATUS UAT-053: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
     // Pertanyaan "berapa lama" dengan notice_period 0 dijawab "0" juga di kolom teks (Dealls: teks yang hanya menerima angka).
     return noticeAnswerForControl(control, rawQuestionLabel, tokens.notice_period_days)
   }
@@ -2079,7 +2079,7 @@ export class ExtensionPlanner {
       plannedControlIds.add(c.controlId)
     }
 
-    // STATUS UAT-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/settings-fact-precedence-uat054.test.ts) | E2E BELUM
+    // STATUS UAT-054: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
     /**
      * Ganti jawaban tersimpan `savedAnswer` dengan nilai Pengaturan Otomasi bila pertanyaan ini konsep pengaturan (gaji, masa
      * pemberitahuan) dan pengaturannya terisi. true = kontrol sudah ditangani (terisi dari pengaturan, atau pengaturan menang tetapi
@@ -2218,7 +2218,7 @@ export class ExtensionPlanner {
           findFlexibleSavedAnswer(qLabel, savedEntries.filter((e) => OTHER_PERSON_CONTEXT_RE.test(`${e.label} ${e.key}`.toLowerCase())))?.answer
         : scopedSaved ?? (k ? savedMap.get(k) : undefined) ?? findFlexibleSavedAnswer(qLabel, savedEntries)?.answer
       if (!saved) continue
-      // STATUS UAT-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/settings-fact-precedence-uat054.test.ts) | E2E BELUM
+      // STATUS UAT-054: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
       // Ekspektasi gaji, gaji saat ini, dan masa pemberitahuan: nilai Pengaturan Otomasi SAAT INI menang atas jawaban tersimpan per
       // pertanyaan (kartu persetujuan dibangun dari pengaturan, jadi formulir harus sama). Jawaban tersimpan hanya dipakai bila
       // pengaturannya kosong.

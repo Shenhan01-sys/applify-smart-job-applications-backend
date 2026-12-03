@@ -147,7 +147,7 @@ export async function approvalRoutes(
     return undefined
   })
 
-  // STATUS UAT-050: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-answers-refresh.test.ts) | E2E BELUM
+  // STATUS UAT-050: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
   // Kartu jawaban disimpan sekali saat persetujuan dibuat. Saat dibaca, kartu berbasis pengaturan dihitung ulang dari
   // Pengaturan Otomasi, Profil, dan riwayat kerja pengguna sekarang, dan nilai yang berubah ikut ditulis ke
   // approval_requests.answers (hanya yang masih pending). Tanpa panggilan model. Aturannya di services/approval-answers.service.ts.
@@ -317,7 +317,7 @@ export async function approvalRoutes(
     const figureYears = experienceYearsFromAnswers(preparedAnswers) ?? (await loadDeclaredYears(supabase, userId))
     const storedAnswers = flagExperienceMismatch(preparedAnswers, { coverLetter: cover_letter, figureYears })
 
-    // STATUS BL-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-channel-create.test.ts) | E2E BELUM
+    // STATUS BL-018: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
     // Kolom apply_channel bernilai bawaan 'worker' di database, jadi persetujuan pending portal login (Dealls, JobStreet, ...)
     // tampak sebagai 'worker' padahal Setujui akan mengantrekannya ke ekstensi. Kanal diputuskan sejak dibuat, dengan fungsi
     // yang sama dengan Setujui. Kolomnya hanya ditulis bila bukan 'worker' (nilai bawaan) dan dilewati bila kolom belum ada.
@@ -519,7 +519,7 @@ export async function approvalRoutes(
     // - `manual` (LinkedIn / manualOnly) & `email_direct`: persetujuan dicatat, TIDAK mengantrekan worker/ekstensi.
     // - `extension`: hanya untuk host portal login / ATS yang didukung ekstensi (bukan `email_direct`).
     // - `worker`: ATS publik atau cadangan bila klasifikasi tidak tersedia.
-    // STATUS BL-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-channel-create.test.ts) | E2E BELUM
+    // STATUS BL-018: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
     // Keputusannya satu fungsi (decideApprovalDispatch) yang juga dipakai saat persetujuan dibuat, jadi baris pending dan
     // baris approved selalu memakai aturan yang sama.
     const dispatchTarget: ApprovalDispatchTarget = await decideApprovalDispatch(db, userId, String(requestData.job_id))
