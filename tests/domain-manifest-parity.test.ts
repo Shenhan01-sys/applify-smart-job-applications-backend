@@ -73,6 +73,11 @@ test('BS-P2-04: salinan domainManifest.generated.ts di worker, frontend, dan eks
     }
     const allowedExtras = new Set<string>(['https://docs.google.com/forms/*'])
     if (typeof manifest.host_permissions?.[0] === 'string') allowedExtras.add(manifest.host_permissions[0])
+    // REQ-033 / UAT-011 (keputusan Hans 3 Des 2026): `<all_urls>` wajib untuk tangkapan layar run dari /approvals, hanya
+    // sebagai entri TERAKHIR host_permissions (aturan yang sama dengan extension/scripts/storeCheck.mjs).
+    const hostPerms: string[] = manifest.host_permissions ?? []
+    if (hostPerms[hostPerms.length - 1] === '<all_urls>') allowedExtras.add('<all_urls>')
+    assert.equal(hostPerms.indexOf('<all_urls>') === -1 || hostPerms.indexOf('<all_urls>') === hostPerms.length - 1, true, '`<all_urls>` hanya boleh entri terakhir host_permissions')
     for (const p of declaredSet) {
       if (expectedSet.has(p)) continue
       assert.equal(allowedExtras.has(p), true, `Manifest ekstensi memuat izin host di luar daftar ATS dan portal login: ${p}`)

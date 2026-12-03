@@ -161,6 +161,31 @@ test('planner: end_year 2027 gelar berjalan menjawab Yes; tanpa end_year menjadi
   assert.ok(!noYear.requests.some((r) => r.user.includes('"controlId":"grad"')), 'kolom tidak ikut dikirim ke model')
 })
 
+// UAT-017 (3 Des 2026). Data asli: Dealls, Dexa Group Software QA Engineer (persetujuan adb7f980). Kolom isian teks
+// (`kind: "text"`, tanpa pilihan) berlabel "Have you completed your Bachelor Degree?"; baris pendidikan Hans di production:
+// UKDW, B.Sc., Information Systems, start_year 2023, end_year null, is_current true. Dulu kolom teks tidak ditangani di sini,
+// jatuh ke model, dan terkirim "Yes".
+const DEXA_LABEL = 'Have you completed your Bachelor Degree?'
+const HANS_UKDW = { institution: 'Universitas Kristen Duta Wacana (UKDW)', degree: 'B.Sc.', field_of_study: 'Information Systems', start_year: 2023, end_year: null, is_current: true }
+
+test('UAT-017: kolom teks "Have you completed your Bachelor Degree?" dengan S1 berjalan = No, bukan diserahkan ke model', () => {
+  assert.deepEqual(outcome(DEXA_LABEL, [HANS_UKDW], [], 'text'), { answer: 'No' })
+  assert.deepEqual(outcome('Apakah kamu sudah lulus S1?', [HANS_UKDW], [], 'text'), { answer: 'No' })
+  assert.deepEqual(outcome(DEXA_LABEL, [S1_DONE], [], 'text'), { answer: 'Yes' })
+  assert.deepEqual(outcome(DEXA_LABEL, [], [], 'text'), { ask: true })
+  // Kolom teks yang bukan pertanyaan ya/tidak ("kapan lulus?", label IPK) tidak dijawab Yes/No; jalur lain yang menangani.
+  assert.equal(outcome('When did you complete your bachelor degree?', [HANS_UKDW], [], 'text'), null)
+  assert.equal(outcome("What was your bachelor's university degree result, or expected result if you have not yet graduated?", [HANS_UKDW], [], 'text'), null)
+})
+
+test('UAT-017: planner tidak memakai "Yes" dari model untuk kolom teks Dexa; terisi No dari tabel education', async () => {
+  const control = { controlId: 'bach', kind: 'text', label: DEXA_LABEL, options: [], required: true }
+  const { byId, requests } = await runPlanner({ education: [HANS_UKDW], controls: [control], ai: { actions: [{ controlId: 'bach', value: 'Yes' }] } })
+  assert.equal(byId.bach.value, 'No')
+  assert.equal(byId.bach.source, 'fact')
+  assert.ok(!requests.some((r) => r.user.includes('"controlId":"bach"')), 'kolom tidak ikut dikirim ke model')
+})
+
 test('planner: pilihan "Degree" untuk D4 adalah Bachelor\'s, "highest completed" memakai SMA selama D4 berjalan', async () => {
   const { byId } = await runPlanner({
     education: [D4_ONGOING, SCHOOL],

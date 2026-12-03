@@ -101,6 +101,11 @@ export function highestCompletedEducation(rows: readonly any[] | null | undefine
 
 const DEGREE_COMPLETION_RE =
   /\b(?:first(?: university)? degree|bachelor\w*|undergrad\w*)\b[^?]{0,80}\b(?:complet\w*|graduat\w*)\b|\b(?:complet\w*|graduat\w*|finish\w*)\b[^?]{0,60}\b(?:first(?: university)? degree|bachelor\w*|undergrad\w*)\b/i
+/** Bentuk Indonesia ("sudah lulus S1?"). Diuji pada label huruf kecil, bukan bentuk ternormalisasi yang membuang angka. */
+const ID_DEGREE_COMPLETION_RE =
+  /\b(?:sudah|telah)\s+(?:lulus|menyelesaikan|tamat)\b[^?]{0,40}\b(?:s1|sarjana|kuliah|d4|perguruan tinggi)\b|\b(?:lulus|tamat)\s+(?:s1|sarjana|d4)\b/i
+/** Kolom teks hanya dijawab Yes/No bila labelnya memang pertanyaan ya/tidak. */
+const YES_NO_QUESTION_RE = /^(?:have|has|did|do|does|are|is|were|was|apakah|sudah|pernah)\b/
 const EXPECTED_RE =
   /\b(?:expected|anticipated|projected|predicted|planned|scheduled|expect(?:ing)? to (?:complet\w*|graduat\w*|finish\w*)|will (?:be )?(?:complet\w*|graduat\w*|finish\w*)|to be (?:complet\w*|graduat\w*)|akan (?:lulus|selesai)|diperkirakan|estimasi)\b/i
 /** Pertanyaan yang jelas menanyakan pendidikan tertinggi atau terakhir. */
@@ -202,10 +207,17 @@ export function degreeQuestionOutcome(args: {
     return option ? { answer: option } : { ask: true }
   }
 
-  if (args.kind !== 'select' && args.kind !== 'radio') return null
-  if (!DEGREE_COMPLETION_RE.test(normalized)) return null
+  // STATUS UAT-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-degree.test.ts) | E2E BELUM
+  // Kolom teks (Dealls) ikut ditangani: dulu hanya select/radio, sehingga "Have you completed your Bachelor Degree?" berupa
+  // isian teks jatuh ke model dan terkirim "Yes" padahal gelar masih berjalan.
+  const isText = args.kind === 'text' || args.kind === 'textarea'
+  if (args.kind !== 'select' && args.kind !== 'radio' && !isText) return null
+  if (!DEGREE_COMPLETION_RE.test(normalized) && !ID_DEGREE_COMPLETION_RE.test(label)) return null
+  // Kolom teks yang bukan pertanyaan ya/tidak ("kapan lulus?", "hasil gelar atau perkiraan bila belum lulus"): bukan urusan
+  // fungsi ini; jalur lain (IPK, fakta, model berbekal tabel education) yang menjawab.
+  if (isText && !YES_NO_QUESTION_RE.test(normalized)) return null
 
-  const yesNo = args.options.length === 0 || (matchOptionStrict('Yes', [...args.options]) !== null && matchOptionStrict('No', [...args.options]) !== null)
+  const yesNo = isText || args.options.length === 0 || (matchOptionStrict('Yes', [...args.options]) !== null && matchOptionStrict('No', [...args.options]) !== null)
   if (!yesNo) return null
   const say = (v: 'Yes' | 'No') => ({ answer: v })
 
