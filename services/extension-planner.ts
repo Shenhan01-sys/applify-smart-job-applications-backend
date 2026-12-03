@@ -2148,7 +2148,7 @@ export class ExtensionPlanner {
       return true
     }
 
-    // STATUS UAT-052: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-country-saved-answer-uat052b.test.ts) | E2E BELUM
+    // STATUS UAT-052: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (Ashby ElevenLabs GTM Enablement, Location terisi Indonesia, persetujuan 2c0f1d4e terkirim, bukti vault 51) | BEKU: jangan ubah
     /**
      * UAT-052b: kolom lokasi yang menanyakan NEGARA tempat tinggal (Ashby "Location", helperText "Country you're currently residing in")
      * dijawab negara dari pengaturan atau profil, bukan jawaban tersimpan berupa kota ("Yogyakarta, Indonesia": portal menjawab "No
@@ -2286,7 +2286,7 @@ export class ExtensionPlanner {
           findFlexibleSavedAnswer(qLabel, savedEntries.filter((e) => OTHER_PERSON_CONTEXT_RE.test(`${e.label} ${e.key}`.toLowerCase())))?.answer
         : scopedSaved ?? (k ? savedMap.get(k) : undefined) ?? findFlexibleSavedAnswer(qLabel, savedEntries)?.answer
       if (!saved) continue
-      // STATUS UAT-052: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-country-saved-answer-uat052b.test.ts) | E2E BELUM
+      // STATUS UAT-052: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (Ashby ElevenLabs GTM Enablement, Location terisi Indonesia, persetujuan 2c0f1d4e terkirim, bukti vault 51) | BEKU: jangan ubah
       // Kolom yang menanyakan negara tempat tinggal: negara dari pengaturan menang atas jawaban tersimpan berupa kota (UAT-052b).
       if (!otherPerson && applyResidenceCountry(c, saved)) continue
       // STATUS UAT-054: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
@@ -2563,7 +2563,7 @@ export class ExtensionPlanner {
             if (savedTokenMatch) {
               const entry = promptSaved[Number(savedTokenMatch[1]) - 1]
               if (!entry) continue
-              // STATUS UAT-052: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-country-saved-answer-uat052b.test.ts) | E2E BELUM
+              // STATUS UAT-052: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (Ashby ElevenLabs GTM Enablement, Location terisi Indonesia, persetujuan 2c0f1d4e terkirim, bukti vault 51) | BEKU: jangan ubah
               // Model yang memilih jawaban tersimpan kota untuk kolom yang menanyakan negara: negara dari pengaturan tetap menang (UAT-052b).
               if (c.kind !== 'checkbox' && !otherPersonIds.has(c.controlId) && applyResidenceCountry(c, entry.answer)) continue
               // STATUS UAT-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/settings-fact-precedence-uat054.test.ts) | E2E BELUM

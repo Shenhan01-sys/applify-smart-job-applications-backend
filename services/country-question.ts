@@ -47,7 +47,7 @@ export function asksForResidenceCountryText(input: CountryQuestionInput): boolea
   return COUNTRY_WORD_RE.test(label) && COUNTRY_RESIDENCE_HINT_RE.test(label)
 }
 
-// STATUS UAT-052: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-country-saved-answer-uat052b.test.ts) | E2E BELUM
+// STATUS UAT-052: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (Ashby ElevenLabs GTM Enablement, Location terisi Indonesia, persetujuan 2c0f1d4e terkirim, bukti vault 51) | BEKU: jangan ubah
 //
 // UAT-052b (Ashby ElevenLabs, 3 Des 2026): kolom Location yang menanyakan negara (UAT-052) tetap diisi "Yogyakarta, Indonesia" karena
 // langkah 1 perencana (jawaban tersimpan menang) berjalan sebelum pencocokan fakta, dan `user_form_answers` menyimpan kunci
