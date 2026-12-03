@@ -105,7 +105,7 @@ const EXTRA_RULES: Array<[NeedsUserCategory, RegExp]> = [
     /\b(?:is|will)\s+this\s+(?:be\s+)?(?:your|the)\s+(?:final|last)\s+internship\b|\b(?:final|last)\s+internship\b[^?]{0,30}\b(?:before|prior to)\b[^?]{0,20}\bgraduat\w+|\b(?:before|prior to)\b[^?]{0,20}\bgraduat\w+[^?]{0,40}\b(?:final|last)\s+internship\b|\bmagang\s+(?:terakhir|akhir)\b[^?]{0,40}\b(?:sebelum|lulus)\b/i,
   ],
   [
-    // STATUS UAT-021: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/personal-fact-questions.test.ts, tests/extension-planner-self-rating.test.ts) | E2E BELUM
+    // STATUS UAT-021: SELESAI | unit+integrasi LOLOS (tests/personal-fact-questions.test.ts, tests/extension-planner-self-rating.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (Dealls Metrodata QA Internship 10.20 WIB: kartu menanyakan 4 kemahiran, jawaban Hans terkirim, Congrats priority candidate, bukti vault 51) | BEKU: jangan ubah
     // Penilaian kemahiran diri ("Seberapa mahir keahlian Anda dalam SQL?", Dealls Metrodata 3 Des 2026) adalah klaim
     // pengguna. Dulu dijawab model ("Mahir / Fasih"). Pertanyaan pengalaman ("Describe your experience with SQL") tidak ikut.
     'self_rating',
