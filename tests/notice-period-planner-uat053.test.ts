@@ -59,11 +59,13 @@ const radioNotice = (options: string[], label = 'How long is your notice period?
 })
 const ESB_OPTIONS = ['< 1 Month', '1 Month', '> 1 Month', 'Can join ASAP']
 
-test('UAT-053: kontrol asli (teks, label Indonesia) dengan notice_period 0 dijawab "Immediately" dan tidak ditanyakan', async () => {
+test('UAT-053: kontrol asli (teks, label Indonesia) dengan notice_period 0 dijawab "0" dan tidak ditanyakan', async () => {
   const { res, byId, asked } = await plan([FIXTURE.financial, FIXTURE.notice])
   const a = byId.applify_c_1
   assert.ok(a, `masa pemberitahuan harus terisi: ${JSON.stringify(res.actions)} / ${JSON.stringify(asked)}`)
-  assert.equal(a.value, 'Immediately')
+  // STATUS UAT-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-numeric-uat053.test.ts) | E2E BELUM
+  // Dealls menolak "Bisa segera" ("Please input in numbers/decimals only."): "Berapa lama" dijawab angka "0", sah untuk teks bebas maupun kolom berangka.
+  assert.equal(a.value, '0')
   assert.equal(a.kind, 'text')
   assert.equal(a.source, 'fact')
   assert.ok(!asked.includes(NOTICE_LABEL), JSON.stringify(asked))
@@ -159,13 +161,16 @@ test('UAT-053: radio masa pemberitahuan (Dealls ESB): 0 hari memilih "Can join A
   assert.ok(none.asked.includes('How long is your notice period?'), JSON.stringify(none.asked))
 })
 
-test('UAT-053: jawaban tersimpan pengguna untuk masa pemberitahuan menang atas aturan notice_period', async () => {
-  const { byId } = await plan([radioNotice(ESB_OPTIONS)], {
-    settings: { country: 'Indonesia', notice_period: 0 },
-    answers: [{ question_key: 'how long is your notice period', question_label: 'How long is your notice period?', answer: '1 Month' }],
-  })
-  assert.equal(byId.rg_9?.value, '1 Month')
-  assert.equal(byId.rg_9?.source, 'saved')
+test('UAT-053/UAT-054: jawaban tersimpan untuk masa pemberitahuan hanya dipakai bila notice_period kosong; yang terisi menang', async () => {
+  const answers = [{ question_key: 'how long is your notice period', question_label: 'How long is your notice period?', answer: '1 Month' }]
+  // STATUS UAT-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/settings-fact-precedence-uat054.test.ts) | E2E BELUM
+  // Dulu jawaban tersimpan menang ("1 Month"); sekarang nilai pengaturan saat ini (0 = langsung) menang, supaya formulir sama dengan kartu persetujuan.
+  const filled = await plan([radioNotice(ESB_OPTIONS)], { settings: { country: 'Indonesia', notice_period: 0 }, answers })
+  assert.equal(filled.byId.rg_9?.value, 'Can join ASAP')
+  assert.equal(filled.byId.rg_9?.source, 'fact')
+  const empty = await plan([radioNotice(ESB_OPTIONS)], { settings: { country: 'Indonesia', notice_period: null }, answers })
+  assert.equal(empty.byId.rg_9?.value, '1 Month')
+  assert.equal(empty.byId.rg_9?.source, 'saved')
 })
 
 test('UAT-053: pertanyaan lain yang menyebut kata "notice" atau tanggal mulai tidak ikut aturan', async () => {

@@ -15,6 +15,8 @@ import {
 } from './agent-loop.js'
 import { randomUUID } from 'node:crypto'
 import { AGENT_MODEL } from './agent-model.js'
+import { positiveSettingNumber } from './form-autofill.service.js'
+import { noticePeriodDays } from './notice-period.js'
 
 // STATUS REQ-048: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/agent-run-req048.test.ts) | E2E BELUM
 /**
@@ -248,9 +250,34 @@ const PERSONAL_ANSWER_PATTERNS: Record<(typeof PERSONAL_FACT_KEYS)[number], RegE
   notice_period: /(notice.?period|masa.?pemberitahuan|bisa.?mulai|availability)/i,
 }
 
+// STATUS UAT-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/settings-fact-precedence-uat054.test.ts) | E2E BELUM
+/**
+ * Ekspektasi gaji dan masa pemberitahuan dari Pengaturan Otomasi SAAT INI. Nilai pengaturan menang atas jawaban tersimpan
+ * (kartu persetujuan dibangun dari pengaturan); jawaban tersimpan hanya dipakai bila pengaturannya kosong. Gaji hanya angka
+ * ("10000000"). Masa pemberitahuan ditulis dengan satuan karena alat ini tidak melihat kolomnya: agen menyesuaikan bentuknya
+ * (angka, "Immediately", atau pilihan) dengan kolom di halaman. Gagal baca: null, jawaban tersimpan tetap jalan.
+ */
+async function settingsPersonalFact(db: Db, userId: string, key: string): Promise<string | null> {
+  if (key !== 'expected_salary' && key !== 'notice_period') return null
+  try {
+    const { data } = await db.from('user_automation_settings').select('desired_salary, notice_period').eq('user_id', userId).maybeSingle()
+    if (!data) return null
+    if (key === 'expected_salary') {
+      const amount = positiveSettingNumber(data.desired_salary)
+      return amount === null ? null : String(amount)
+    }
+    const days = noticePeriodDays(data.notice_period)
+    return days === null ? null : days === 0 ? '0 days (can start immediately)' : `${days} days`
+  } catch {
+    return null
+  }
+}
+
 export function createProfileFact(db: Db, userId: string): (key: string) => Promise<string | null> {
   return async (key) => {
     if ((PERSONAL_FACT_KEYS as readonly string[]).includes(key)) {
+      const fromSettings = await settingsPersonalFact(db, userId, key)
+      if (fromSettings) return fromSettings
       const { data } = await db.from('user_form_answers').select('question_key, answer').eq('user_id', userId).limit(500)
       const re = PERSONAL_ANSWER_PATTERNS[key as (typeof PERSONAL_FACT_KEYS)[number]]
       const hit = (Array.isArray(data) ? data : []).find((r: any) => typeof r.question_key === 'string' && re.test(r.question_key))

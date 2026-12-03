@@ -1,0 +1,48 @@
+{
+  "_source": "UAT-054. Dealls 'QA Engineer Internship for Maternity' PT Artra Intra Teknologi (https://dealls.com/loker/qa-engineer-internship-for-maternity~pt-artra-intra-teknologi), Lamar Cepat langkah 2, 3 Des 2026. Label, jenis, dan wajib diambil dari application_logs (persetujuan cac42502, proses ekstensi 3dffdc1c, log e8537462 dan addc866d). Pengaturan dan kunci jawaban tersimpan dari user_automation_settings dan user_form_answers pengguna uji pada hari itu (label jawaban tersimpan selain dua pertama disusun dari kuncinya). Kolom gaji bertanda awalan 'Rp' di halaman; awalan itu tidak ikut terbaca ekstensi, jadi label dan placeholder tidak menyebut mata uang.",
+  "salary": {
+    "controlId": "applify_c_0",
+    "kind": "text",
+    "label": "Berapa tawaran gaji terendah yang akan Anda pertimbangkan?",
+    "groupLabel": "",
+    "name": "",
+    "placeholder": "",
+    "inputType": "text",
+    "required": true,
+    "options": [],
+    "currentValue": ""
+  },
+  "notice": {
+    "controlId": "applify_c_1",
+    "kind": "text",
+    "label": "Berapa lama masa pemberitahuan (notice period) Anda di perusahaan saat ini?",
+    "groupLabel": "",
+    "name": "",
+    "placeholder": "",
+    "inputType": "text",
+    "required": true,
+    "options": [],
+    "currentValue": ""
+  },
+  "financial": {
+    "controlId": "rg_2",
+    "kind": "radio",
+    "label": "",
+    "groupLabel": "How long have you been working in Financial Services Industry?",
+    "name": "",
+    "placeholder": "",
+    "inputType": "radio",
+    "required": true,
+    "options": ["Tidak menguasai", "< 1 Year", "1-3 Years", "3-5 Years", "5+ Years"],
+    "currentValue": ""
+  },
+  "settings": { "desired_salary": 10000000, "notice_period": 0, "current_ctc": null, "country": "Indonesia", "current_city": "Yogyakarta" },
+  "savedAnswers": [
+    { "question_key": "berapa tawaran gaji terendah yang akan anda pertimbangkan", "question_label": "Berapa tawaran gaji terendah yang akan Anda pertimbangkan?", "answer": "6000000" },
+    { "question_key": "berapa lama masa pemberitahuan notice period anda di perusahaan saat ini", "question_label": "Berapa lama masa pemberitahuan (notice period) Anda di perusahaan saat ini?", "answer": "Bisa segera" },
+    { "question_key": "expected salary idr per month", "question_label": "Expected salary (IDR per month)", "answer": "6000000" },
+    { "question_key": "how long is your notice period", "question_label": "How long is your notice period?", "answer": "Bisa segera" },
+    { "question_key": "how much notice are you required to give your current employer", "question_label": "How much notice are you required to give your current employer?", "answer": "Less than 1 month" },
+    { "question_key": "how long have you been working in financial services industry", "question_label": "How long have you been working in Financial Services Industry?", "answer": "< 1 Year" }
+  ]
+}
