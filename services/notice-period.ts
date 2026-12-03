@@ -26,8 +26,22 @@ export const IMMEDIATE_NOTICE_ANSWER = 'Immediately'
 /** Label yang menyebut satuan: jawabannya angka (0), bukan kata. */
 export const NOTICE_UNIT_LABEL = /\b(?:days?|weeks?|months?|hari|minggu|bulan)\b/i
 
+// STATUS UAT-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-numeric-uat053.test.ts) | E2E BELUM
+// Dealls (PT Artra Intra Teknologi): kolom "Berapa lama masa pemberitahuan ..." bertipe teks tetapi hanya menerima angka ("Please input
+// in numbers/decimals only." untuk "Bisa segera"). Pertanyaan LAMA ("berapa lama", "how long", "how much notice", "length of") dengan
+// notice_period 0 dijawab "0": angka sah di kolom teks bebas maupun kolom berangka. Pertanyaan KAPAN bisa mulai atau ketersediaan
+// tetap dijawab "Immediately".
+const HOW_LONG_RE = /\bberapa\s+lama\b|\blama\s+masa\b|\bhow\s+long\b|\bhow\s+much\s+notice\b|\blength\s+of\b|\bdurasi\b|\bhow\s+many\s+(?:days|weeks|months)\b|\bberapa\s+(?:hari|minggu|bulan)\b/i
+const WHEN_AVAILABLE_RE = /\bkapan\b|\bwhen\b|\bavailab\w*|\bketersediaan\b|\bbisa\s+mulai\b|\bstart\w*\b|\bmulai\b|\bjoin\w*\b|\bbergabung\b|\bearliest\b/i
+/** true bila label menanyakan berapa lama masa pemberitahuannya (bukan kapan bisa mulai). */
+export const asksNoticeLength = (label: unknown): boolean => {
+  const text = typeof label === 'string' ? label : ''
+  return HOW_LONG_RE.test(text) && !WHEN_AVAILABLE_RE.test(text)
+}
+
 /** Pertanyaan masa pemberitahuan. "Availability to start" dan "kapan bisa mulai" sengaja bukan: itu tanggal, bukan masa pemberitahuan. */
-const NOTICE_QUESTION_RE = /\bnotice\s*period\b|\bmasa\s+pemberitahuan\b|\bperiode\s+pemberitahuan\b|\bmasa\s+notice\b/i
+const NOTICE_QUESTION_RE =
+  /\bnotice\s*period\b|\bmasa\s+pemberitahuan\b|\bperiode\s+pemberitahuan\b|\bmasa\s+notice\b|\bhow\s+much\s+notice\b|\blength\s+of\s+(?:your\s+)?notice\b/i
 export const isNoticePeriodQuestion = (label: unknown): boolean => typeof label === 'string' && NOTICE_QUESTION_RE.test(label)
 
 const DAYS_PER_UNIT: Record<string, number> = { day: 1, days: 1, hari: 1, week: 7, weeks: 7, minggu: 7, month: 30, months: 30, bulan: 30 }
@@ -109,7 +123,7 @@ export function noticePeriodAnswer(label: string, noticePeriod: unknown, field: 
   const options = Array.isArray(field.options) ? field.options.filter((o) => typeof o === 'string' && o.trim() !== '') : []
   if (days === 0) {
     if (options.length > 0) return pickForZero(options) ?? empty
-    const numeric = NOTICE_UNIT_LABEL.test(lower) || String(field.type) === 'number'
+    const numeric = NOTICE_UNIT_LABEL.test(lower) || String(field.type) === 'number' || asksNoticeLength(lower)
     return { value: numeric ? '0' : IMMEDIATE_NOTICE_ANSWER, confidence: 0.9 }
   }
   if (options.length > 0) return pickForDays(options, days) ?? empty
