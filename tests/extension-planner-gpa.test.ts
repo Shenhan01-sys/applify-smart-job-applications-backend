@@ -118,3 +118,99 @@ test('planner: skala tersimpan 5 dan kolom menyebut /5 dijawab; /4 ditanyakan', 
   assert.equal(byId.no, undefined)
   assert.deepEqual(asked, ['GPA (out of 4)'])
 })
+
+// ---- UAT-018: IPK dua kolom (nilai / skala), data asli Dealls BCA Digital 3 Des 2026 ----------------------------------
+
+const QUESTION = 'What is your latest GPA/IPK?'
+const VALUE_CTL = {
+  controlId: 'gv',
+  kind: 'text',
+  inputType: 'text',
+  label: QUESTION,
+  placeholder: '3.90',
+  elementId: 'preScreeningQuestions_1_answer_value',
+  required: true,
+}
+const SCALE_CTL = {
+  controlId: 'gm',
+  kind: 'text',
+  inputType: 'text',
+  label: QUESTION,
+  placeholder: '4.00',
+  elementId: 'preScreeningQuestions_1_answer_max',
+  required: true,
+}
+const ESSAY_CTL = { controlId: 'essay', kind: 'textarea', label: 'Why do you want to join us?', required: true }
+const modelSawControl = (requests: unknown[], id: string) => requests.some((r) => JSON.stringify(r).includes(`"controlId":"${id}"`) || JSON.stringify(r).includes(`\\"controlId\\":\\"${id}\\"`))
+
+test('UAT-018 planner: IPK dua kolom Dealls: nilai "3.79", skala "4.00", fakta, tidak dikirim ke model', async () => {
+  const { byId, asked, requests } = await runPlanner({
+    education: [EDU()],
+    controls: [VALUE_CTL, SCALE_CTL, ESSAY_CTL],
+    // Model yang mencoba mengisi kedua kolom IPK tidak didengar.
+    ai: { actions: [{ controlId: 'gv', value: '3.79/4.00' }, { controlId: 'gm', value: '3.79/4.00' }, { controlId: 'essay', value: 'Saya tertarik pada peran ini.' }] },
+  })
+  assert.equal(byId.gv.value, '3.79')
+  assert.equal(byId.gm.value, '4.00')
+  assert.equal(byId.gv.source, 'fact')
+  assert.equal(byId.gm.source, 'fact')
+  assert.deepEqual(asked, [])
+  assert.ok(requests.length > 0 && modelSawControl(requests, 'essay'), 'model tetap dipanggil untuk esai (uji ini bermakna)')
+  assert.ok(!modelSawControl(requests, 'gv') && !modelSawControl(requests, 'gm'), 'kolom IPK tidak boleh dikirim ke model')
+})
+
+test('UAT-018 planner: urutan terbalik, penanda skala dari name, dan skala tersimpan 5 menjadi "5.00"', async () => {
+  const { byId } = await runPlanner({
+    education: [EDU({ gpa: 4.5, max_gpa: 5, is_current: false })],
+    controls: [
+      { controlId: 'gm', kind: 'text', inputType: 'text', label: QUESTION, name: 'gpa_scale', placeholder: '', required: true },
+      { controlId: 'gv', kind: 'text', inputType: 'text', label: QUESTION, name: 'gpa_value', placeholder: '', required: true },
+    ],
+  })
+  assert.equal(byId.gv.value, '4.5')
+  assert.equal(byId.gm.value, '5.00')
+})
+
+test('UAT-018 planner: tanpa id/name, placeholder skala umum (4.00) dengan kolom saudara bernilai IPK menandai kolom skala', async () => {
+  const { byId } = await runPlanner({
+    education: [EDU()],
+    controls: [
+      { controlId: 'gv', kind: 'text', inputType: 'text', label: QUESTION, placeholder: '3.90', required: true },
+      { controlId: 'gm', kind: 'text', inputType: 'text', label: QUESTION, placeholder: '4.00', required: true },
+    ],
+  })
+  assert.equal(byId.gv.value, '3.79')
+  assert.equal(byId.gm.value, '4.00')
+})
+
+test('UAT-018 planner: dua kolom IPK tanpa tanda skala tidak dipecah (perilaku lama); kolom tunggal tetap "3.79/4.00"', async () => {
+  const two = await runPlanner({
+    education: [EDU()],
+    controls: [
+      { controlId: 'a', kind: 'text', inputType: 'text', label: QUESTION, placeholder: '3.90', required: true },
+      { controlId: 'b', kind: 'text', inputType: 'text', label: QUESTION, placeholder: '3.50', required: true },
+    ],
+  })
+  assert.equal(two.byId.a.value, '3.79/4.00')
+  assert.equal(two.byId.b.value, '3.79/4.00')
+  // Kolom tunggal berplaceholder "4.00" bukan kolom skala: tidak ada saudara dengan label sama.
+  const single = await runPlanner({
+    education: [EDU()],
+    controls: [{ controlId: 's', kind: 'text', inputType: 'text', label: QUESTION, placeholder: '4.00', required: true }],
+  })
+  assert.equal(single.byId.s.value, '3.79/4.00')
+})
+
+test('UAT-018 planner: IPK berjalan dengan label "Final GPA" tetap ditanyakan untuk kedua kolom, model tidak mengisi', async () => {
+  const { byId, asked } = await runPlanner({
+    education: [EDU()],
+    controls: [
+      { ...VALUE_CTL, label: 'Final GPA' },
+      { ...SCALE_CTL, label: 'Final GPA' },
+    ],
+    ai: { actions: [{ controlId: 'gv', value: '3.79' }, { controlId: 'gm', value: '4.00' }] },
+  })
+  assert.equal(byId.gv, undefined)
+  assert.equal(byId.gm, undefined)
+  assert.ok(asked.includes('Final GPA'), JSON.stringify(asked))
+})

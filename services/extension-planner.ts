@@ -23,6 +23,7 @@ import {
   formatGpaText,
   gpaQuestionOutcome,
   isHighSchoolEducation,
+  splitGpaControls,
   type GpaFacts,
 } from './degree-facts.js'
 import { classifyPersonalFact } from './personal-fact-extras.js'
@@ -2097,6 +2098,11 @@ export class ExtensionPlanner {
     const gpaFacts: GpaFacts | null = tokens.gpa_value
       ? { value: tokens.gpa_value, scale: Number(tokens.gpa_scale) || 4, ongoing: tokens.education_ongoing === 'true' }
       : null
+    // STATUS UAT-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E BELUM
+    // IPK yang dipecah jadi dua kolom (nilai dan skala, Dealls): tiap kolom dijawab sendiri-sendiri, bukan "3.79/4.00" di keduanya.
+    const gpaParts = splitGpaControls(
+      fillable.map((c) => ({ controlId: c.controlId, kind: c.kind, question: controlQuestionLabel(c), elementId: c.elementId, name: c.name, placeholder: c.placeholder }))
+    )
     // 1c. Pertanyaan pendidikan yang membedakan selesai dari berjalan ("gelar pertama selesai sebelum/sesudah tahun X",
     //     "pendidikan tertinggi yang diselesaikan"). Dijawab dari tabel `education` atau, bila datanya tidak cukup
     //     (gelar berjalan tanpa tahun lulus, jenjang tak dikenal), dilepas dari model dan menjadi pertanyaan untuk pengguna.
@@ -2113,6 +2119,7 @@ export class ExtensionPlanner {
           kind: c.kind,
           inputType: c.inputType,
           inputMode: c.inputMode,
+          part: gpaParts.get(c.controlId),
           label: controlQuestionLabel(c),
           context: `${c.label} ${c.placeholder} ${c.helperText ?? ''} ${c.groupLabel}`,
           gpa: gpaFacts,

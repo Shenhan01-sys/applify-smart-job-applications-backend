@@ -282,17 +282,77 @@ function statedScales(context: string): number[] {
   return out.filter((n) => Number.isFinite(n) && n > 0)
 }
 
+/** Bagian IPK pada halaman yang memecahnya jadi dua kolom ("[3.90] / [4.00]"): kolom nilai dan kolom skala. */
+export type GpaPart = 'value' | 'scale'
+
+/** Akhiran id/name kolom skala setelah camelCase dipecah: `..._answer_max`, `gpaScale`, `gpa-out-of`. */
+const GPA_SCALE_ATTR_RE = /(?:^|[_\-.\[\]\s])(?:max|maximum|scale|skala|out_?of)$/
+/** Placeholder skala IPK yang umum: "4", "4.0", "4.00", "5", "10", "100". */
+const GPA_SCALE_PLACEHOLDER_RE = /^(?:4|5|10|100)(?:[.,]0+)?$/
+/** Placeholder contoh nilai IPK ("3.90"). */
+const GPA_SAMPLE_PLACEHOLDER_RE = /^\d{1,3}(?:[.,]\d+)?$/
+
+const hasScaleAttr = (c: { elementId?: string; name?: string }): boolean =>
+  [c.elementId, c.name].some((raw) => {
+    const attr = String(raw ?? '').replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().trim()
+    return attr !== '' && GPA_SCALE_ATTR_RE.test(attr)
+  })
+
+const isGpaQuestionText = (question: string): boolean => {
+  const normalized = question.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
+  return GPA_QUESTION_RE.test(normalized) && !/\bhigh school\b|\bsma\b|\bsmk\b/.test(normalized)
+}
+
+// STATUS UAT-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E BELUM
+/**
+ * Mengenali pertanyaan IPK yang dipecah jadi dua kolom teks (Dealls: `preScreeningQuestions_1_answer_value` dan
+ * `..._answer_max`, keduanya berlabel sama). Dulu kedua kolom mendapat "3.79/4.00", dan kolom skala menolaknya
+ * ("Please input in numbers/decimals only."). Hanya pasangan persis dua kolom teks berlabel IPK yang sama yang dipecah:
+ *   1. kolom yang id atau name-nya berakhiran max/scale/skala/out of = kolom skala, saudaranya = kolom nilai;
+ *   2. tanpa penanda itu: kolom berplaceholder skala umum (4, 4.00, 5, 10, 100) sementara saudaranya berplaceholder contoh nilai.
+ * Selain itu tidak dipecah (perilaku lama).
+ */
+export function splitGpaControls(
+  controls: ReadonlyArray<{ controlId: string; kind: string; question: string; elementId?: string; name?: string; placeholder?: string }>
+): Map<string, GpaPart> {
+  const groups = new Map<string, typeof controls[number][]>()
+  for (const c of controls) {
+    if (c.kind !== 'text' || !isGpaQuestionText(c.question)) continue
+    const key = c.question.toLowerCase().replace(/\s+/g, ' ').trim()
+    groups.set(key, [...(groups.get(key) ?? []), c])
+  }
+  const parts = new Map<string, GpaPart>()
+  for (const group of groups.values()) {
+    if (group.length !== 2) continue
+    const byAttr = group.filter(hasScaleAttr)
+    const placeholder = (c: (typeof group)[number]) => String(c.placeholder ?? '').trim()
+    const byPlaceholder = group.filter((c) => GPA_SCALE_PLACEHOLDER_RE.test(placeholder(c)))
+    let scale: (typeof group)[number] | undefined
+    if (byAttr.length === 1) scale = byAttr[0]
+    else if (byAttr.length === 0 && byPlaceholder.length === 1) {
+      const sibling = group.find((c) => c !== byPlaceholder[0])!
+      if (GPA_SAMPLE_PLACEHOLDER_RE.test(placeholder(sibling))) scale = byPlaceholder[0]
+    }
+    if (!scale) continue
+    for (const c of group) parts.set(c.controlId, c === scale ? 'scale' : 'value')
+  }
+  return parts
+}
+
 /**
  * Jawaban deterministik untuk kolom IPK/GPA. `null` = bukan kolom IPK. `{ ask: true }` = tidak bisa dijawab jujur:
  * tanpa IPK di profil, skala kolom berbeda dari skala tersimpan (tidak dikonversi diam-diam), atau kolom menuntut nilai
  * akhir sedangkan gelarnya masih berjalan.
  *   - kolom angka (`type=number`, `inputmode` numerik): hanya nilainya ("3.79");
- *   - kolom teks: "3.79/4.00".
+ *   - kolom teks: "3.79/4.00";
+ *   - kolom hasil pemecahan `splitGpaControls` (`part`): kolom nilai hanya "3.79", kolom skala hanya "4.00".
  */
 export function gpaQuestionOutcome(args: {
   kind: string
   inputType: string
   inputMode?: string
+  /** Bagian IPK bila halaman memecahnya jadi dua kolom (lihat `splitGpaControls`). */
+  part?: GpaPart
   /** Label pertanyaan (huruf biasa). */
   label: string
   /** Label, placeholder, dan teks bantuan kolom: tempat skala bisa disebut. */
@@ -307,6 +367,9 @@ export function gpaQuestionOutcome(args: {
   if (gpa.ongoing && FINAL_GPA_RE.test(normalized) && !INTERIM_OK_RE.test(normalized)) return { ask: true }
   const scales = statedScales(args.context)
   if (scales.some((s) => Math.abs(s - gpa.scale) > 1e-9)) return { ask: true }
+  // STATUS UAT-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E BELUM
+  if (args.part === 'scale') return { answer: formatGpaScale(gpa.scale) }
+  if (args.part === 'value') return { answer: gpa.value }
   const numeric = args.inputType === 'number' || args.inputMode === 'decimal' || args.inputMode === 'numeric'
   return { answer: numeric ? gpa.value : formatGpaText(gpa) }
 }
