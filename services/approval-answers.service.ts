@@ -243,68 +243,96 @@ export async function buildApprovalAnswers(
   timeoutMs: number = AI_ANSWER_TIMEOUT_MS
 ): Promise<ApprovalAnswer[]> {
   const { profile, job } = input
-  const { settings, fromProfile, derived } = mergeProfileIntoSettings(input.settings, input.profileRow, input.workExperiences, input.now)
-  const hasWorkHistory = Array.isArray(input.workExperiences) && input.workExperiences.length > 0
-  const ctx: FormContext = {
-    jobTitle: job.title,
-    company: job.company,
-    jobDescription: job.description,
-    userSettings: settings,
-    userProfile: profile,
-    jobLocation: job.location ?? null,
+  const merged = mergeProfileIntoSettings(input.settings, input.profileRow, input.workExperiences, input.now)
+  const run: AnswerRun = {
+    ctx: {
+      jobTitle: job.title,
+      company: job.company,
+      jobDescription: job.description,
+      userSettings: merged.settings,
+      userProfile: profile,
+      jobLocation: job.location ?? null,
+    },
+    settings: merged.settings,
+    fromProfile: merged.fromProfile,
+    derived: merged.derived,
+    email: profile.email,
+    hasWorkHistory: Array.isArray(input.workExperiences) && input.workExperiences.length > 0,
+    filler,
+    timeoutMs,
   }
 
   const out: ApprovalAnswer[] = []
-  for (const q of standardQuestions(job.company)) {
-    const missing = q.requires
-      ? isBlank(q.requires === 'email' ? profile.email : settings[q.requires]) ||
-        // Gaji 0 (UI lama menyimpan 0 untuk kolom kosong) belum diisi, bukan jawaban. Masa pemberitahuan 0 jawaban sah (langsung).
-        isUnsetNumber(q.requires, settings[q.requires])
-      : false
-    if (missing) {
-      // Tanpa data sumber, nilai bawaan aturan (mis. "0 tahun") hanya menyesatkan: kosongkan dan tandai.
-      out.push({ question: q.display, answer: '', confidence: 0, needs_review: true, source: 'default' })
-      continue
-    }
-    let res: FillResult
-    try {
-      res = await withTimeout(filler(q.field, ctx), timeoutMs)
-    } catch (e) {
-      out.push({ question: q.display, answer: '', confidence: 0, needs_review: true, source: 'default' })
-      continue
-    }
-    const answer = asText(res.value)
-    // Jawaban aturan yang datanya berasal dari Profil (bukan Pengaturan Otomasi) diberi sumber 'profile'.
-    const viaProfile = res.source === 'rule' && !!q.requires && fromProfile.has(q.requires) && answer.trim() !== ''
-    let confidence = viaProfile ? Math.min(res.confidence, PROFILE_CONFIDENCE[q.requires!] ?? 0.85) : res.confidence
-    let source: AnswerSource = viaProfile ? 'profile' : res.source
-    if (viaProfile && derived.has(q.requires!)) confidence = Math.min(confidence, DERIVED_YEARS_CONFIDENCE)
-    // Jawaban 0 tahun padahal ada riwayat kerja (mis. nilai bawaan 0 di Pengaturan Otomasi, atau semua peran kurang
-    // dari setahun): jangan dilaporkan yakin. Rendah dan wajib dicek pengguna.
-    if (q.requires === 'years_of_experience' && hasWorkHistory && Number(answer.trim()) === 0 && answer.trim() !== '') {
-      confidence = Math.min(confidence, CONTRADICTED_YEARS_CONFIDENCE)
-      source = 'default'
-    }
-    // "No" persis pada sponsor visa adalah nilai bawaan kolom di database, bukan pilihan pengguna (pilihannya
-    // tersimpan "no" atau "yes" huruf kecil). Jawabannya tetap ditampilkan, tetapi bukan jawaban yakin: sedang,
-    // sumber "belum ada data", dan wajib dicek (uji klik produksi 20 November 2026, temuan 15).
-    if (q.requires === 'require_visa' && isUnconfirmedVisaDefault(settings.require_visa) && answer.trim() !== '') {
-      confidence = Math.min(confidence, UNCONFIRMED_DEFAULT_CONFIDENCE)
-      source = 'default'
-    }
-    out.push({
-      question: q.display,
-      answer,
-      confidence,
-      source,
-      needs_review:
-        res.needsReview ||
-        confidenceLevel(confidence) !== 'high' ||
-        answer.trim() === '' ||
-        (source !== 'rule' && source !== 'profile'),
-    })
-  }
+  for (const q of standardQuestions(job.company)) out.push(await answerOne(q, run))
   return flagExperienceMismatch(out)
+}
+
+/** Bahan satu putaran jawaban: dipakai pembuatan persetujuan (buildApprovalAnswers) dan penyegaran saat dibaca (refreshApprovalAnswers). */
+interface AnswerRun {
+  ctx: FormContext
+  /** Pengaturan gabungan (Pengaturan Otomasi + Profil), hasil mergeProfileIntoSettings. */
+  settings: Record<string, any>
+  fromProfile: Set<string>
+  derived: Set<string>
+  email: string | null | undefined
+  hasWorkHistory: boolean
+  filler: Filler
+  timeoutMs: number
+}
+
+// STATUS UAT-050: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-answers-refresh.test.ts) | E2E BELUM
+/**
+ * Satu kartu dari satu pertanyaan standar. Satu-satunya jalur yang membentuk kartu: buildApprovalAnswers (saat persetujuan
+ * dibuat) dan refreshApprovalAnswers (saat persetujuan pending dibaca) sama-sama memanggilnya, jadi aturan keyakinan,
+ * sumber Profil, dan penanda cek tidak bisa berbeda antara kartu baru dan kartu yang disegarkan.
+ */
+async function answerOne(q: StandardQuestion, run: AnswerRun): Promise<ApprovalAnswer> {
+  const { settings } = run
+  const missing = q.requires
+    ? isBlank(q.requires === 'email' ? run.email : settings[q.requires]) ||
+      // Gaji 0 (UI lama menyimpan 0 untuk kolom kosong) belum diisi, bukan jawaban. Masa pemberitahuan 0 jawaban sah (langsung).
+      isUnsetNumber(q.requires, settings[q.requires])
+    : false
+  if (missing) {
+    // Tanpa data sumber, nilai bawaan aturan (mis. "0 tahun") hanya menyesatkan: kosongkan dan tandai.
+    return { question: q.display, answer: '', confidence: 0, needs_review: true, source: 'default' }
+  }
+  let res: FillResult
+  try {
+    res = await withTimeout(run.filler(q.field, run.ctx), run.timeoutMs)
+  } catch (e) {
+    return { question: q.display, answer: '', confidence: 0, needs_review: true, source: 'default' }
+  }
+  const answer = asText(res.value)
+  // Jawaban aturan yang datanya berasal dari Profil (bukan Pengaturan Otomasi) diberi sumber 'profile'.
+  const viaProfile = res.source === 'rule' && !!q.requires && run.fromProfile.has(q.requires) && answer.trim() !== ''
+  let confidence = viaProfile ? Math.min(res.confidence, PROFILE_CONFIDENCE[q.requires!] ?? 0.85) : res.confidence
+  let source: AnswerSource = viaProfile ? 'profile' : res.source
+  if (viaProfile && run.derived.has(q.requires!)) confidence = Math.min(confidence, DERIVED_YEARS_CONFIDENCE)
+  // Jawaban 0 tahun padahal ada riwayat kerja (mis. nilai bawaan 0 di Pengaturan Otomasi, atau semua peran kurang
+  // dari setahun): jangan dilaporkan yakin. Rendah dan wajib dicek pengguna.
+  if (q.requires === 'years_of_experience' && run.hasWorkHistory && Number(answer.trim()) === 0 && answer.trim() !== '') {
+    confidence = Math.min(confidence, CONTRADICTED_YEARS_CONFIDENCE)
+    source = 'default'
+  }
+  // "No" persis pada sponsor visa adalah nilai bawaan kolom di database, bukan pilihan pengguna (pilihannya
+  // tersimpan "no" atau "yes" huruf kecil). Jawabannya tetap ditampilkan, tetapi bukan jawaban yakin: sedang,
+  // sumber "belum ada data", dan wajib dicek (uji klik produksi 20 November 2026, temuan 15).
+  if (q.requires === 'require_visa' && isUnconfirmedVisaDefault(settings.require_visa) && answer.trim() !== '') {
+    confidence = Math.min(confidence, UNCONFIRMED_DEFAULT_CONFIDENCE)
+    source = 'default'
+  }
+  return {
+    question: q.display,
+    answer,
+    confidence,
+    source,
+    needs_review:
+      res.needsReview ||
+      confidenceLevel(confidence) !== 'high' ||
+      answer.trim() === '' ||
+      (source !== 'rule' && source !== 'profile'),
+  }
 }
 
 /** Angka lama pengalaman yang dipakai jawaban ini: jawaban "Total pengalaman kerja (tahun)" bila bukan nilai bawaan. */
@@ -354,8 +382,21 @@ const LETTER_NOTE_RE = /Surat lamaran menyebut lama pengalaman [\s\S]*?, sedangk
  * `needs_review` dikembalikan ke nilai dasarnya (aturan yang sama dengan buildApprovalAnswers), bukan dibiarkan menyala.
  */
 function clearLetterNote(a: ApprovalAnswer): ApprovalAnswer {
-  if (!a.note || !a.note.includes('Surat lamaran menyebut lama pengalaman')) return a
-  const rest = a.note.replace(LETTER_NOTE_RE, '').replace(/\s+/g, ' ').trim()
+  return clearNote(a, 'Surat lamaran menyebut lama pengalaman', LETTER_NOTE_RE)
+}
+
+// STATUS UAT-050: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-answers-refresh.test.ts) | E2E BELUM
+// Bentuk catatan jawaban dari experienceMismatchNote(..., `Jawaban "<pertanyaan>"`), dibuat flagExperienceMismatch pada kartu selain angka pengalaman.
+const ANSWER_NOTE_RE = /Jawaban "[\s\S]*?" menyebut lama pengalaman [\s\S]*?, sedangkan profilmu mencatat [\d.]+ tahun\. Periksa dan samakan angkanya sebelum menyetujui\. ?/g
+
+/** Lepas catatan jawaban lama dari kartu selain angka pengalaman (mis. kartu AI) supaya dihitung ulang terhadap angka pengalaman terbaru. */
+function clearAnswerNote(a: ApprovalAnswer): ApprovalAnswer {
+  return clearNote(a, 'Jawaban "', ANSWER_NOTE_RE)
+}
+
+function clearNote(a: ApprovalAnswer, marker: string, noteRe: RegExp): ApprovalAnswer {
+  if (!a.note || !a.note.includes(marker)) return a
+  const rest = a.note.replace(noteRe, '').replace(/\s+/g, ' ').trim()
   const { note: _old, ...base } = a
   if (rest) return { ...base, note: rest }
   const baseline =
@@ -403,10 +444,18 @@ export async function loadDeclaredYears(db: AnswersDb, userId: string): Promise<
       db.from('user_automation_settings').select('years_of_experience').eq('user_id', userId).maybeSingle(),
       db.from('profiles').select('experience_years').eq('id', userId).maybeSingle(),
     ])
-    return resolveDeclaredYears(settings?.years_of_experience, profileRow?.experience_years)?.years ?? null
+    return declaredYearsFrom(settings, profileRow)
   } catch {
     return null
   }
+}
+
+/** Angka pengalaman yang dinyatakan pengguna dari baris yang sudah terbaca: Pengaturan Otomasi positif menang atas profil. */
+function declaredYearsFrom(
+  settings: Record<string, any> | null | undefined,
+  profileRow: Record<string, any> | null | undefined
+): number | null {
+  return resolveDeclaredYears(settings?.years_of_experience, profileRow?.experience_years)?.years ?? null
 }
 
 function isBlank(v: unknown): boolean {
@@ -549,6 +598,163 @@ export async function prepareApprovalAnswers(
     console.warn('[approval-answers] gagal menyiapkan jawaban:', (e as Error)?.message)
     return []
   }
+}
+
+// STATUS UAT-050: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-answers-refresh.test.ts) | E2E BELUM
+/**
+ * Penyegaran kartu jawaban persetujuan pending (UAT-050, jalan buntu). Kartu disimpan sekali saat persetujuan dibuat,
+ * jadi pengguna yang mengisi Profil sesudahnya melihat kartu "(kosong: isi dulu di Profil atau Pengaturan Agen)" tanpa
+ * jalan keluar. Saat persetujuan pending dibaca, kartu berbasis pengaturan (pertanyaan dengan `requires`) dihitung ulang
+ * dari pengaturan, profil, dan riwayat kerja pengguna SEKARANG lewat answerOne, jalur yang sama dengan pembuatan
+ * persetujuan. Kartu tanpa `requires` (jawaban AI "Mengapa tertarik...") tidak disentuh dan model tidak dipanggil.
+ */
+
+/** Data pengguna yang dibaca sekali per permintaan untuk menyegarkan banyak persetujuan. */
+export interface AnswerSources {
+  settings: Record<string, any>
+  profileRow: Record<string, any> | null
+  workExperiences: Array<Record<string, any>>
+}
+
+/**
+ * Baca pengaturan, profil, dan riwayat kerja pengguna. null bila ada yang gagal dibaca: kartu tersimpan dibiarkan,
+ * karena kartu yang dihitung dari data separuh akan menimpa jawaban yang benar dengan kosong.
+ */
+export async function loadAnswerSources(db: AnswersDb, userId: string): Promise<AnswerSources | null> {
+  try {
+    const [settingsRes, profileRes, workExperiences] = await Promise.all([
+      db.from('user_automation_settings').select('*').eq('user_id', userId).maybeSingle(),
+      db.from('profiles').select('*').eq('id', userId).maybeSingle(),
+      loadWorkExperiences(db, userId),
+    ])
+    if (settingsRes?.error || profileRes?.error || workExperiences === null) return null
+    return { settings: settingsRes?.data ?? {}, profileRow: profileRes?.data ?? null, workExperiences }
+  } catch (e) {
+    console.warn('[approval-answers] data pengguna tidak terbaca, kartu tidak disegarkan:', (e as Error)?.message)
+    return null
+  }
+}
+
+/** Bandingkan isi kartu tanpa peduli urutan kunci: jsonb Postgres menyimpan kunci dalam urutan lain dari yang ditulis. */
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    return `{${Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`)
+      .join(',')}}`
+  }
+  return JSON.stringify(v) ?? 'null'
+}
+
+export function sameAnswers(a: unknown, b: unknown): boolean {
+  return canonical(a) === canonical(b)
+}
+
+/**
+ * Kartu tersimpan sebuah persetujuan pending dengan kartu berbasis pengaturan dihitung ulang dari `sources`. Urutan dan
+ * kartu lain dipertahankan. Catatan angka pengalaman (BL-017) dihitung ulang dari surat `coverLetter` dan angka
+ * pengalaman terkini lewat reflagExperienceMismatch, urutan angka yang sama dengan POST /api/approvals (nilai di kartu,
+ * lalu Pengaturan Otomasi/profil). Mengembalikan null bila tidak ada kartu tersimpan.
+ */
+export async function refreshApprovalAnswers(
+  stored: unknown,
+  sources: AnswerSources,
+  args: { email?: string | null; company: string; jobTitle?: string | null; coverLetter?: string | null; now?: Date },
+  filler: Filler = (f, c) => formAutofillService.fillField(f, c)
+): Promise<ApprovalAnswer[] | null> {
+  if (!Array.isArray(stored) || stored.length === 0) return null
+  const merged = mergeProfileIntoSettings(sources.settings, sources.profileRow, sources.workExperiences, args.now)
+  const run: AnswerRun = {
+    ctx: {
+      jobTitle: args.jobTitle ?? '',
+      company: args.company,
+      jobDescription: '',
+      // use_ai dimatikan: pertanyaan berbasis pengaturan dijawab aturan, dan membaca persetujuan tidak boleh memanggil model.
+      userSettings: { ...merged.settings, use_ai: false },
+      userProfile: { email: args.email ?? null, skills: [] },
+    },
+    settings: merged.settings,
+    fromProfile: merged.fromProfile,
+    derived: merged.derived,
+    email: args.email ?? null,
+    hasWorkHistory: sources.workExperiences.length > 0,
+    filler,
+    timeoutMs: AI_ANSWER_TIMEOUT_MS,
+  }
+  const settingsBased = new Map(standardQuestions(args.company).filter((q) => q.requires).map((q) => [q.display, q] as const))
+
+  const next: ApprovalAnswer[] = []
+  for (const card of stored as ApprovalAnswer[]) {
+    const q = card && typeof card.question === 'string' ? settingsBased.get(card.question) : undefined
+    next.push(q ? await answerOne(q, run) : card)
+  }
+
+  const figureYears = experienceYearsFromAnswers(next) ?? declaredYearsFrom(sources.settings, sources.profileRow)
+  // Catatan jawaban lama pada kartu yang tidak dihitung ulang (kartu AI) dilepas dulu: angka pengalaman bisa berubah sejak
+  // catatan itu ditulis. Tanpa angka sah tidak ada yang diperiksa, jadi catatannya dibiarkan.
+  const cleared = figureYears === null ? next : next.map((c) => (settingsBased.has(c.question) ? c : clearAnswerNote(c)))
+  return reflagExperienceMismatch(cleared, args.coverLetter, figureYears)
+}
+
+/**
+ * Segarkan kartu persetujuan pending milik `userId` untuk dibaca layar Persetujuan (GET /api/approvals/pending dan
+ * GET /api/approvals/:id). Data pengguna dibaca sekali untuk semua baris. Kartu yang berubah ikut ditulis ke
+ * approval_requests.answers (hanya baris milik pengguna yang masih `pending`) supaya persetujuan, worker, dan ekstensi
+ * membaca nilai yang sama dengan layar. Tidak pernah melempar: gagal membaca atau menulis mengembalikan kartu yang ada
+ * (galat tulis dicatat, nilai segar tetap dikembalikan).
+ */
+export async function refreshPendingApprovals<T extends Record<string, any>>(
+  db: AnswersDb,
+  userId: string,
+  email: string | null | undefined,
+  rows: T[],
+  warn: (message: string, err?: unknown) => void = (m, e) => console.warn(m, (e as Error)?.message ?? e)
+): Promise<T[]> {
+  const candidates = rows.filter((r) => r?.status === 'pending' && Array.isArray(r.answers) && r.answers.length > 0)
+  if (candidates.length === 0) return rows
+  const sources = await loadAnswerSources(db, userId)
+  if (!sources) return rows
+
+  const writes: Array<Promise<void>> = []
+  const out = await Promise.all(
+    rows.map(async (row) => {
+      if (!candidates.includes(row)) return row
+      let refreshed: ApprovalAnswer[] | null
+      try {
+        refreshed = await refreshApprovalAnswers(row.answers, sources, {
+          email,
+          company: String(row.company ?? ''),
+          jobTitle: typeof row.job_title === 'string' ? row.job_title : null,
+          coverLetter: typeof row.cover_letter === 'string' ? row.cover_letter : null,
+        })
+      } catch (e) {
+        warn('[approval-answers] kartu gagal disegarkan, kartu tersimpan dipakai:', e)
+        return row
+      }
+      if (!refreshed || sameAnswers(refreshed, row.answers)) return row
+      writes.push(
+        (async () => {
+          try {
+            const { error } = await db
+              .from('approval_requests')
+              .update({ answers: refreshed })
+              .eq('id', row.id)
+              .eq('user_id', userId)
+              .eq('status', 'pending')
+            if (error) warn('[approval-answers] kartu segar belum tersimpan, nilai segar tetap dikirim ke layar:', error)
+          } catch (e) {
+            warn('[approval-answers] kartu segar belum tersimpan, nilai segar tetap dikirim ke layar:', e)
+          }
+        })()
+      )
+      return { ...row, answers: refreshed }
+    })
+  )
+  await Promise.all(writes)
+  return out
 }
 
 /** Terima `answers` kiriman klien hanya bila bentuknya benar; buang sisanya. */

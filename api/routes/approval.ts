@@ -10,6 +10,7 @@ import {
   loadDeclaredYears,
   prepareApprovalAnswers,
   recomputeExperienceFlag,
+  refreshPendingApprovals,
   sanitizeClientAnswers,
 } from '../../services/approval-answers.service.js'
 import { aiPipelineService } from '../../services/ai-pipeline.service.js'
@@ -146,6 +147,15 @@ export async function approvalRoutes(
     return undefined
   })
 
+  // STATUS UAT-050: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-answers-refresh.test.ts) | E2E BELUM
+  // Kartu jawaban disimpan sekali saat persetujuan dibuat. Saat dibaca, kartu berbasis pengaturan dihitung ulang dari
+  // Pengaturan Otomasi, Profil, dan riwayat kerja pengguna sekarang, dan nilai yang berubah ikut ditulis ke
+  // approval_requests.answers (hanya yang masih pending). Tanpa panggilan model. Aturannya di services/approval-answers.service.ts.
+  const refreshAnswers = <T extends Record<string, any>>(request: FastifyRequest, db: any, userId: string, rows: T[]): Promise<T[]> =>
+    refreshPendingApprovals(db, userId, (request as any).user?.email, rows, (message, err) =>
+      request.log?.warn?.({ err: String((err as any)?.message ?? err) }, message)
+    )
+
   // Get pending approvals for user
   app.get('/pending', async (request, reply) => {
     const userId = (request as any).user?.id
@@ -166,7 +176,7 @@ export async function approvalRoutes(
       return failServer(request, reply, error)
     }
 
-    return data || []
+    return await refreshAnswers(request, db, userId, data || [])
   })
 
   // Get single approval request
@@ -190,6 +200,10 @@ export async function approvalRoutes(
       return reply.status(404).send({ error: 'Approval request not found' })
     }
 
+    // Hanya persetujuan yang masih bisa disetujui yang disegarkan; riwayat (approved, rejected, expired) dikembalikan apa adanya.
+    if (data?.status === 'pending' && !(data.expires_at && Date.parse(String(data.expires_at)) <= Date.now())) {
+      return (await refreshAnswers(request, db, userId, [data]))[0]
+    }
     return data
   })
 
