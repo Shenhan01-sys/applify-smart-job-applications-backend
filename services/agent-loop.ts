@@ -15,7 +15,9 @@ import { acceptJsonObject } from './json-output.js'
  * 2. Penjaga nanobrowser `guards.ts`: panggilan sama 3 dari 6 terakhir memberi catatan; aksi tanpa efek pada target
  *    sama: catatan di 2, henti di 3; galat beruntun henti di 5. Tambahan Applify: halaman tidak maju 4 snapshot
  *    berturut-turut menyerahkan ke pengguna.
- * 3. Anggaran 60 putaran dan 15 menit waktu dinding, waktu menunggu pengguna tidak dihitung. Di 90 persen anggaran
+ * 3. Anggaran 60 putaran, 15 menit waktu dinding (waktu menunggu pengguna tidak dihitung), dan 200.000 token masukan +
+ *    keluaran semua panggilan model per jalan (REQ-048). Konteks dijaga muat: hanya snapshot terbaru yang utuh, snapshot
+ *    lama diganti satu baris, riwayat lama diringkas. Di 90 persen anggaran
  *    atau sesudah penjaga berbunyi, model hanya ditawari `done` (panggilan penyelamat).
  * 4. Utang verifikasi: `done(success)` ditolak selama aksi tulis terakhir belum diikuti snapshot atau bacaan.
  * 5. Fakta pribadi: `profile_fact` hanya mengembalikan jawaban tersimpan; kosong berarti agen wajib `ask_user(input)`.
@@ -36,6 +38,10 @@ export const AGENT_LIMITS = {
   stallStop: 4,
   rescueRatio: 0.9,
   historyKeep: 12,
+  /** REQ-048: claude-sonnet-5-5, 200.000 token masukan + keluaran per jalan (keputusan Hans 3 Des). */
+  tokenBudget: 200_000,
+  /** Sama dengan batas minimum Claude di `agent-model.ts` (penalaran tersembunyi ikut dihitung). */
+  maxOutputTokens: 1600,
 } as const
 export type AgentLimits = typeof AGENT_LIMITS
 
@@ -71,7 +77,9 @@ export const AGENT_TOOL_SCHEMAS = {
   snapshot: z.object({ maxChars: z.number().int().min(2000).max(30_000).optional(), intent }).strict(),
   find: z.object({ role: z.string().max(40).optional(), name: z.string().max(200).optional(), limit: z.number().int().min(1).max(200).optional(), intent }).strict(),
   read: z.object({ ref, maxChars: z.number().int().min(100).max(10_000).optional(), intent }).strict(),
-  click: z.object({ ref, intent }).strict(),
+  // `trusted`: klik lewat cadangan CDP (REQ-048) sesudah klik biasa tidak berefek; gerbang tetap di ekstensi.
+  click: z.object({ ref, trusted: z.boolean().optional(), intent }).strict(),
+  upload: z.object({ ref, kind: z.enum(['resume', 'cover_letter', 'transcript', 'portfolio']), intent }).strict(),
   set: z.object({ ref, value: z.union([z.string().max(5000), z.boolean(), z.array(z.string().max(500)).max(50)]), intent }).strict(),
   hover: z.object({ ref, intent }).strict(),
   scroll: z.object({ ref: ref.optional(), to: z.enum(['top', 'bottom']).optional(), byPx: z.number().int().min(-5000).max(5000).optional(), intent }).strict(),
@@ -88,8 +96,8 @@ export type AgentToolName = keyof typeof AGENT_TOOL_SCHEMAS
 export const AGENT_TOOL_NAMES = Object.keys(AGENT_TOOL_SCHEMAS) as AgentToolName[]
 
 /** Alat yang dijalankan ekstensi. `ask_user`, `profile_fact`, `done` diurus backend. */
-export const EXTENSION_TOOLS = new Set<AgentToolName>(['snapshot', 'find', 'read', 'click', 'set', 'hover', 'scroll', 'press', 'wait', 'navigate', 'back', 'tabs'])
-const WRITE_TOOLS = new Set<AgentToolName>(['click', 'set', 'press', 'navigate', 'back'])
+export const EXTENSION_TOOLS = new Set<AgentToolName>(['snapshot', 'find', 'read', 'click', 'set', 'hover', 'scroll', 'press', 'wait', 'navigate', 'back', 'tabs', 'upload'])
+const WRITE_TOOLS = new Set<AgentToolName>(['click', 'set', 'press', 'navigate', 'back', 'upload'])
 const VERIFY_TOOLS = new Set<AgentToolName>(['snapshot', 'read', 'find'])
 
 export interface AgentToolCall {
@@ -153,6 +161,8 @@ export interface AgentLoopState {
   unverified: boolean
   rescue: boolean
   history: Array<{ tool: string; args: Record<string, unknown>; result: string }>
+  /** Pemakaian token semua panggilan model jalan ini (dilaporkan per jalan). `estimated` = panggilan tanpa angka penyedia. */
+  tokens: { input: number; output: number; calls: number; estimated: number }
   finished?: { outcome: 'success' | 'partial' | 'failed' | 'handoff'; summary: string; reason?: string }
 }
 
@@ -172,6 +182,7 @@ export function newAgentLoopState(runId: string, goal: string, now: number): Age
     unverified: false,
     rescue: false,
     history: [],
+    tokens: { input: 0, output: 0, calls: 0, estimated: 0 },
   }
 }
 
@@ -216,7 +227,8 @@ export function recordObservation(state: AgentLoopState, obs: AgentObservation, 
     if (state.lastWrite.count >= limits.noEffectStop) {
       return { nudges, stop: { reason: 'no_effect', message: `Aksi ${tool} pada target sama ${limits.noEffectStop} kali tanpa perubahan halaman.` } }
     }
-    if (state.lastWrite.count >= limits.noEffectNudge) nudges.push(`Aksi ${tool} pada target sama belum mengubah halaman. Ambil snapshot dan pilih target lain.`)
+    if (state.lastWrite.count >= limits.noEffectNudge)
+      nudges.push(`Aksi ${tool} pada target sama belum mengubah halaman. Ambil snapshot dan pilih target lain${tool === 'click' ? ', atau ulangi dengan click {ref, trusted: true}' : ''}.`)
     if (obs.result.ok) {
       state.wroteSinceSnapshot = true
       state.unverified = true
@@ -234,7 +246,8 @@ export function activeMs(state: AgentLoopState, now: number): number {
 export function budgetStatus(state: AgentLoopState, now: number, limits: AgentLimits = AGENT_LIMITS): { exhausted: boolean; rescue: boolean } {
   const turnRatio = state.turns / limits.maxTurns
   const timeRatio = activeMs(state, now) / limits.maxActiveMs
-  const ratio = Math.max(turnRatio, timeRatio)
+  const tokenRatio = (state.tokens.input + state.tokens.output) / limits.tokenBudget
+  const ratio = Math.max(turnRatio, timeRatio, tokenRatio)
   return { exhausted: ratio >= 1, rescue: ratio >= limits.rescueRatio }
 }
 
@@ -264,7 +277,9 @@ export const AGENT_TOOL_GUIDE = [
   'snapshot {maxChars?}: daftar elemen berref [eN] di halaman.',
   'find {role?, name?, limit?}: cari elemen tanpa snapshot penuh.',
   'read {ref, maxChars?}: baca teks atau nilai satu elemen.',
-  'click {ref}; set {ref, value}; hover {ref}; press {key, ref?}; scroll {ref?|to?|byPx?}; wait {text?|textGone?|ref?|ms?}.',
+  'click {ref, trusted?}; set {ref, value}; hover {ref}; press {key, ref?}; scroll {ref?|to?|byPx?}; wait {text?|textGone?|ref?|ms?}.',
+  'click dengan trusted=true hanya bila klik biasa pada elemen yang sama tidak mengubah halaman.',
+  'upload {ref, kind: resume|cover_letter|transcript|portfolio}: pasang berkas lamaran yang sudah disetujui ke kolom unggah.',
   'navigate {url}; back {}; tabs {action: list|open|select|close, url?, tabId?}: hanya situs lowongan dan ATS yang diizinkan.',
   'profile_fact {key}: nilai profil tersimpan atau "tidak ada".',
   'ask_user {kind: takeover|input, message}: serahkan langkah ke pengguna atau tanyakan fakta.',
@@ -275,10 +290,20 @@ export interface ModelRequest {
   system: string
   messages: Array<{ role: 'user' | 'assistant'; content: string }>
   offered: AgentToolName[]
+  maxTokens: number
+}
+
+export type ModelReply = string | { text: string; usage?: { inputTokens: number; outputTokens: number } }
+
+/** Perkiraan kasar token dari panjang teks (sekitar 3,5 karakter per token) bila penyedia tidak memberi angka. */
+export const estimateTokens = (chars: number): number => Math.ceil(chars / 3.5)
+
+export function tokensUsed(state: AgentLoopState): number {
+  return state.tokens.input + state.tokens.output
 }
 
 export interface AgentStepDeps {
-  model(req: ModelRequest): Promise<string>
+  model(req: ModelRequest): Promise<ModelReply>
   profileFact(key: string): Promise<string | null>
   now(): number
   limits?: AgentLimits
@@ -291,7 +316,8 @@ export type AgentStep =
 
 function buildMessages(state: AgentLoopState, nudges: string[]): ModelRequest['messages'] {
   const msgs: ModelRequest['messages'] = [{ role: 'user', content: `Tujuan: ${state.goal}\n\nAlat:\n${AGENT_TOOL_GUIDE}` }]
-  for (const h of state.history) {
+  // Panggilan penyelamat cukup melihat beberapa langkah terakhir untuk menulis ringkasan `done`.
+  for (const h of state.rescue ? state.history.slice(-3) : state.history) {
     msgs.push({ role: 'assistant', content: JSON.stringify({ tool: h.tool, args: h.args }) })
     msgs.push({ role: 'user', content: `Hasil ${h.tool}:\n${h.result}` })
   }
@@ -300,13 +326,39 @@ function buildMessages(state: AgentLoopState, nudges: string[]): ModelRequest['m
   return msgs
 }
 
+const PAGE_BLOCK_RE = /<<<page-content [0-9a-f]+>>>[\s\S]*?<<<end-page-content [0-9a-f]+>>>/
+
+function compactResult(result: string): string {
+  const head = result.split('\n', 1)[0]
+  try {
+    const o = JSON.parse(head) as Record<string, unknown>
+    const bits = [o.ok ? 'ok' : `gagal ${String(o.error ?? '')}`, o.refused ? `ditolak ${String(o.refused)}` : '', o.url ? `url ${String(o.url)}` : '']
+    return `[ringkas] ${bits.filter(Boolean).join(', ')}`
+  } catch {
+    return `[ringkas] ${head.slice(0, 160)}`
+  }
+}
+
+/**
+ * Konteks dijaga muat (REQ-048): hanya snapshot halaman TERBARU yang utuh. Snapshot lama diganti satu baris, karena
+ * isinya basi begitu halaman berubah. Entri di luar `historyKeep` terakhir diringkas satu baris.
+ */
 function pushHistory(state: AgentLoopState, call: AgentToolCall, result: string, limits: AgentLimits) {
+  if (PAGE_BLOCK_RE.test(result)) {
+    for (const h of state.history) {
+      if (PAGE_BLOCK_RE.test(h.result)) h.result = h.result.replace(PAGE_BLOCK_RE, '[snapshot lama dihapus dari konteks; pakai snapshot terbaru]')
+    }
+  }
   state.history.push({ tool: call.tool, args: call.args, result })
-  // Elisi: hasil snapshot lama diganti ringkasan; hanya `historyKeep` putaran terakhir yang disimpan utuh.
   const cut = state.history.length - limits.historyKeep
   for (let i = 0; i < cut; i++) {
-    if (state.history[i].result.length > 300) state.history[i].result = `${state.history[i].result.slice(0, 200)}… [dipendekkan]`
+    const h = state.history[i]
+    if (!h.result.startsWith('[ringkas]') && h.result.length > 160) h.result = compactResult(h.result)
   }
+}
+
+function promptChars(req: Pick<ModelRequest, 'system' | 'messages'>): number {
+  return req.system.length + req.messages.reduce((n, m) => n + m.content.length, 0)
 }
 
 /**
@@ -338,7 +390,28 @@ export async function nextAgentStep(state: AgentLoopState, observation: AgentObs
     if (budget.exhausted) return finish('handoff', 'Anggaran putaran atau waktu habis.', 'budget')
     if (budget.rescue) state.rescue = true
     const offered: AgentToolName[] = state.rescue ? ['done'] : AGENT_TOOL_NAMES
-    const raw = await deps.model({ system: AGENT_SYSTEM_PROMPT, messages: buildMessages(state, nudges), offered })
+    const req: ModelRequest = { system: AGENT_SYSTEM_PROMPT, messages: buildMessages(state, nudges), offered, maxTokens: limits.maxOutputTokens }
+    const projected = tokensUsed(state) + estimateTokens(promptChars(req)) + limits.maxOutputTokens
+    if (projected > limits.tokenBudget) {
+      // Satu kesempatan terakhir hanya dengan `done`, lalu berhenti dengan status jelas (bukan buntu).
+      if (!state.rescue) {
+        state.rescue = true
+        continue
+      }
+      return finish('handoff', `Anggaran token habis (${tokensUsed(state)} dari ${limits.tokenBudget}).`, 'token_budget')
+    }
+    const reply = await deps.model(req)
+    const raw = typeof reply === 'string' ? reply : reply.text
+    const usage = typeof reply === 'string' ? undefined : reply.usage
+    state.tokens.calls += 1
+    if (usage) {
+      state.tokens.input += Math.max(0, usage.inputTokens)
+      state.tokens.output += Math.max(0, usage.outputTokens)
+    } else {
+      state.tokens.input += estimateTokens(promptChars(req))
+      state.tokens.output += estimateTokens(raw.length)
+      state.tokens.estimated += 1
+    }
     nudges = []
     const v = validateAgentToolCall(raw, new Set(offered))
     if (!v.ok) {

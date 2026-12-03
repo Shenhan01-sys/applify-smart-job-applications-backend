@@ -149,3 +149,47 @@ test('REQ-040 langkah: anggaran 90 persen hanya menawarkan done', async () => {
   assert.deepEqual(seen[0].offered, ['done'])
   assert.equal((step as any).outcome, 'partial')
 })
+
+test('REQ-048 token: pemakaian penyedia dijumlah per jalan; 90 persen dari 200k hanya done; habis berhenti dengan alasan jelas', async () => {
+  const s = newAgentLoopState('r10', 'lamar', 0)
+  const usage = { inputTokens: 60_000, outputTokens: 500 }
+  const { deps, seen } = scriptedDeps([])
+  const replies = [
+    { text: JSON.stringify({ tool: 'snapshot', args: {} }), usage },
+    { text: JSON.stringify({ tool: 'snapshot', args: {} }), usage },
+    { text: JSON.stringify({ tool: 'snapshot', args: {} }), usage },
+  ]
+  deps.model = async (req) => {
+    seen.push(req)
+    return replies.shift() ?? { text: JSON.stringify({ tool: 'done', args: { outcome: 'partial', summary: 'Token hampir habis.' } }), usage: { inputTokens: 1000, outputTokens: 50 } }
+  }
+  assert.equal(AGENT_LIMITS.tokenBudget, 200_000)
+  await nextAgentStep(s, null, deps)
+  await nextAgentStep(s, { call: { tool: 'snapshot', args: {} }, result: SNAP('a') }, deps)
+  await nextAgentStep(s, { call: { tool: 'snapshot', args: {} }, result: SNAP('b') }, deps)
+  assert.deepEqual(s.tokens, { input: 180_000, output: 1500, calls: 3, estimated: 0 })
+  const last = await nextAgentStep(s, { call: { tool: 'snapshot', args: {} }, result: SNAP('c') }, deps)
+  assert.deepEqual(seen.at(-1)!.offered, ['done'], '>= 90 persen: penyelamat')
+  assert.equal((last as any).outcome, 'partial')
+
+  const t = newAgentLoopState('r11', 'lamar', 0)
+  t.tokens.input = 199_500
+  const stop = await nextAgentStep(t, null, scriptedDeps([]).deps)
+  assert.equal(stop.kind, 'finished')
+  assert.equal((stop as any).reason, 'token_budget')
+  assert.match((stop as any).summary, /Anggaran token habis/)
+})
+
+test('REQ-048 konteks: hanya snapshot terbaru yang utuh di prompt', async () => {
+  const s = newAgentLoopState('r12', 'lamar', 0)
+  const { deps, seen } = scriptedDeps([{ tool: 'snapshot', args: {} }, { tool: 'snapshot', args: {} }, { tool: 'click', args: { ref: 'e2' } }])
+  await nextAgentStep(s, null, deps)
+  await nextAgentStep(s, { call: { tool: 'snapshot', args: {} }, result: SNAP('LAMA-UNIK-111') }, deps)
+  await nextAgentStep(s, { call: { tool: 'snapshot', args: {} }, result: SNAP('BARU-UNIK-222') }, deps)
+  const prompt = seen.at(-1)!.messages.map((m) => m.content).join('\n')
+  assert.doesNotMatch(prompt, /LAMA-UNIK-111/)
+  assert.match(prompt, /BARU-UNIK-222/)
+  assert.match(prompt, /snapshot lama dihapus dari konteks/)
+  assert.equal(seen.at(-1)!.maxTokens, AGENT_LIMITS.maxOutputTokens)
+  assert.ok(s.tokens.estimated > 0, 'tanpa angka penyedia: diperkirakan dan ditandai')
+})
