@@ -321,8 +321,64 @@ export function flagExperienceMismatch(
       if (claims.length > 0) notes.push(experienceMismatchNote(claims, years, `Jawaban "${a.question.slice(0, 60)}"`))
     }
     if (notes.length === 0) return a
-    return { ...a, needs_review: true, note: [a.note, ...notes].filter(Boolean).join(' ') }
+    // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure-regenerate.test.ts) | E2E BELUM
+    // Aman dipanggil berulang: catatan yang sudah ada di kartu tidak ditulis dua kali (pembuatan persetujuan memanggil
+    // fungsi ini dua kali, dan tulis ulang atau sunting surat memanggilnya lagi pada jawaban yang sudah tersimpan).
+    const fresh = notes.filter((n) => !(a.note ?? '').includes(n))
+    if (fresh.length === 0) return a.needs_review ? a : { ...a, needs_review: true }
+    return { ...a, needs_review: true, note: [a.note, ...fresh].filter(Boolean).join(' ') }
   })
+}
+
+// STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure-regenerate.test.ts) | E2E BELUM
+// Bentuk catatan surat dari experienceMismatchNote(..., 'Surat lamaran'); tests/experience-figure-regenerate.test.ts menjaga kecocokannya.
+const LETTER_NOTE_RE = /Surat lamaran menyebut lama pengalaman [\s\S]*?, sedangkan profilmu mencatat [\d.]+ tahun\. Periksa dan samakan angkanya sebelum menyetujui\. ?/g
+
+/**
+ * Lepas catatan surat lama dari kartu "Total pengalaman kerja (tahun)". Bila tidak ada catatan lain, penanda
+ * `needs_review` dikembalikan ke nilai dasarnya (aturan yang sama dengan buildApprovalAnswers), bukan dibiarkan menyala.
+ */
+function clearLetterNote(a: ApprovalAnswer): ApprovalAnswer {
+  if (!a.note || !a.note.includes('Surat lamaran menyebut lama pengalaman')) return a
+  const rest = a.note.replace(LETTER_NOTE_RE, '').replace(/\s+/g, ' ').trim()
+  const { note: _old, ...base } = a
+  if (rest) return { ...base, note: rest }
+  const baseline =
+    confidenceLevel(a.confidence) !== 'high' || a.answer.trim() === '' || (a.source !== 'rule' && a.source !== 'profile')
+  return { ...base, needs_review: baseline }
+}
+
+/**
+ * Hitung ulang penanda surat pada jawaban yang sudah tersimpan, sesudah suratnya berubah (sunting tangan atau tulis ulang).
+ * Catatan surat lama dilepas dulu, lalu surat baru diperiksa: catatan basi hilang, atau catatan baru muncul.
+ * Tanpa angka sah (`figureYears` kosong) jawaban tidak diubah.
+ */
+export function reflagExperienceMismatch(
+  answers: ApprovalAnswer[],
+  coverLetter: string | null | undefined,
+  figureYears: number | null | undefined
+): ApprovalAnswer[] {
+  const years = figureYears ?? experienceYearsFromAnswers(answers)
+  if (years === null || years === undefined) return answers
+  const cleared = answers.map((a) => (a.question === EXPERIENCE_QUESTION ? clearLetterNote(a) : a))
+  return flagExperienceMismatch(cleared, { coverLetter, figureYears: years })
+}
+
+/**
+ * Jawaban tersimpan sebuah persetujuan dengan penanda surat yang dihitung ulang dari `coverLetter`. Angka pengalaman
+ * memakai urutan yang sama dengan POST /api/approvals: nilai di jawaban, lalu Pengaturan Otomasi/profil. Mengembalikan
+ * null bila persetujuan tidak punya jawaban tersimpan (tidak ada yang perlu ditulis).
+ */
+export async function recomputeExperienceFlag(
+  db: AnswersDb,
+  userId: string,
+  storedAnswers: unknown,
+  coverLetter: string
+): Promise<ApprovalAnswer[] | null> {
+  if (!Array.isArray(storedAnswers) || storedAnswers.length === 0) return null
+  const answers = storedAnswers as ApprovalAnswer[]
+  const figureYears = experienceYearsFromAnswers(answers) ?? (await loadDeclaredYears(db, userId))
+  return reflagExperienceMismatch(answers, coverLetter, figureYears)
 }
 
 /** Angka pengalaman yang dinyatakan pengguna (Pengaturan Otomasi, lalu profil). Galat baca = null (tidak ada pemeriksaan). */

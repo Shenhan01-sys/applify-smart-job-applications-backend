@@ -5,6 +5,13 @@
  */
 
 import { checkGrounding, sanitizeLetter, type OutputWarning } from './ai-output-guard.js'
+import { experienceMismatchNote, findExperienceMismatches } from './experience-figure.js'
+import {
+  experienceYearsFromAnswers,
+  loadDeclaredYears,
+  reflagExperienceMismatch,
+  type ApprovalAnswer,
+} from './approval-answers.service.js'
 
 export const DEFAULT_REGENERATE_INSTRUCTIONS = 'Make it more concise and highlight relevant experience'
 const MAX_INSTRUCTIONS = 500
@@ -15,6 +22,11 @@ export class ApprovalNotFoundError extends Error {
 export class ApprovalExpiredError extends Error {
   readonly statusCode = 410
 }
+/** Anggaran waktu satu "Tulis ulang surat" (draf + satu percobaan ulang), sama dengan anggaran rantai AI bawaan. */
+const REGENERATE_BUDGET_MS = Number(process.env.AI_CHAIN_BUDGET_MS) > 0 ? Number(process.env.AI_CHAIN_BUDGET_MS) : 90_000
+/** Sisa waktu minimum untuk mencoba ulang; kurang dari ini, draf pertama dipakai dengan peringatan. */
+const REGENERATE_RETRY_MIN_MS = 15_000
+
 export class EmptyDraftError extends Error {
   readonly statusCode = 502
 }
@@ -34,6 +46,12 @@ export interface RegenerateAI {
     company: string
     jobDescription: string
     userId?: string
+    /** Angka lama pengalaman dari profil/pengaturan (BL-017); surat hasil tulis ulang hanya boleh memuat angka ini. */
+    experienceYears?: number
+    /** Durasi pengalaman yang masih salah pada percobaan sebelumnya, dilarang diulang. */
+    avoidClaims?: string[]
+    /** Batas waktu bersama (epoch ms) untuk draf pertama dan percobaan ulang. */
+    deadlineAt?: number
   }): Promise<string>
   lastModelUsed?: string | null
 }
@@ -56,7 +74,7 @@ export async function regenerateApprovalCoverLetter(
   db: RegenerateDb,
   ai: RegenerateAI,
   args: { userId: string; approvalId: string; instructions?: unknown; now?: Date }
-): Promise<{ coverLetter: string; model: string | null; warnings: OutputWarning[] }> {
+): Promise<{ coverLetter: string; model: string | null; warnings: OutputWarning[]; answers: ApprovalAnswer[] | null }> {
   const now = args.now ?? new Date()
   const { data: row, error } = await db
     .from('approval_requests')
@@ -74,35 +92,96 @@ export async function regenerateApprovalCoverLetter(
     jobDescription = String(job?.description ?? '')
   }
 
-  let drafted: string
-  try {
-    drafted = await ai.regenerateCoverLetter({
-      original: String(row.cover_letter ?? ''),
-      instructions: cleanInstructions(args.instructions),
-      jobTitle: row.job_title,
-      company: row.company,
-      jobDescription,
-      userId: args.userId,
-    })
-  } catch (e: any) {
-    // Teks galat penyedia AI hanya untuk log server; klien menerima pesan tetap.
-    console.warn('[regenerate] AI gagal menulis ulang:', String(e?.message ?? e).slice(0, 200))
-    throw new AiFailedError('AI tidak bisa menulis ulang saat ini. Coba lagi nanti.')
+  // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure-regenerate.test.ts) | E2E BELUM
+  // Satu angka lama pengalaman, urutan sama dengan POST /api/approvals: nilai di jawaban tersimpan, lalu Pengaturan
+  // Otomasi/profil. Surat hasil tulis ulang diperiksa terhadap angka itu; yang menyimpang dicoba ulang sekali.
+  const storedAnswers: ApprovalAnswer[] | null = Array.isArray(row.answers) && row.answers.length > 0 ? row.answers : null
+  const figureYears = (storedAnswers ? experienceYearsFromAnswers(storedAnswers) : null) ?? (await loadDeclaredYears(db, args.userId))
+
+  // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure-regenerate.test.ts) | E2E BELUM
+  // Satu batas waktu untuk draf pertama dan percobaan ulang, supaya tulis ulang tidak bisa memakan dua kali anggaran rantai AI.
+  const deadlineAt = Date.now() + REGENERATE_BUDGET_MS
+  const draftOnce = async (avoidClaims?: string[]): Promise<string> => {
+    let drafted: string
+    try {
+      drafted = await ai.regenerateCoverLetter({
+        deadlineAt,
+        original: String(row.cover_letter ?? ''),
+        instructions: cleanInstructions(args.instructions),
+        jobTitle: row.job_title,
+        company: row.company,
+        jobDescription,
+        userId: args.userId,
+        ...(figureYears !== null ? { experienceYears: figureYears } : {}),
+        ...(avoidClaims && avoidClaims.length > 0 ? { avoidClaims } : {}),
+      })
+    } catch (e: any) {
+      // Teks galat penyedia AI hanya untuk log server; klien menerima pesan tetap.
+      console.warn('[regenerate] AI gagal menulis ulang:', String(e?.message ?? e).slice(0, 200))
+      throw new AiFailedError('AI tidak bisa menulis ulang saat ini. Coba lagi nanti.')
+    }
+    return cleanLetter(drafted ?? '')
   }
-  const coverLetter = cleanLetter(drafted ?? '')
+
+  let coverLetter = await draftOnce()
   if (!coverLetter) throw new EmptyDraftError('AI returned an empty cover letter')
+
+  let mismatches = figureYears !== null ? findExperienceMismatches(coverLetter, figureYears) : []
+  // Percobaan ulang hanya bila sisa anggaran masih cukup untuk satu panggilan model.
+  if (figureYears !== null && mismatches.length > 0 && deadlineAt - Date.now() > REGENERATE_RETRY_MIN_MS) {
+    // Satu percobaan ulang, dengan durasi yang salah disebut di prompt. Bila percobaan ulang gagal atau kosong, draf
+    // pertama tetap dipakai (dengan peringatan); galat percobaan ulang tidak boleh membuang surat yang sudah ada.
+    try {
+      const retry = await draftOnce([...new Set(mismatches.map((m) => m.text))])
+      if (retry) {
+        const retryMismatches = findExperienceMismatches(retry, figureYears)
+        if (retryMismatches.length <= mismatches.length) {
+          coverLetter = retry
+          mismatches = retryMismatches
+        }
+      }
+    } catch {
+      /* draf pertama dipertahankan */
+    }
+  }
+
+  // Penanda kartu "Total pengalaman kerja (tahun)" dihitung ulang dari surat baru: catatan basi hilang, atau catatan
+  // baru muncul. Disimpan bersama suratnya. Tanpa jawaban tersimpan, hanya suratnya yang ditulis.
+  let nextAnswers: ApprovalAnswer[] | null = null
+  if (storedAnswers) {
+    const reflagged = reflagExperienceMismatch(storedAnswers, coverLetter, figureYears)
+    if (JSON.stringify(reflagged) !== JSON.stringify(storedAnswers)) nextAnswers = reflagged
+  }
 
   // Guarded on 'pending': a request approved or rejected meanwhile is not touched.
   const { error: upErr } = await db
     .from('approval_requests')
-    .update({ cover_letter: coverLetter })
+    .update({ cover_letter: coverLetter, ...(nextAnswers ? { answers: nextAnswers } : {}) })
     .eq('id', args.approvalId)
     .eq('user_id', args.userId)
     .eq('status', 'pending')
   if (upErr) throw new Error(`could not save regenerated cover letter: ${upErr.message}`)
 
   // The rewrite may not add facts. Numbers and percentages that the original letter did not contain are returned
-  // as warnings for the approval screen (the user decides; nothing is silently trusted).
-  const warnings = checkGrounding(coverLetter, { text: String(row.cover_letter ?? '') }, { sections: false })
-  return { coverLetter, model: ai.lastModelUsed ?? null, warnings }
+  // as warnings for the approval screen (the user decides; nothing is silently trusted). The profile's experience
+  // figure is a legitimate number even when the original letter said something else.
+  const warnings: OutputWarning[] = checkGrounding(
+    coverLetter,
+    {
+      text: String(row.cover_letter ?? ''),
+      ...(figureYears !== null ? { extraNumbers: [figureYears, Math.round(figureYears * 12)] } : {}),
+    },
+    { sections: false }
+  )
+  if (figureYears !== null && mismatches.length > 0) {
+    // Sama dengan generateCoverLetter: surat yang masih menyebut angka lain dilaporkan sebagai peringatan.
+    const values = [...new Set(mismatches.map((m) => m.text))]
+    warnings.push({
+      kind: 'unsupported_number',
+      values: values.slice(0, 12),
+      count: values.length,
+      message: experienceMismatchNote(mismatches, figureYears, 'Surat'),
+    })
+  }
+  return { coverLetter, model: ai.lastModelUsed ?? null, warnings, answers: nextAnswers ?? storedAnswers }
 }

@@ -25,7 +25,7 @@ import {
 } from './ai-output-guard.js'
 import { ACHIEVEMENT_GROUNDING_RULE, achievementPromptSection, answerCandidateInfo, buildAchievementLines } from './profile-context.js'
 import { letterStructureRules } from './letter-rules.js'
-import { experienceFigureRule, experienceMismatchNote, findExperienceMismatches, parseDeclaredYears } from './experience-figure.js'
+import { experienceFigureRule, experienceMismatchNote, findExperienceMismatches, parseDeclaredYears, yearsLabelEn } from './experience-figure.js'
 import { escapeUntrusted, inlineUntrusted } from './prompt-isolation.js'
 import { EMAIL_TOKEN, PHONE_TOKEN, contactPromptValue, fillContactTokens, maskContact } from './contact-tokens.js'
 import { classifyPersonalFact } from './personal-fact-extras.js'
@@ -713,6 +713,10 @@ Write the cover letter now (just the body, no header/footer):`
     jobDescription: string
     userId?: string
     deadlineAt?: number
+    /** Angka lama pengalaman dari profil/pengaturan (BL-017). Bila ada, surat hasil tulis ulang hanya boleh memuat angka ini. */
+    experienceYears?: number | null
+    /** Durasi pengalaman yang masih salah pada percobaan sebelumnya (mis. "16 months"); dilarang diulang. */
+    avoidClaims?: string[]
   }): Promise<string> {
     const { original, instructions, jobTitle, company, jobDescription, userId } = params
     const startTime = Date.now()
@@ -720,6 +724,18 @@ Write the cover letter now (just the body, no header/footer):`
     // Surat tulis ulang harus tetap berbahasa sama dengan surat asli (bila bahasanya jelas terdeteksi).
     const originalLang = detectLanguage(original).lang
     const language: OutputLanguage | undefined = originalLang === 'unknown' ? undefined : originalLang
+
+    // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure-regenerate.test.ts) | E2E BELUM
+    // Tulis ulang memakai angka pengalaman profil: aturan angka tunggal ditambah perintah mengganti durasi lain di surat asli
+    // (kasus Artra: surat asli menulis 16 bulan, profil 3 tahun). Tanpa angka profil, prompt sama persis dengan sebelumnya.
+    const figureYears = parseDeclaredYears(params.experienceYears)
+    const avoid = (params.avoidClaims ?? []).map((c) => inlineUntrusted(c)).filter(Boolean).slice(0, 4)
+    const experienceRules =
+      figureYears !== null
+        ? `\n- ${experienceFigureRule(figureYears)}\n- Exception to the "keep every fact" rule above: if the original letter states any other length of work experience (for example in months, or a different number of years), replace it with "${yearsLabelEn(figureYears)}". This is the only fact you may change.${
+            avoid.length ? `\n- A previous rewrite still wrote ${avoid.map((c) => `"${c}"`).join(', ')} as the candidate's experience. That is wrong; do not write it.` : ''
+          }`
+        : ''
 
     const prompt = `Rewrite the cover letter below for a ${inlineUntrusted(jobTitle)} position at ${inlineUntrusted(company)}.
 
@@ -733,7 +749,7 @@ ${escapeUntrusted(instructions)}
 Rules:
 - Keep every fact that is in the original letter. Do NOT invent employers, degrees, skills, numbers, percentages or dates.
 - Keep the same language as the original letter${language ? ` (${language === 'en' ? 'English' : 'Bahasa Indonesia'})` : ''}.
-- Output only the letter body (no header, footer, subject line or commentary). Do not output your reasoning or <think> tags.
+- Output only the letter body (no header, footer, subject line or commentary). Do not output your reasoning or <think> tags.${experienceRules}
 
 <job_description>
 ${escapeUntrusted(jobDescription) || '(not available)'}
