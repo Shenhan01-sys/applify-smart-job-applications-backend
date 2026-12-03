@@ -6,6 +6,7 @@ import { LeverMCPClient } from '../mcp/lever/index.js'
 import { AshbyMCPClient } from '../mcp/ashby/index.js'
 import { WorkableMCPClient } from '../mcp/workable/index.js'
 import { SmartRecruitersMCPClient } from '../mcp/smartrecruiters/index.js'
+import { BreezyMCPClient } from '../mcp/breezy/index.js'
 import { LinkedInMCPClient } from '../mcp/linkedin/index.js'
 import { JobStreetMCPClient } from '../mcp/jobstreet/index.js'
 import { GlintsMCPClient } from '../mcp/glints/index.js'
@@ -58,6 +59,8 @@ export class MCPRegistry {
     this.register('ashby', new AshbyMCPClient())
     this.register('workable', new WorkableMCPClient())
     this.register('smartrecruiters', new SmartRecruitersMCPClient())
+    // STATUS REQ-059: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/breezy-discovery.test.ts) | E2E BELUM
+    this.register('breezy', new BreezyMCPClient())
     // Portal lowongan Indonesia (endpoint pencarian publik)
     this.register('jobstreet', new JobStreetMCPClient())
     this.register('glints', new GlintsMCPClient())

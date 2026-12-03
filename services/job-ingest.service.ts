@@ -120,7 +120,7 @@ function toRow(job: RankedJob, f: Flags) {
   }
   if (f.extras) {
     if (job.posted_at && !Number.isNaN(Date.parse(job.posted_at))) row.posted_at = new Date(job.posted_at).toISOString()
-    row.from_ats = ['greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters'].includes(job.platform)
+    row.from_ats = ['greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'breezy'].includes(job.platform)
   }
   return row
 }

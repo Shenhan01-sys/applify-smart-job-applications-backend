@@ -128,7 +128,7 @@ test('aggregateJobs: batas per sumber & lokasi "any"', async () => {
 test('registry: sumber default non-browser & papan ATS dari config', () => {
   const d = mcpRegistry.describe()
   const names = d.map((s) => s.name)
-  for (const p of ['greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'jobstreet', 'glints', 'kalibrr', 'linkedin']) {
+  for (const p of ['greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'breezy', 'jobstreet', 'glints', 'kalibrr', 'linkedin']) {
     assert.ok(names.includes(p), `sumber ${p} terdaftar`)
   }
   assert.equal(d.find((s) => s.name === 'linkedin')!.kind, 'browser')

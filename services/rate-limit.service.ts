@@ -43,6 +43,7 @@ export class RateLimitService {
     ['lever', { platform: 'lever', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
     ['ashby', { platform: 'ashby', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
     ['workable', { platform: 'workable', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
+    ['breezy', { platform: 'breezy', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
     ['jobstreet', { platform: 'jobstreet', maxRequestsPerHour: 20, maxRequestsPerDay: 50 }],
     ['kalibrr', { platform: 'kalibrr', maxRequestsPerHour: 20, maxRequestsPerDay: 50 }],
     ['glints', { platform: 'glints', maxRequestsPerHour: 20, maxRequestsPerDay: 50 }],
