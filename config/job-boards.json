@@ -6,6 +6,8 @@
     "untuk memastikan tiap papan menjawab 200; papan yang gagal akan tercatat di proof-aggregation.json.",
     "Tambah/hapus entri bebas. Format: { slug, name, source } — source = URL tempat slug ditemukan.",
     "Greenhouse (UAT-038, 3 Des 2026): 28 papan. Semua slug dicek menjawab HTTP 200 dengan lowongan dari boards-api.greenhouse.io/v1/boards/{slug}/jobs pada 2026-12-03; slug yang 404 dibuang. Dipilih perusahaan teknologi dengan kantor atau lowongan di Indonesia, Asia Tenggara, atau remote.",
+    "Ashby (UAT-047, 3 Des 2026): 21 papan. Dari 393 slug kandidat (perusahaan Indonesia dan Asia Tenggara, perusahaan AI dan perkakas pengembang yang membuka lowongan di Singapura, APAC, atau jarak jauh) dicoba GET https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true pada 2026-12-03: 278 menjawab 404 dan dibuang, 14 menjawab 200 tanpa lowongan dan tidak dimasukkan, 101 punya lowongan. Yang dipakai adalah 21 papan HTTP 200 dengan 7 sampai 1.579 lowongan, dipilih karena punya lowongan teknik berlokasi Singapura, Asia Tenggara, APAC, atau jarak jauh. Hanya bjakcareer yang punya puluhan lowongan berlokasi Indonesia (91). Kecocokan lokasi dengan pelamar dari Indonesia belum dipastikan per lowongan: lowongan jarak jauh bisa dibatasi negara tertentu di deskripsinya. Supabase sengaja tidak dimasukkan di sini.",
+    "Papan Ashby besar (bjakcareer 18 MB, openai 15 MB, airwallex 8,6 MB karena membawa semua deskripsi), jadi urutan Ashby: papan terberat dulu supaya pengunduhannya tumpang tindih dengan papan ringan (6 papan serentak). Batas waktu per papan 30 detik (ASHBY_BOARD_TIMEOUT_MS) dan satu papan paling banyak seperlima batas hasil per sumber (perBoardCap).",
     "Pemindai membatasi 30 papan per sumber dan 45 detik per sumber (services/job-aggregation.service.ts); urutan papan di bawah = urutan pemindaian."
   ],
   "greenhouse": [
@@ -47,9 +49,27 @@
     { "slug": "crypto", "name": "Crypto.com", "source": "https://jobs.lever.co/crypto?location=Jakarta,+Indonesia" }
   ],
   "ashby": [
+    { "slug": "bjakcareer", "name": "Bjak", "source": "https://jobs.ashbyhq.com/bjakcareer" },
+    { "slug": "openai", "name": "OpenAI", "source": "https://jobs.ashbyhq.com/openai" },
     { "slug": "airwallex", "name": "Airwallex", "source": "https://jobs.ashbyhq.com/airwallex" },
+    { "slug": "harvey", "name": "Harvey", "source": "https://jobs.ashbyhq.com/harvey" },
+    { "slug": "snowflake", "name": "Snowflake", "source": "https://jobs.ashbyhq.com/snowflake" },
+    { "slug": "sierra", "name": "Sierra", "source": "https://jobs.ashbyhq.com/sierra" },
+    { "slug": "clickhouse", "name": "ClickHouse", "source": "https://jobs.ashbyhq.com/clickhouse" },
     { "slug": "kong", "name": "Kong", "source": "https://jobs.ashbyhq.com/kong" },
-    { "slug": "bjakcareer", "name": "Bjak", "source": "https://jobs.ashbyhq.com/bjakcareer" }
+    { "slug": "elevenlabs", "name": "ElevenLabs", "source": "https://jobs.ashbyhq.com/elevenlabs" },
+    { "slug": "temporal", "name": "Temporal", "source": "https://jobs.ashbyhq.com/temporal" },
+    { "slug": "cognition", "name": "Cognition", "source": "https://jobs.ashbyhq.com/cognition" },
+    { "slug": "langchain", "name": "LangChain", "source": "https://jobs.ashbyhq.com/langchain" },
+    { "slug": "fireworks", "name": "Fireworks AI", "source": "https://jobs.ashbyhq.com/fireworks" },
+    { "slug": "amplitude", "name": "Amplitude", "source": "https://jobs.ashbyhq.com/amplitude" },
+    { "slug": "coder", "name": "Coder", "source": "https://jobs.ashbyhq.com/coder" },
+    { "slug": "deepgram", "name": "Deepgram", "source": "https://jobs.ashbyhq.com/deepgram" },
+    { "slug": "linear", "name": "Linear", "source": "https://jobs.ashbyhq.com/linear" },
+    { "slug": "paxos", "name": "Paxos", "source": "https://jobs.ashbyhq.com/paxos" },
+    { "slug": "ashby", "name": "Ashby", "source": "https://jobs.ashbyhq.com/ashby" },
+    { "slug": "posthog", "name": "PostHog", "source": "https://jobs.ashbyhq.com/posthog" },
+    { "slug": "railway", "name": "Railway", "source": "https://jobs.ashbyhq.com/railway" }
   ],
   "workable": [
     { "slug": "amartha", "name": "Amartha", "source": "https://apply.workable.com/amartha/" },

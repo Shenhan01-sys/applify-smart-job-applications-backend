@@ -35,7 +35,7 @@ export interface AggregateParams {
   yearsOfExperience?: number | string | null
   /** Timestamp acuan (ms) untuk determinisme freshness dalam pengujian. */
   nowMs?: number
-  /** Batas lowongan per sumber setelah filter (default 25). */
+  /** Batas lowongan per sumber setelah filter (default 25). Sumber ATS: paling banyak perBoardCap(limit) per papan (UAT-047). */
   limitPerSource?: number
   /** Batas papan per sumber ATS (default DEFAULT_MAX_BOARDS = 30; semula 8, sehingga papan ke-9 dan seterusnya tidak pernah dipindai). */
   maxBoardsPerSource?: number
@@ -142,6 +142,36 @@ export const byKeywordThenRelevance = (a: RankedJob, b: RankedJob) =>
     { all: b.keyword_all_matched ?? true, score: b.keyword_score ?? 0 },
   ) || byRelevanceThenDate(a, b)
 
+/**
+ * Batas lowongan satu papan pada hasil satu sumber ATS: seperlima batas sumber, paling sedikit 3. Tanpa batas ini
+ * satu papan besar mengisi seluruh 25 slot dan perusahaan lain tidak pernah muncul (UAT-047: bjakcareer 157 judul
+ * "software engineer" menutup Airwallex 56 dan Kong 23 saat lokasi dikosongkan).
+ */
+export const perBoardCap = (limit: number): number => Math.max(3, Math.ceil(limit / 5))
+
+/**
+ * Ambil sampai `limit` lowongan dari daftar yang sudah terurut peringkat, paling banyak `perBoard` per papan. Slot yang
+ * tersisa (hanya sedikit papan punya hasil) diisi dari kelebihan menurut urutan peringkat, jadi satu papan saja tetap
+ * mendapat seluruh `limit`. Urutan keluaran mengikuti peringkat masukan.
+ */
+export function capPerBoard<T extends { board?: string }>(ranked: T[], limit: number, perBoard: number): T[] {
+  const taken = new Map<string, number>()
+  const chosen = new Set<T>()
+  for (const j of ranked) {
+    if (chosen.size >= limit) break
+    const key = j.board ?? ''
+    const n = taken.get(key) ?? 0
+    if (n >= perBoard) continue
+    taken.set(key, n + 1)
+    chosen.add(j)
+  }
+  for (const j of ranked) {
+    if (chosen.size >= limit) break
+    chosen.add(j)
+  }
+  return ranked.filter((j) => chosen.has(j))
+}
+
 export async function aggregateJobs(params: AggregateParams): Promise<AggregateResult> {
   const t0 = Date.now()
   const keywords = (params.keywords ?? '').trim()
@@ -213,7 +243,7 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
     }
 
     stat.fetched = raw.length
-    const kept = raw
+    const ranked = raw
       .filter((j) => matchesLocation(j.location, locFilter))
       // Sumber 'board' umumnya memfilter kata kunci di server, kecuali ATS (seluruh isi papan) dan Glints
       // (fallback browser/pencarian Glints sering melonggarkan kata kunci — audit 47.3 P1-02).
@@ -251,7 +281,9 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
       })
       // Peringkat dulu, baru dipotong, supaya yang tersisa adalah lowongan paling relevan per sumber.
       .sort(byKeywordThenRelevance)
-      .slice(0, client.requiresCompany ? limit : limit * pages)
+    // STATUS UAT-047: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/ashby-discovery.test.ts) | E2E BELUM
+    // Sumber ATS: satu papan besar (bjakcareer, 157 judul "software engineer") tidak boleh mengisi seluruh batas per sumber.
+    const kept = client.requiresCompany ? capPerBoard(ranked, limit, perBoardCap(limit)) : ranked.slice(0, limit * pages)
     stat.afterFilter = kept.length
     stat.ms = Date.now() - s0
     collected.push(...kept)
