@@ -179,3 +179,24 @@ test('berkas: dua dropzone yang sama-sama berlabel "Choose a file or drop it her
   const targets = planFileTargets([file('applify_c_0', 'spl-dropzone-file-input-2'), file('applify_c_14', 'spl-dropzone-file-input-1')])
   assert.deepEqual(targets, [{ controlId: 'applify_c_0', kind: 'resume' }])
 })
+
+// UAT-026 (3 Des 2026, Grab Intern [GIP] - Tech Engineering): label yang kini dibaca ekstensi dari DOM asli
+// (extension tests/fixtures/smartrecruiters-grab-oneclick.flat.html). Dropzone "apply with resume" di atas tetap
+// berlabel ajakan, dropzone wajib berlabel judul bagian "Resume". CV harus masuk ke kolom Resume, bukan ke dropzone atas.
+test('UAT-026 berkas: dropzone berlabel "Resume" dipilih sebagai target CV, bukan dropzone "apply with resume" di atas', () => {
+  const file = (controlId: string, elementId: string, label: string) => ({
+    controlId,
+    kind: 'file' as const,
+    label,
+    groupLabel: '',
+    name: '',
+    placeholder: '',
+    elementId,
+  })
+  const targets = planFileTargets([
+    file('applify_c_0', 'spl-dropzone-file-input-2', 'Choose a file or drop it here Choose a file'),
+    file('applify_c_1', 'spl-dropzone-file-input-1', 'Resume'),
+  ])
+  assert.deepEqual(targets, [{ controlId: 'applify_c_1', kind: 'resume' }])
+})
+
