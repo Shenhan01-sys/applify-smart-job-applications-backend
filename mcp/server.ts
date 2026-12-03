@@ -192,7 +192,7 @@ export function buildServer(): McpServer {
     {
       title: 'Cari lowongan di satu sumber',
       description:
-        'Cari lowongan di satu sumber. Sumber ATS (greenhouse, lever, ashby, workable, smartrecruiters, breezy) wajib diberi `company` (slug papan karier).',
+        'Cari lowongan di satu sumber. Sumber ATS (greenhouse, lever, ashby, workable, smartrecruiters, breezy, teamtailor, manatal) wajib diberi `company` (slug papan karier).',
       inputSchema: {
         platform: z.string().describe('id sumber, mis. kalibrr, jobstreet, glints, greenhouse'),
         keywords: z.string().optional(),
