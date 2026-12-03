@@ -20,7 +20,8 @@ afterEach(() => {
   ;(aiPipelineService as any).generateAnswer = blockRealAI
 })
 
-const job = { title: 'Backend Engineer', company: 'Contoh PT', description: 'Bangun API.' }
+// Lowongan di luar negara pelamar supaya kartu sponsor visa ikut (UAT-049); lowongan lokal diuji di tests/country-bound-cards.test.ts.
+const job = { title: 'Backend Engineer', company: 'Contoh PT', description: 'Bangun API.', location: 'Singapore' }
 const role = (start: string, end: string | null, is_current = false) => ({ start_date: start, end_date: end, is_current })
 const years = (rows: Array<Record<string, any>>, settings: Record<string, any> = {}, profileRow: Record<string, any> | null = null) =>
   buildApprovalAnswers({ settings, profileRow, workExperiences: rows, profile: {}, job, now: NOW }).then((a) => a.find((x) => x.question.includes('Total pengalaman'))!)
@@ -157,7 +158,7 @@ test('prepareApprovalAnswers membaca work_experiences; gagal membaca = jawaban t
 
   db.failOn('work_experiences', 'select')
   const without = await prepareApprovalAnswers(db, { userId: 'u1', jobTitle: 'BE', company: 'C' })
-  assert.equal(without.length, 11)
+  assert.equal(without.length, 10, 'tanpa lowongan kartu sponsor visa tidak ikut (UAT-049)')
   const b = without.find((r) => r.question.includes('Total pengalaman'))!
   assert.equal(b.answer, '0', 'tanpa riwayat terbaca: perilaku lama, tidak ada hitungan')
 })

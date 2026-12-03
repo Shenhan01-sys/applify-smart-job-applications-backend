@@ -13,6 +13,7 @@ import {
   refreshPendingApprovals,
   sanitizeClientAnswers,
 } from '../../services/approval-answers.service.js'
+import { explainCountryBoundCards } from '../../services/approval-card-reasons.js'
 import { aiPipelineService } from '../../services/ai-pipeline.service.js'
 import { AiAccessError, aiGuardService, type AiGuardService } from '../../services/ai-guard.service.js'
 import { regenerateApprovalCoverLetter } from '../../services/approval-regenerate.service.js'
@@ -156,6 +157,16 @@ export async function approvalRoutes(
       request.log?.warn?.({ err: String((err as any)?.message ?? err) }, message)
     )
 
+  // STATUS UAT-049: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/country-bound-cards.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
+  // Kartu pribadi terikat negara (sponsor visa) diberi alasan, dan kartu lama yang tidak relevan dibuang dari tampilan.
+  // Dihitung saat dikirim ke layar, tidak disimpan (lihat services/approval-card-reasons.ts).
+  const explainCards = <T extends Record<string, any>>(request: FastifyRequest, db: any, userId: string, rows: T[]): Promise<T[]> =>
+    explainCountryBoundCards(db, userId, rows, (message, err) =>
+      request.log?.warn?.({ err: String((err as any)?.message ?? err) }, message)
+    )
+  const explainCard = async <T extends Record<string, any>>(request: FastifyRequest, db: any, userId: string, row: T): Promise<T> =>
+    row ? ((await explainCards(request, db, userId, [row]))[0] ?? row) : row
+
   // Get pending approvals for user
   app.get('/pending', async (request, reply) => {
     const userId = (request as any).user?.id
@@ -176,7 +187,7 @@ export async function approvalRoutes(
       return failServer(request, reply, error)
     }
 
-    return await refreshAnswers(request, db, userId, data || [])
+    return await explainCards(request, db, userId, await refreshAnswers(request, db, userId, data || []))
   })
 
   // Get single approval request
@@ -202,7 +213,7 @@ export async function approvalRoutes(
 
     // Hanya persetujuan yang masih bisa disetujui yang disegarkan; riwayat (approved, rejected, expired) dikembalikan apa adanya.
     if (data?.status === 'pending' && !(data.expires_at && Date.parse(String(data.expires_at)) <= Date.now())) {
-      return (await refreshAnswers(request, db, userId, [data]))[0]
+      return await explainCard(request, db, userId, (await refreshAnswers(request, db, userId, [data]))[0])
     }
     return data
   })
@@ -266,7 +277,7 @@ export async function approvalRoutes(
       return failServer(request, reply, existingErr)
     }
     if (existingRow) {
-      return existingRow
+      return await explainCard(request, supabase, userId, existingRow)
     }
 
     // resume_url kiriman klien diabaikan. CV diambil dari profil pengguna (bucket privat `resumes`).
@@ -356,7 +367,7 @@ export async function approvalRoutes(
       // dengan 200, bukan 500.
       const raced = await findPendingApproval(supabase, userId, cleanJobId)
       if (!raced.error && raced.data) {
-        return reply.status(200).send(raced.data)
+        return reply.status(200).send(await explainCard(request, supabase, userId, raced.data))
       }
       // Tidak ada pending aktif: slot indeks ditahan pending kedaluwarsa (status baru berubah saat disentuh).
       // Lepaskan lalu coba sisipkan sekali lagi. Kalah race lagi pada percobaan ini tetap membaca ulang pemenangnya.
@@ -367,7 +378,7 @@ export async function approvalRoutes(
           if (error && isUniqueViolationError(error)) {
             const again = await findPendingApproval(supabase, userId, cleanJobId)
             if (!again.error && again.data) {
-              return reply.status(200).send(again.data)
+              return reply.status(200).send(await explainCard(request, supabase, userId, again.data))
             }
           }
         }
@@ -381,7 +392,7 @@ export async function approvalRoutes(
     // TODO: Send Telegram notification if user has Telegram linked
     // await sendTelegramApprovalNotification(userId, data[0])
 
-    return data?.[0]
+    return data?.[0] ? await explainCard(request, supabase, userId, data[0]) : data?.[0]
   })
 
   // E2E-04: sinkronkan sunting / tulis ulang surat lamaran dari AIApplyModal ke persetujuan yang masih tertunda.
