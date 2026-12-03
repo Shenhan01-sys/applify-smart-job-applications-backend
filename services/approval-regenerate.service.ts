@@ -22,6 +22,11 @@ export class ApprovalNotFoundError extends Error {
 export class ApprovalExpiredError extends Error {
   readonly statusCode = 410
 }
+/** Anggaran waktu satu "Tulis ulang surat" (draf + satu percobaan ulang), sama dengan anggaran rantai AI bawaan. */
+const REGENERATE_BUDGET_MS = Number(process.env.AI_CHAIN_BUDGET_MS) > 0 ? Number(process.env.AI_CHAIN_BUDGET_MS) : 90_000
+/** Sisa waktu minimum untuk mencoba ulang; kurang dari ini, draf pertama dipakai dengan peringatan. */
+const REGENERATE_RETRY_MIN_MS = 15_000
+
 export class EmptyDraftError extends Error {
   readonly statusCode = 502
 }
@@ -45,6 +50,8 @@ export interface RegenerateAI {
     experienceYears?: number
     /** Durasi pengalaman yang masih salah pada percobaan sebelumnya, dilarang diulang. */
     avoidClaims?: string[]
+    /** Batas waktu bersama (epoch ms) untuk draf pertama dan percobaan ulang. */
+    deadlineAt?: number
   }): Promise<string>
   lastModelUsed?: string | null
 }
@@ -91,10 +98,14 @@ export async function regenerateApprovalCoverLetter(
   const storedAnswers: ApprovalAnswer[] | null = Array.isArray(row.answers) && row.answers.length > 0 ? row.answers : null
   const figureYears = (storedAnswers ? experienceYearsFromAnswers(storedAnswers) : null) ?? (await loadDeclaredYears(db, args.userId))
 
+  // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure-regenerate.test.ts) | E2E BELUM
+  // Satu batas waktu untuk draf pertama dan percobaan ulang, supaya tulis ulang tidak bisa memakan dua kali anggaran rantai AI.
+  const deadlineAt = Date.now() + REGENERATE_BUDGET_MS
   const draftOnce = async (avoidClaims?: string[]): Promise<string> => {
     let drafted: string
     try {
       drafted = await ai.regenerateCoverLetter({
+        deadlineAt,
         original: String(row.cover_letter ?? ''),
         instructions: cleanInstructions(args.instructions),
         jobTitle: row.job_title,
@@ -116,7 +127,8 @@ export async function regenerateApprovalCoverLetter(
   if (!coverLetter) throw new EmptyDraftError('AI returned an empty cover letter')
 
   let mismatches = figureYears !== null ? findExperienceMismatches(coverLetter, figureYears) : []
-  if (figureYears !== null && mismatches.length > 0) {
+  // Percobaan ulang hanya bila sisa anggaran masih cukup untuk satu panggilan model.
+  if (figureYears !== null && mismatches.length > 0 && deadlineAt - Date.now() > REGENERATE_RETRY_MIN_MS) {
     // Satu percobaan ulang, dengan durasi yang salah disebut di prompt. Bila percobaan ulang gagal atau kosong, draf
     // pertama tetap dipakai (dengan peringatan); galat percobaan ulang tidak boleh membuang surat yang sudah ada.
     try {

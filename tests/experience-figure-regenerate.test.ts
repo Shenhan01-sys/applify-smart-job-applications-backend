@@ -146,6 +146,9 @@ test('regenerate: model menulis "16 months" lalu "3 years" pada percobaan ulang:
   assert.equal(stored.needs_review, false, 'penanda kembali ke nilai dasar (jawaban profil yang yakin)')
   assert.deepEqual(out.answers, row.answers, 'jawaban yang dikembalikan ke layar sama dengan yang tersimpan')
   assert.equal(row.status, 'pending')
+  // Draf pertama dan percobaan ulang berbagi satu batas waktu, jadi tulis ulang tidak memakan dua kali anggaran rantai AI.
+  assert.equal(typeof calls[0].deadlineAt, 'number')
+  assert.equal(calls[1].deadlineAt, calls[0].deadlineAt, 'batas waktu yang sama untuk kedua panggilan')
 })
 
 test('regenerate: model tetap menulis "16 months" di kedua percobaan: peringatan dan catatan kartu, surat tetap tersimpan', async () => {
