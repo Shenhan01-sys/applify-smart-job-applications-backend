@@ -367,6 +367,7 @@ export async function extensionRoutes(app: FastifyInstance, opts: ExtensionRoute
           reason: typeof body.reason === 'string' ? body.reason : null,
           filledCount: typeof body.filledCount === 'number' ? body.filledCount : 0,
           filledFields: Array.isArray(body.filledFields) ? body.filledFields : [],
+          autoConsents: body.autoConsents,
           filesAttached: body.filesAttached,
           actionLog: body.actionLog,
           nextSteps: body.nextSteps,
