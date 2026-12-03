@@ -9,6 +9,7 @@ import {
   flagExperienceMismatch,
   loadDeclaredYears,
   prepareApprovalAnswers,
+  recomputeExperienceFlag,
   sanitizeClientAnswers,
 } from '../../services/approval-answers.service.js'
 import { aiPipelineService } from '../../services/ai-pipeline.service.js'
@@ -389,7 +390,7 @@ export async function approvalRoutes(
     const db = await getDb()
     const { data: existing, error: fetchError } = await db
       .from('approval_requests')
-      .select('id, status, expires_at, application_id')
+      .select('id, status, expires_at, application_id, answers')
       .eq('id', id)
       .eq('user_id', userId)
       .maybeSingle()
@@ -407,9 +408,20 @@ export async function approvalRoutes(
       return reply.status(410).send({ error: 'Approval request has expired', code: 'expired' })
     }
 
+    // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure-regenerate.test.ts) | E2E BELUM
+    // Surat disunting tangan: penanda angka pengalaman pada kartu dihitung ulang dari surat baru (catatan basi hilang,
+    // atau catatan baru muncul) dan disimpan bersama suratnya. Gagal menghitung tidak boleh menggagalkan penyimpanan surat.
+    const patch: Record<string, unknown> = { cover_letter: nextCoverLetter }
+    try {
+      const reflagged = await recomputeExperienceFlag(db, userId, existing.answers, nextCoverLetter)
+      if (reflagged && JSON.stringify(reflagged) !== JSON.stringify(existing.answers)) patch.answers = reflagged
+    } catch (e) {
+      request.log?.warn?.({ err: e }, 'experience flag recompute failed; cover letter saved without it')
+    }
+
     const { data: updated, error: updateError } = await db
       .from('approval_requests')
-      .update({ cover_letter: nextCoverLetter })
+      .update(patch)
       .eq('id', id)
       .eq('user_id', userId)
       .eq('status', 'pending')
@@ -785,13 +797,16 @@ export async function approvalRoutes(
 
     try {
       await guard.checkActionRateLimit(userId, 'ai_regenerate', '/api/approvals/:id/regenerate')
-      const { coverLetter, model, warnings } = await regenerateApprovalCoverLetter(await getDb(), aiPipelineService, {
+      // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure-regenerate.test.ts) | E2E BELUM
+      const { coverLetter, model, warnings, answers } = await regenerateApprovalCoverLetter(await getDb(), aiPipelineService, {
         userId,
         approvalId: id,
         instructions,
       })
-      // warnings: numbers added by the rewrite that the original letter did not have (shown on the approval screen).
-      return { success: true, cover_letter: coverLetter, model, warnings }
+      // warnings: numbers added by the rewrite that the original letter did not have, and an experience figure that
+      // still differs from the profile (shown on the approval screen). answers: the stored cards with the experience
+      // note recomputed from the new letter (BL-017), so the screen can drop a stale note without a reload.
+      return { success: true, cover_letter: coverLetter, model, warnings, answers }
     } catch (error: any) {
       if (error instanceof AiAccessError) {
         if (error.extra.retryAfterSec) reply.header('Retry-After', String(error.extra.retryAfterSec))
