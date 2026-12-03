@@ -1,9 +1,9 @@
 import { parseLeaseId, settleExtensionQueueRow, warnMissingLease } from './extension-lease.js'
 import crypto from 'crypto'
 import { classifyJobChannel, isLinkedInUrl, sanitizeHttpUrl } from './apply-channel.js'
-import { cleanLine, isSecretLabel, sanitizePendingQuestions, sanitizeSecretSkips } from './extension-planner.js'
+import { cleanLine, isExtHandoffKind, isSecretLabel, sanitizePendingQuestions, sanitizeSecretSkips } from './extension-planner.js'
 import { EXT_FILE_KINDS, type ExtFileKind } from './extension-file-targets.js'
-import { pageMatchesJob } from './page-host.js'
+import { isPortalHomeInsteadOfJob, pageMatchesJob } from './page-host.js'
 import type { GuardDb } from './queue-guard.js'
 import { RESOLVED_UNSENT_REASONS } from './approval-shared.js'
 import { DAILY_APPLY_LIMIT, COUNTED_ACTIONS, startOfUtcDay } from './rate-limit.service.js'
@@ -474,7 +474,9 @@ export async function authorizeExtensionSubmit(
   if (job && classifyJobChannel(job).manualOnly) {
     throw new ExtensionRunnerError(403, 'linkedin_manual_only', 'Lowongan LinkedIn wajib dikirim manual (bukan via ekstensi).')
   }
-  if (!pageMatchesJob(pageUrl, job).ok) {
+  // STATUS UAT-045: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-handoff-uat045.test.ts) | E2E BELUM
+  // Beranda portal (host sama, path `/`) juga ditolak: 3 Des 2026 tombol kirim ditekan di beranda Dealls.
+  if (!pageMatchesJob(pageUrl, job).ok || isPortalHomeInsteadOfJob(pageUrl, job)) {
     throw new ExtensionRunnerError(
       409,
       'page_mismatch',
@@ -855,6 +857,11 @@ export interface ReportRunInput {
   leaseId?: unknown
   awaitingUntil?: string | null
   loginUrl?: string | null
+  /**
+   * Langkah yang diserahkan ke pengguna saat ekstensi berhenti di tembok akun portal: `signup` (buat password akun),
+   * `login` (masuk), atau `profile` (lengkapi profil portal). Disimpan ke `details.handoff_kind` untuk teks kartu.
+   */
+  handoffKind?: unknown
   reason?: string | null
   filledCount?: number
   filledFields?: unknown
@@ -1033,6 +1040,8 @@ export async function reportExtensionRun(
     remaining_required: remaining,
     ...(awaitingUntilIso ? { awaiting_until: awaitingUntilIso } : {}),
     ...(cleanLoginUrl ? { login_url: cleanLoginUrl } : {}),
+    // STATUS UAT-045: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-handoff-uat045.test.ts) | E2E BELUM
+    ...(!sent && isExtHandoffKind(input.handoffKind) ? { handoff_kind: input.handoffKind } : {}),
     ...(stepsCount !== null ? { steps_count: stepsCount } : {}),
     ...(questions.length > 0 ? { questions, questions_pending: questions.length } : {}),
     ...(secretSkipped.length > 0 ? { secret_skipped: secretSkipped.map((q) => ({ key: q.key, label: q.label, required: q.required })) } : {}),
