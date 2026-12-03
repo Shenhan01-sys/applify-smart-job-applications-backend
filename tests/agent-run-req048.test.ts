@@ -36,7 +36,7 @@ function setup(replies: unknown[]) {
     extension_agent_runs: [],
   })
   const seen: ModelRequest[] = []
-  const clock = { t: Date.parse('2026-12-03T12:00:00Z') }
+  const clock = { t: Date.now() } // waktu nyata: token dari tokenApp juga memakai Date.now()
   const model = async (req: ModelRequest) => {
     seen.push(req)
     const next = replies.shift() ?? { tool: 'done', args: { outcome: 'failed', summary: 'habis' } }
