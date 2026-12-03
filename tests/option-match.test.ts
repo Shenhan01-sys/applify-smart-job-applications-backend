@@ -145,7 +145,7 @@ test('approval-answers: sponsor visa dengan nilai tak dikenal kosong dan wajib d
   const rows = await buildApprovalAnswers({
     settings: { first_name: 'A', last_name: 'B', phone_number: '+62811', current_city: 'Jogja', years_of_experience: '2', desired_salary: 1, notice_period: 30, require_visa: 'tidak tahu', linkedin_url: 'https://x.test', use_ai: false },
     profile: { email: 'a@b.test' },
-    job: { title: 'T', company: 'C', description: '' },
+    job: { title: 'T', company: 'C', description: '', location: 'Singapore' },
   })
   const visa = rows.find((r) => r.question.startsWith('Butuh sponsor visa'))!
   assert.equal(visa.answer, '')

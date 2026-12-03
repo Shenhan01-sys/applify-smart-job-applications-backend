@@ -11,7 +11,8 @@ afterEach(() => {
   ;(aiPipelineService as any).generateAnswer = async () => 'Jawaban AI uji.'
 })
 
-const job = { title: 'Backend Engineer', company: 'Contoh PT', description: 'Bangun API.' }
+// Lowongan di luar negara pelamar supaya kartu sponsor visa ikut (UAT-049); lowongan lokal diuji di tests/country-bound-cards.test.ts.
+const job = { title: 'Backend Engineer', company: 'Contoh PT', description: 'Bangun API.', location: 'Singapore' }
 const profile = { email: 'budi@contoh.test', skills: ['TypeScript'] }
 const row = (rows: Awaited<ReturnType<typeof buildApprovalAnswers>>, part: string) => {
   const r = rows.find((x) => x.question.includes(part))

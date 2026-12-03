@@ -1,0 +1,99 @@
+{
+  "_sumber": "Baris tabel jobs production (Supabase), dibaca read-only 4 Desember 2026. location dan workplace_type persis seperti di database. description untuk Artra utuh (71 karakter); yang lain dipotong di sekitar kalimat yang dipakai tes (ditandai excerpt).",
+  "artra": {
+    "id": "32f715e9-4878-4dcf-89f0-f56b809313b0",
+    "company": "PT Artra Intra Teknologi",
+    "location": "Indonesia, Remote",
+    "workplace_type": "remote",
+    "platform_source": "dealls",
+    "description": "QA Engineer [Internship for maternity leave] — PT Artra Intra Teknologi"
+  },
+  "elevenlabs": {
+    "id": "dbe3ab4b-b26b-4ee9-9d3d-e5566f60522d",
+    "company": "ElevenLabs",
+    "location": "Remote",
+    "workplace_type": "on-site",
+    "platform_source": "ashby",
+    "excerpt": true,
+    "description": "- Moving into a broader Revenue Operations, program management or enablement strategy role.\n\n\n\n\nLOCATION\n\nThis role is remote-first and ideally based on the East Coast of the US. The ability to operate in US Eastern (GMT-5, GMT-4) timezones is required. If you prefer, you can work from our office in New York.\n\n\nWe are an equal opportunity employer and d"
+  },
+  "insiderOne": {
+    "id": "68cd994e-9ff9-4939-8ac8-90bfb027dd1c",
+    "company": "Insider One",
+    "location": "Turkey",
+    "workplace_type": "remote",
+    "platform_source": "lever",
+    "excerpt": true,
+    "description": "Insider One is the #1 platform that brings everything marketing and customer engagement teams need in one place. Today, Insider One is powered by 1,500+ team members representing 50+ nationalities across 30+ offices, and trusted by 2000+ customers such as Samsung, Nike, Singapore Airlines, Nissan and Lenovo.\n\nAbout the role\nMost engineering teams have added AI to their workflow. A few have rebuilt their workflow around it. We are moving to the second group, and we are hiring engineers to build it with us."
+  },
+  "anthropicSf": {
+    "id": "46323618-2df2-401f-84f0-437de43329f4",
+    "company": "Anthropic",
+    "location": "Remote-Friendly (Travel-Required) | San Francisco, CA | Seattle, WA | New York City, NY",
+    "workplace_type": "remote",
+    "platform_source": "greenhouse",
+    "excerpt": true,
+    "description": "may require more time in our offices.\n Visa sponsorship: We do sponsor visas! However, we aren't able to successfully sponsor visas for every role and every candidate. But if we make you an offer, we will make every reasonable effort to get you a visa, and we retain an immigration lawyer to help with this.\n For roles performing"
+  },
+  "agodaSingapore": {
+    "id": "69e6a8b6-e7f0-4311-8be8-a2c78f14188a",
+    "company": "Agoda",
+    "location": "Singapore",
+    "workplace_type": "on-site",
+    "platform_source": "greenhouse",
+    "excerpt": true,
+    "description": "This role does not offer visa sponsorship or relocation assistance. Applicants must be Singapore citizens, Permanent Residents, or otherwise authorized to work in Singapore without employer sponsorship. \n Please review our Hiring Process Guidelines before your"
+  },
+  "samsaraRemoteUs": {
+    "id": "c266a088-371c-4226-bf33-ff653415d443",
+    "company": "Samsara",
+    "location": "Remote - US",
+    "workplace_type": "remote",
+    "platform_source": "greenhouse",
+    "excerpt": true,
+    "description": "del, or fully remotely. All offers of employment are contingent upon an individual’s ability to secure and maintain the legal right to work at the company and in the specified work location, if applicable."
+  },
+  "datadogJakarta": {
+    "id": "341b183b-b29c-4c82-b8aa-11a1e8a9efdb",
+    "company": "Datadog",
+    "location": "Jakarta, Indonesia",
+    "workplace_type": "on-site",
+    "platform_source": "greenhouse",
+    "excerpt": true,
+    "description": "Equal Opportunity at Datadog: \n Datadog is proud to offer equal employment opportunity to everyone regardless of race, color, ancestry, religion, sex, national origin, sexual orientation, age, citizenship, marital status, disability, gender identity, veteran status, and other cha"
+  },
+  "vidioJakarta": {
+    "id": "ba2d641c-6b85-4d6e-8f94-4509b437b0ab",
+    "company": "Vidio",
+    "location": "Jakarta Pusat, Indonesia",
+    "workplace_type": "hybrid",
+    "platform_source": "dealls",
+    "excerpt": true,
+    "description": "d other online promotional materials.\n• Sponsorship & Live Stream Design: Create specialized visual materials for sponsorship campaigns and Live Stream Ads, such as overlays, backgrounds, bumpers, and"
+  },
+  "nuansaYogyakarta": {
+    "id": "777a9307-2921-4551-8dd4-f6c3b365f74a",
+    "company": "Nuansa Edukasi Indonesia",
+    "location": "Yogyakarta, DI Yogyakarta",
+    "workplace_type": "on-site",
+    "platform_source": "jobstreet",
+    "excerpt": true,
+    "description": "o help you succeed in the classroom.\n8. Sponsorship for Further Study\nPossess every qualification but not the ESL teaching certificate? Don’t worry, we believe in developing people. That is why we wil"
+  },
+  "decathlonJakarta": {
+    "id": "81827a53-87ab-40d1-9807-1641617bf1b9",
+    "company": "Decathlon Indonesia",
+    "location": "South Jakarta, South Jakarta City, Indonesia",
+    "workplace_type": "on-site",
+    "platform_source": "workable",
+    "excerpt": true,
+    "description": "h BU leaders to advise decision-making on budgeting and performance.\n Eligible to work in Jakarta Selatan\n Bachelor's degree in Finance or Accounting is pre"
+  },
+  "applicant": {
+    "_sumber": "user_automation_settings dan profiles milik pemilik persetujuan Artra cac42502, dibaca 4 Desember 2026",
+    "country": "Indonesia",
+    "current_city": "Yogyakarta",
+    "require_visa": "No",
+    "profileLocation": "Yogyakarta dan Sekitarnya"
+  }
+}
