@@ -1,5 +1,6 @@
 import { countryFromLocation } from './applicant-fallbacks.js'
 
+// STATUS UAT-049: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/country-bound-questions.test.ts, tests/country-bound-cards.test.ts) | E2E BELUM
 /**
  * Pertanyaan pribadi yang terikat negara (UAT-049 / REQ-057): sponsor visa dan izin kerja. Kartunya hanya tampil di layar
  * persetujuan bila relevan, dan kartu yang tampil membawa alasannya. Fungsi murni: tanpa jaringan dan database.

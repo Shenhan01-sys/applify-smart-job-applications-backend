@@ -1,6 +1,7 @@
 import { COUNTRY_QUESTION, mergeProfileIntoSettings, type AnswersDb, type ApprovalAnswer } from './approval-answers.service.js'
 import { COUNTRY_BOUND_QUESTIONS, explainCountryBound } from './country-bound-questions.js'
 
+// STATUS UAT-049: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/country-bound-questions.test.ts, tests/country-bound-cards.test.ts) | E2E BELUM
 /**
  * Alasan di kartu pribadi yang terikat negara (UAT-049 / REQ-057). Kartu "Butuh sponsor visa?" hanya dibuat saat
  * persetujuan dibuat bila relevan (standardQuestions). Alasannya sendiri dihitung di sini, saat persetujuan dikirim ke

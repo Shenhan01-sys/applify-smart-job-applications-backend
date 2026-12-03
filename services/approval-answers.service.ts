@@ -94,6 +94,7 @@ export interface CountryBoundContext {
   applicantCountry: unknown
 }
 
+// STATUS UAT-049: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/country-bound-questions.test.ts, tests/country-bound-cards.test.ts) | E2E BELUM
 /**
  * Daftar kartu standar. Tanpa `ctx` semua kartu dikembalikan: dipakai penyegaran kartu tersimpan
  * (refreshApprovalAnswers), yang hanya menghitung ulang kartu yang sudah ada dan tidak pernah menambah kartu. Dengan
