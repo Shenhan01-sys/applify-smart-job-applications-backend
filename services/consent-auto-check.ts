@@ -77,3 +77,35 @@ export function dataProcessingConsentVerdict(text: unknown): DataConsentVerdict 
 /** Penanda pada aksi isian dan pada `autoConsents` hasil rencana: kartu Persetujuan menampilkan "dicentang otomatis: persetujuan pemrosesan data". */
 export const AUTO_CONSENT_KIND = 'data_processing' as const
 export type AutoConsentKind = typeof AUTO_CONSENT_KIND
+
+// STATUS UAT-058: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/consent-auto-check-uat058.test.ts) | E2E BELUM
+/**
+ * UAT-058: pertanyaan persetujuan yang SUDAH tercatat di `application_logs.details.questions` oleh percobaan lama (sebelum REQ-065) tetap
+ * menahan kartu Persetujuan ("Lengkapi semua jawaban dulu"), padahal perencana kini mencentangnya sendiri pada isi ulang berikutnya.
+ * Fungsi ini menilai satu pertanyaan tercatat dengan aturan yang sama dengan perencana (`dataProcessingConsentVerdict` atas teks kotak
+ * dan semua pengecualiannya) dan hanya benar bila perencana pasti mencentangnya: kontrol bernalar `consent` (kotak centang, radio satu
+ * pilihan, atau pilihan ya/tidak), wajib, dengan teks persetujuan pemrosesan data atau pemberitahuan privasi. Pertanyaan pemasaran,
+ * pihak ketiga, pernyataan kebenaran, syarat dan ketentuan, dan data sensitif tidak pernah benar di sini, jadi tetap ditanyakan.
+ * Berkas ini disalin byte demi byte ke frontend (`src/lib/consentAutoCheck.ts`); tes penjaganya memeriksa kesamaannya.
+ */
+const OPTION_YES_RE = /^(?:ya|iya|yes|y|ok|oke)\b|^(?:(?:saya|i|kami|we)\s+)?(?:setuju|menyetujui|agree|accept|menerima|bersedia|consent)\b/i
+const OPTION_NEGATION_RE = /\b(?:tidak|tak|bukan|belum|jangan|menolak|no|not|never|disagree|decline|don'?t|do not)\b/i
+const isYesOption = (o: string): boolean => OPTION_YES_RE.test(o.trim()) && !OPTION_NEGATION_RE.test(o)
+
+export function isAutoCheckedConsentQuestion(question: unknown): boolean {
+  if (!question || typeof question !== 'object') return false
+  const q = question as Record<string, unknown>
+  if (q.reason !== 'consent' || q.required === false) return false
+  const options = Array.isArray(q.options) ? q.options.filter((o): o is string => typeof o === 'string' && o.trim() !== '').map((o) => o.trim()) : []
+  // Bentuk yang sama dengan `autoConsentValue`: kotak centang, radio satu pilihan, atau radio/dropdown dua pilihan dengan tepat satu pilihan setuju.
+  const yesNoPair = options.length === 2 && options.filter(isYesOption).length === 1
+  if (q.kind === 'radio') {
+    if (options.length !== 1 && !yesNoPair) return false
+  } else if (q.kind === 'select') {
+    if (!yesNoPair) return false
+  } else if (q.kind !== 'check') {
+    return false
+  }
+  const text = [q.label, q.context, ...options].filter((t) => typeof t === 'string' && t !== '').join(' ')
+  return dataProcessingConsentVerdict(text).autoCheck
+}
