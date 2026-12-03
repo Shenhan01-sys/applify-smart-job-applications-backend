@@ -7,6 +7,7 @@ import {
   type GuardDb,
 } from './queue-guard.js'
 import { rateLimitService } from './rate-limit.service.js'
+import { triggerWorkerWake, type WorkerWakeTrigger } from './worker-wake.js'
 
 /** Bagian RateLimitService yang dipakai antrean apply (diganti di tes). */
 export interface PlatformLimiter {
@@ -73,6 +74,9 @@ function userJobPriority(jobType: unknown): number | undefined {
 /** Job type yang tidak punya handler di worker. */
 export class UnsupportedJobTypeError extends Error {}
 
+/** Job type yang dikerjakan worker (bukan ekstensi): baris baru bertipe ini membangunkan host worker tambahan. */
+const WORKER_WAKE_JOB_TYPES: ReadonlySet<string> = new Set([JOB.apply, JOB.emailApply, JOB.search])
+
 export class QueueService {
   /**
    * `client` hanya diisi di tes. Tanpa itu, klien Supabase milik server dimuat saat pertama dipakai
@@ -81,8 +85,24 @@ export class QueueService {
   constructor(
     private readonly client?: GuardDb,
     /** Tanpa `client` (produksi) dipakai rateLimitService. Dengan `client` tiruan tanpa limiter, batas platform dilewati. */
-    private readonly limiter: PlatformLimiter | null = client ? null : rateLimitService
+    private readonly limiter: PlatformLimiter | null = client ? null : rateLimitService,
+    /** Dipanggil sesudah baris untuk worker masuk antrean (REQ-054). Bawaan tidak melakukan apa-apa tanpa env host tambahan. */
+    private readonly wake: WorkerWakeTrigger = triggerWorkerWake
   ) {}
+
+// STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
+  /**
+   * Bangunkan host worker tambahan (InstaBox, Simular) tanpa menunggu. Dipanggil hanya setelah insert berhasil dan hanya
+   * untuk job type worker. Tidak pernah melempar dan tidak pernah memperlambat pemanggil: galat apa pun ditelan.
+   */
+  private wakeWorkers(jobType: string): void {
+    if (!WORKER_WAKE_JOB_TYPES.has(jobType)) return
+    try {
+      this.wake()
+    } catch {
+      // Host tambahan hanyalah bantuan; worker Railway tetap mengerjakan tugasnya.
+    }
+  }
 
   private async db(): Promise<GuardDb> {
     return this.client ?? ((await import('../api/index.js')).supabase as unknown as GuardDb)
@@ -108,6 +128,8 @@ export class QueueService {
       .single();
 
     if (error) throw new Error(`addScanJob failed: ${error.message}`);
+// STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
+    this.wakeWorkers(JOB.search);
     return { id: data.id };
   }
 
@@ -131,6 +153,8 @@ export class QueueService {
       .single();
 
     if (error) throw new Error(`addApplyJob failed: ${error.message}`);
+// STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
+    this.wakeWorkers(JOB.apply);
     return { id: data.id };
   }
 
@@ -227,6 +251,9 @@ export class QueueService {
       }
       throw new Error(`${jobType === JOB.extensionApply ? 'addApprovedExtensionApplyJob' : 'addApprovedApplyJob'} failed: ${error.message}`)
     }
+// STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
+    // Hanya kanal worker: tugas `extension_apply` diklaim ekstensi di browser pengguna, bukan host worker.
+    this.wakeWorkers(jobType)
     return { id: data.id };
   }
 
@@ -277,6 +304,8 @@ export class QueueService {
       .select()
 
     if (error) throw new Error(`addGenericJob failed: ${error.message}`);
+// STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
+    this.wakeWorkers(jobType)
     return data?.[0]
   }
 
