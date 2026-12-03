@@ -229,7 +229,7 @@ export function cityFromLocation(location: unknown): string | null {
   return parts[0]
 }
 
-// STATUS UAT-031: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
+// STATUS UAT-031: SELESAI | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
 /**
  * Nama kota untuk kotak cari kota (combobox pencarian): hanya kata kota, tanpa embel-embel wilayah. "Yogyakarta dan Sekitarnya"
  * dan "Greater Jakarta Area" tidak ada di daftar saran portal, jadi dicari "Yogyakarta" dan "Jakarta". Teks tanpa embel-embel

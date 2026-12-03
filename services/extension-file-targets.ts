@@ -65,7 +65,7 @@ function pick(candidates: Candidate[], hintRe: RegExp, nameRe: RegExp): Candidat
  * (perilaku lama `fileControlId`). Urutan hasil: resume, cover_letter, transcript, portfolio.
  */
 export function planFileTargets(controls: readonly FileControl[]): ExtFileTarget[] {
-  // STATUS UAT-034: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E BELUM
+  // STATUS UAT-034: SELESAI | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
   // Dropzone pengisian otomatis milik situs (pengurai CV SmartRecruiters "apply with resume", tidak wajib) tidak pernah menjadi
   // target berkas, juga bukan sebagai cadangan CV: CV masuk ke kolom CV yang wajib, bukan ke pengurai yang lalu membuka editor sendiri.
   let rest: Candidate[] = controls
@@ -90,7 +90,7 @@ export function planFileTargets(controls: readonly FileControl[]): ExtFileTarget
   take('portfolio', pick(rest, PORTFOLIO_HINT, PORTFOLIO_NAME))
 
   if (!resumeFound) {
-    // STATUS UAT-034: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E BELUM
+    // STATUS UAT-034: SELESAI | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
     // Kolom berkas yang wajib didahulukan atas yang opsional: CV yang tidak berlabel jelas masuk ke kolom yang memang menuntutnya.
     const usable = rest.filter((x) => !IMAGE_ONLY_NAME.test(x.text) && !IMAGE_ONLY_NAME.test(x.hint))
     const fallback = usable.find((x) => x.c.required === true) ?? usable[0] ?? null
@@ -101,7 +101,7 @@ export function planFileTargets(controls: readonly FileControl[]): ExtFileTarget
   return out
 }
 
-// STATUS UAT-034: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E BELUM
+// STATUS UAT-034: SELESAI | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
 const UPLOAD_RESTRICTION_RE =
   /^\(?\s*(?:(?:max(?:imum)?|maks(?:imal)?)\.?\s*)?(?:file\s+)?(?:size\s+)?(?:limit\s*:?\s*)?\d+(?:[.,]\d+)?\s*(?:kb|mb|gb)\b(?:\s+(?:size\s+)?(?:limit|max(?:imum)?))?\s*\)?\.?$|^(?:accepted|supported|allowed)\s+(?:file\s+)?(?:types?|formats?)\b/i
 

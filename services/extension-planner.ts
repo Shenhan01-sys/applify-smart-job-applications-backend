@@ -115,7 +115,7 @@ export interface SanitizedExtControl {
   toggle?: true
   /** Sakelar mode unggah berkas. Dikirim bersama `toggle`; sisi pengisi mengkliknya sebelum memasang CV. */
   cvSourceUpload?: true
-  // STATUS UAT-034: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E BELUM
+  // STATUS UAT-034: SELESAI | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
   /** Input file milik pembantu pengisian otomatis situs (pengurai CV, tidak wajib). Hanya untuk `file`; tidak pernah menjadi target CV. */
   autofillHelper?: true
   /** Batas dan format kolom teks dari halaman (terbatas). Hanya menjadi petunjuk prompt dan pemangkas nilai; `pattern` tidak pernah dijalankan di server. */
@@ -330,7 +330,7 @@ function sanitizeControlHints(rec: Record<string, unknown>, kind: ExtControlKind
     hints.toggle = true
     if (rec.cvSourceUpload === true) hints.cvSourceUpload = true
   }
-  // STATUS UAT-034: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E BELUM
+  // STATUS UAT-034: SELESAI | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
   if (rec.autofillHelper === true && kind === 'file') hints.autofillHelper = true
   if (kind === 'text' || kind === 'textarea') {
     const maxLength = boundedLength(rec.maxLength)
@@ -1261,7 +1261,7 @@ function directFactMatch(control: SanitizedExtControl, tokens: Record<string, st
   if (control.kind === 'checkbox' || control.kind === 'radio') return null
   // Nama institusi hanya dari tabel `education` (`planInstitutionAnswers`), tidak pernah dari kecocokan label di sini.
   if (isInstitutionControl(control)) return null
-  // STATUS UAT-031: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
+  // STATUS UAT-031: SELESAI | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
   // Combobox pencarian "Lokasi" atau "City" tanpa pilihan: teks bebas dari kota di profil (lalu dicocokkan sisi pengisi). Yang
   // diketik hanya nama kotanya ("Yogyakarta"), bukan "Yogyakarta dan Sekitarnya" yang tidak ada di daftar saran portal.
   if ((control.kind === 'select' && control.searchable === true) || (control.kind === 'text' && control.role === 'combobox')) {
@@ -1933,7 +1933,8 @@ export class ExtensionPlanner {
       return best?.answer
     }
 
-    // STATUS UAT-029/030/031: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
+    // STATUS UAT-031: SELESAI | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
+    // STATUS UAT-029/030: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
     // Jawaban tersimpan yang dilewati dicatat (label dan alasan saja, tanpa isi jawaban) supaya proses menunjukkan kenapa kolom itu tidak terisi.
     const skippedSavedAnswers: NonNullable<PlanExtensionResult['skippedSavedAnswers']> = []
     /** Kolom opsional yang sengaja dibiarkan kosong karena jawaban tersimpannya "N/A" atau bukan URL (lihat langkah 3a). */
@@ -2079,7 +2080,8 @@ export class ExtensionPlanner {
         else if (isNoLike(saved) && isChecked) addAction(c, false, 'saved')
         continue
       }
-      // STATUS UAT-029/030/031: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
+      // STATUS UAT-031: SELESAI | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
+      // STATUS UAT-029/030: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
       // Jawaban tersimpan hanya dipakai bila nilainya muat di kontrol ini: bukan "N/A", bukan kalimat di kolom URL atau kota,
       // bukan teks motivasi lowongan lain. Yang ditolak jatuh ke fakta, AI, atau pertanyaan; kolom opsional yang jawabannya
       // "N/A" atau bukan URL dibiarkan kosong (tidak diisi dan tidak ditanyakan).
@@ -2124,7 +2126,8 @@ export class ExtensionPlanner {
     promptSaved.forEach((entry, idx) => {
       const tok = `saved_answer_${idx + 1}`
       tokens[tok] = entry.answer
-      // STATUS UAT-029/030/031: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
+      // STATUS UAT-031: SELESAI | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
+      // STATUS UAT-029/030: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
       // Jawaban yang tidak pernah boleh dipakai ("N/A", surat minat lowongan lain, headline di label "city") tidak ditawarkan ke model:
       // model menulis jawaban baru untuk lowongan ini, bukan memilih token jawaban lama. Nomor token tidak bergeser.
       if (!savedAnswerFits({ kind: 'text', label: entry.label || entry.key, required: true }, entry.answer).ok) return
@@ -2342,7 +2345,8 @@ export class ExtensionPlanner {
               // Jawaban tersimpan berkonsep fakta pribadi tidak boleh pindah ke kolom yang konsepnya lain, bahkan kolom bebas.
               if (entryConcept && entryConcept !== sensitiveConcept(fieldLabel)) continue
               if (personal && !savedAnswerMayFillPersonalField({ label: fieldLabel, options: c.options }, entry)) continue
-              // STATUS UAT-029/030/031: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
+              // STATUS UAT-031: SELESAI | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
+              // STATUS UAT-029/030: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
               // Token jawaban tersimpan lewat model tunduk pada aturan muat yang sama dengan langkah 1.
               const tokenFit = c.kind === 'checkbox' ? null : savedAnswerFits(c, entry.answer)
               if (tokenFit && 'reason' in tokenFit) {
@@ -2463,13 +2467,13 @@ export class ExtensionPlanner {
         if (!c.required || c.checked === true || c.currentValue === 'true' || ((c.kind === 'radio' || c.kind === 'select') && c.currentValue)) continue
       } else if (!c.required && (c.currentValue || (!secret && c.kind === 'checkbox'))) continue
       if (secret && c.currentValue) continue
-      // STATUS UAT-036: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-smartrecruiters-uat036.test.ts) | E2E BELUM
+      // STATUS UAT-036: SELESAI | unit+integrasi LOLOS (tests/extension-planner-smartrecruiters-uat036.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
       // Combobox pencarian wajib yang sudah menampilkan pilihan dan tidak bertanda galat di halaman sudah terisi: tidak ditanyakan.
       // Ekstensi melaporkan teks ketikan tanpa pilihan sebagai kosong, jadi `currentValue` di sini adalah pilihan yang tampil. Tanpa
       // pengecualian ini select yang sudah terpilih (tidak diintip, jadi tanpa daftar pilihan) ditanyakan sebagai teks bebas (`free_text`).
       if (!secret && c.kind === 'select' && c.currentValue.trim() && !c.errorText && (c.role === 'combobox' || c.searchable === true)) continue
       let label = controlQuestionLabel(c)
-      // STATUS UAT-034: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E BELUM
+      // STATUS UAT-034: SELESAI | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
       // Petunjuk batas unggahan ("10MB size limit") bukan pertanyaan, juga bukan kolom wajib tanpa label.
       if (!secret && isUploadRestrictionText(label)) continue
       let reason = secret ? undefined : questionReason(c)
