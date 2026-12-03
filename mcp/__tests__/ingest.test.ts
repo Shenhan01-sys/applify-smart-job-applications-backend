@@ -163,3 +163,27 @@ test('baris lama dengan url halaman perusahaan: tidak diinsert ganda, external_u
   assert.equal(updates[0].id, `id:${oldUrl}`)
   assert.equal(updates[0].patch.external_url, 'https://job-boards.greenhouse.io/embed/job_app?for=datadog&token=7131726')
 })
+
+// STATUS REQ-059: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/ingest.test.ts) | E2E BELUM
+test('REQ-059: lowongan Teamtailor dan Manatal disimpan dengan external_url = alamat formulir dan from_ats true', async () => {
+  const { client, rows } = fakeSupabase({})
+  const s = await ingestJobs(client, [
+    rj({
+      id: 'tt1',
+      platform: 'teamtailor',
+      url: 'https://sdg.teamtailor.com/jobs/8819526-head-of-ai-hub',
+      apply_url: 'https://sdg.teamtailor.com/jobs/8819526-head-of-ai-hub/applications/new',
+    }),
+    rj({
+      id: 'mn1',
+      platform: 'manatal',
+      url: 'https://www.careers-page.com/mamikos/job/5WW994R',
+      apply_url: 'https://www.careers-page.com/mamikos/job/5WW994R/apply',
+    }),
+  ])
+  assert.equal(s.inserted, 2)
+  assert.deepEqual(rows.map((r) => [r.platform_source, r.from_ats, r.external_url]), [
+    ['teamtailor', true, 'https://sdg.teamtailor.com/jobs/8819526-head-of-ai-hub/applications/new'],
+    ['manatal', true, 'https://www.careers-page.com/mamikos/job/5WW994R/apply'],
+  ])
+})

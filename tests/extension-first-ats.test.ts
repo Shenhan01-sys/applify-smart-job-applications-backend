@@ -159,11 +159,12 @@ test('Greenhouse, Workable, Breezy, Teamtailor, Recruitee, Google Form, dan Port
     assert.equal(cls.extensionFirst, undefined, c.name)
     assert.equal(approvalDispatchTarget(cls), c.want, c.name)
   }
-  // Teamtailor tidak ada di daftar ATS publik: sebelum REQ-061 sudah situs eksternal berkanal ekstensi, dan tetap bukan bagian aturan ini.
+  // REQ-059: Teamtailor kini ATS publik (formulir tanpa login dan tanpa CAPTCHA terlihat): worker lebih dulu, bukan bagian aturan ini.
   const tt = classifyJobChannel({ platform_source: 'teamtailor', external_url: 'https://acme.teamtailor.com/jobs/5551234-backend-engineer' })
   assert.equal(tt.extensionFirst, undefined)
-  assert.equal(tt.channel, 'external_web')
-  assert.equal(tt.autoWorkerSupported, false)
+  assert.equal(tt.channel, 'public_ats')
+  assert.equal(tt.autoWorkerSupported, true)
+  assert.equal(approvalDispatchTarget(tt), 'worker')
 })
 
 test('host mirip dan subdomain lain tidak lolos: pencocokan nama host persis', () => {

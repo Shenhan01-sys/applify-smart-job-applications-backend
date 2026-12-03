@@ -1,0 +1,38 @@
+[
+  {
+    "id": 191058,
+    "label": "Full Name",
+    "slug": "full_name",
+    "is_required": true,
+    "display_type": "text",
+    "type": "char",
+    "field_category": "candidate_field"
+  },
+  {
+    "id": 191059,
+    "label": "Email",
+    "slug": "email",
+    "is_required": true,
+    "display_type": "text",
+    "type": "char",
+    "field_category": "candidate_field"
+  },
+  {
+    "id": 191060,
+    "label": "Phone",
+    "slug": "phone_number",
+    "is_required": true,
+    "display_type": "text",
+    "type": "char",
+    "field_category": "candidate_field"
+  },
+  {
+    "id": 191062,
+    "label": "Resume",
+    "slug": "",
+    "is_required": true,
+    "display_type": "",
+    "type": "char",
+    "field_category": "resume"
+  }
+]

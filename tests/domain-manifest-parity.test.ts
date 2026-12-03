@@ -122,8 +122,9 @@ test('J5-06 & J5-02: /uji-portal diklasifikasikan worker non-ekstensi dan situs 
   assert.equal(unknown.extensionSupported, false)
   assert.equal(routesToExtension(unknown), false)
 
-  const teamtailor = classifyJobChannel({ platform_source: 'other', external_url: 'https://acme.teamtailor.com/jobs/123' })
-  assert.equal(teamtailor.channel, 'external_web')
-  assert.equal(teamtailor.extensionSupported, true)
-  assert.equal(routesToExtension(teamtailor), true)
+  // REQ-059: Teamtailor pindah ke ATS publik (worker lebih dulu). Contoh host ATS yang hanya bisa diisi ekstensi: Pinpoint.
+  const pinpoint = classifyJobChannel({ platform_source: 'other', external_url: 'https://acme.pinpointhq.com/en/postings/6fc547ee-7139-41eb-92c8-add28d89e8c5' })
+  assert.equal(pinpoint.channel, 'external_web')
+  assert.equal(pinpoint.extensionSupported, true)
+  assert.equal(routesToExtension(pinpoint), true)
 })

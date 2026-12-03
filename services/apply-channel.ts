@@ -109,6 +109,11 @@ const PUBLIC_ATS_PLATFORMS = new Set([
   'recruitee',
   'breezy',
   'bamboohr',
+  // STATUS REQ-059: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/apply-channel-req059.test.ts) | E2E BELUM
+  // Teamtailor dan Manatal: formulir publik tanpa login dan tanpa CAPTCHA terlihat; worker lebih dulu, ekstensi cadangan
+  // (decideApprovalDispatch mengalihkan ke ekstensi bila worker pernah tertahan CAPTCHA). Domainnya di shared/domains.json.
+  'teamtailor',
+  'manatal',
 ])
 
 const IGNORED_EMAIL_LOCAL = new Set([
