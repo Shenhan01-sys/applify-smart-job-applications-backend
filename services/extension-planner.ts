@@ -2004,10 +2004,20 @@ export class ExtensionPlanner {
       if (c.repeaterIndex !== undefined && c.repeaterIndex > educationRowCount && inEducationSection) noAiControlIds.add(c.controlId)
     }
 
+    // STATUS UAT-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E BELUM
+    // IPK yang dipecah jadi dua kolom (nilai dan skala, Dealls): tiap kolom dijawab sendiri-sendiri, bukan "3.79/4.00" di keduanya.
+    const gpaParts = splitGpaControls(
+      fillable.map((c) => ({ controlId: c.controlId, kind: c.kind, question: controlQuestionLabel(c), elementId: c.elementId, name: c.name, placeholder: c.placeholder }))
+    )
+    const profileHasGpa = (Array.isArray(educationRows) ? educationRows : []).some((r: any) => r?.gpa !== null && r?.gpa !== undefined && String(r.gpa).trim() !== '')
     // 1. Jawaban tersimpan pengguna (`user_form_answers`) selalu menang pertama. Putaran kedua melewatkannya: nilai
     //    tersimpan sudah dicoba dan tidak menempel di halaman. Persetujuan dan opt-in pemasaran tidak pernah diisi dari sini.
     for (const c of isRetry ? [] : fillable) {
       if (plannedControlIds.has(c.controlId)) continue
+      // STATUS UAT-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E BELUM
+      // Kolom IPK yang dipecah (nilai / skala) berlabel sama, jadi satu jawaban tersimpan ("3.79") akan masuk ke keduanya.
+      // Bila IPK ada di profil, kedua kolom dijawab langkah 1c dari tabel `education`, bukan dari jawaban tersimpan.
+      if (profileHasGpa && gpaParts.has(c.controlId)) continue
       if (noAiControlIds.has(c.controlId) && (institutionPlan.get(c.controlId)?.repeated ?? true)) continue
       if (isGuardedCheckbox(c)) {
         // Persetujuan: hanya jawaban pengguna (panel atau kartu) untuk persetujuan ini, dan hanya bila tegas setuju.
@@ -2098,11 +2108,6 @@ export class ExtensionPlanner {
     const gpaFacts: GpaFacts | null = tokens.gpa_value
       ? { value: tokens.gpa_value, scale: Number(tokens.gpa_scale) || 4, ongoing: tokens.education_ongoing === 'true' }
       : null
-    // STATUS UAT-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E BELUM
-    // IPK yang dipecah jadi dua kolom (nilai dan skala, Dealls): tiap kolom dijawab sendiri-sendiri, bukan "3.79/4.00" di keduanya.
-    const gpaParts = splitGpaControls(
-      fillable.map((c) => ({ controlId: c.controlId, kind: c.kind, question: controlQuestionLabel(c), elementId: c.elementId, name: c.name, placeholder: c.placeholder }))
-    )
     // 1c. Pertanyaan pendidikan yang membedakan selesai dari berjalan ("gelar pertama selesai sebelum/sesudah tahun X",
     //     "pendidikan tertinggi yang diselesaikan"). Dijawab dari tabel `education` atau, bila datanya tidak cukup
     //     (gelar berjalan tanpa tahun lulus, jenjang tak dikenal), dilepas dari model dan menjadi pertanyaan untuk pengguna.

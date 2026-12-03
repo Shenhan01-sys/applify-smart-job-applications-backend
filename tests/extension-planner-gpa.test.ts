@@ -159,6 +159,17 @@ test('UAT-018 planner: IPK dua kolom Dealls: nilai "3.79", skala "4.00", fakta, 
   assert.ok(!modelSawControl(requests, 'gv') && !modelSawControl(requests, 'gm'), 'kolom IPK tidak boleh dikirim ke model')
 })
 
+test('UAT-018 planner: jawaban tersimpan "3.79" dari kartu tidak masuk ke kolom skala; kedua kolom dari tabel education', async () => {
+  // Kartu BCA (3 Des 2026) meminta "What is your latest GPA/IPK?" lalu menyimpan jawaban per label. Dua kolom berlabel sama.
+  const { byId } = await runPlanner({
+    education: [EDU()],
+    controls: [VALUE_CTL, SCALE_CTL],
+    answers: [{ question_key: 'what is your latest gpa ipk', question_label: QUESTION, answer: '3.79' }],
+  })
+  assert.equal(byId.gv.value, '3.79')
+  assert.equal(byId.gm.value, '4.00')
+})
+
 test('UAT-018 planner: urutan terbalik, penanda skala dari name, dan skala tersimpan 5 menjadi "5.00"', async () => {
   const { byId } = await runPlanner({
     education: [EDU({ gpa: 4.5, max_gpa: 5, is_current: false })],
