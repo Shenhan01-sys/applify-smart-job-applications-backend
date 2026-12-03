@@ -2463,6 +2463,11 @@ export class ExtensionPlanner {
         if (!c.required || c.checked === true || c.currentValue === 'true' || ((c.kind === 'radio' || c.kind === 'select') && c.currentValue)) continue
       } else if (!c.required && (c.currentValue || (!secret && c.kind === 'checkbox'))) continue
       if (secret && c.currentValue) continue
+      // STATUS UAT-036: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-smartrecruiters-uat036.test.ts) | E2E BELUM
+      // Combobox pencarian wajib yang sudah menampilkan pilihan dan tidak bertanda galat di halaman sudah terisi: tidak ditanyakan.
+      // Ekstensi melaporkan teks ketikan tanpa pilihan sebagai kosong, jadi `currentValue` di sini adalah pilihan yang tampil. Tanpa
+      // pengecualian ini select yang sudah terpilih (tidak diintip, jadi tanpa daftar pilihan) ditanyakan sebagai teks bebas (`free_text`).
+      if (!secret && c.kind === 'select' && c.currentValue.trim() && !c.errorText && (c.role === 'combobox' || c.searchable === true)) continue
       let label = controlQuestionLabel(c)
       // STATUS UAT-034: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E BELUM
       // Petunjuk batas unggahan ("10MB size limit") bukan pertanyaan, juga bukan kolom wajib tanpa label.
