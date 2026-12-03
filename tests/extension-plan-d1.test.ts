@@ -178,7 +178,7 @@ test('dropdown kustom biasa tanpa pilihan (bukan pencarian) tetap select dengan 
 
 // ---------- Persetujuan dan opt-in pemasaran ----------
 
-test('persetujuan: syarat dan privasi wajib menjadi pertanyaan consent dan tidak pernah dicentang tahap tersimpan, fakta, atau AI', async () => {
+test('persetujuan: syarat wajib menjadi pertanyaan consent dan tidak pernah dicentang tahap tersimpan atau AI; kebijakan privasi wajib dicentang otomatis (REQ-065)', async () => {
   const controls = [
     base({ controlId: 'k1', kind: 'checkbox', inputType: 'checkbox', label: 'Saya setuju dengan Syarat dan Ketentuan' }),
     base({ controlId: 'k2', kind: 'checkbox', inputType: 'checkbox', label: 'I have read the Privacy Policy' }),
@@ -191,12 +191,12 @@ test('persetujuan: syarat dan privasi wajib menjadi pertanyaan consent dan tidak
     ],
     aiText: ai({ controlId: 'k1', value: true }, { controlId: 'k2', value: true }, { controlId: 'k3', value: 'ya' }),
   })
-  assert.deepEqual(res.actions, [])
+  // k2 (kebijakan privasi, wajib, tanpa jawaban pengguna) dicentang otomatis oleh aturan REQ-065; jawaban AI tidak dipakai.
+  assert.deepEqual(res.actions, [{ controlId: 'k2', kind: 'checkbox', value: true, source: 'fact', autoConsent: 'data_processing' }])
   assert.deepEqual(
     res.pendingQuestions.map((q) => [q.label, q.kind, q.required, q.reason]),
     [
       ['Saya setuju dengan Syarat dan Ketentuan', 'check', true, 'consent'],
-      ['I have read the Privacy Policy', 'check', true, 'consent'],
       ['I agree to the terms', 'check', true, 'consent'],
     ]
   )

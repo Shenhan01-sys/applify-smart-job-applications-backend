@@ -64,7 +64,7 @@ const q2Control = (over: Record<string, unknown> = {}) =>
   base({ controlId: 'rg_8', kind: 'radio', inputType: 'radio', label: Q2_LABEL, groupLabel: Q2_LABEL, options: ['YES', 'NO'], ...over })
 
 type PlanReply = {
-  actions: Array<{ controlId: string; kind: string; value: unknown; source: string }>
+  actions: Array<{ controlId: string; kind: string; value: unknown; source: string; autoConsent?: string }>
   pendingQuestions: Array<{ key: string; label: string; kind: string; reason?: string; options?: string[] }>
 }
 
@@ -116,25 +116,26 @@ async function setup(opts: { aiText?: string } = {}) {
 
 const keyOf = (reply: PlanReply, label: string) => reply.pendingQuestions.find((q) => q.label === label)?.key ?? ''
 const summary = (reply: PlanReply) => reply.actions.map((a) => [a.controlId, a.value, a.source])
+// REQ-065 (4 Des 2026): Q1 ("... processing and using my personal data for recruitment purposes") adalah persetujuan pemrosesan data wajib
+// yang dicentang otomatis bila pengguna belum menjawabnya; aksi itu bertanda `autoConsent`. Tes jalur jawaban pengguna memeriksa aksi
+// pengguna saja, jadi aksi otomatis disaring.
+const userApplied = (reply: Pick<PlanReply, 'actions'>) => summary({ ...reply, actions: reply.actions.filter((a) => !a.autoConsent) } as PlanReply)
 const BOTH_APPLIED = [
   ['rg_7', Q1_OPTION, 'saved'],
   ['rg_8', 'YES', 'saved'],
 ]
 
-test('P01: pertama kali Q1 (radio satu pilihan) dan Q2 (YA/TIDAK) menjadi pertanyaan persetujuan; model tidak menjawabnya', async () => {
+test('P01: pertama kali Q1 (persetujuan pemrosesan data, radio satu pilihan) dicentang otomatis (REQ-065); Q2 (YA/TIDAK, termasuk pemeriksaan latar belakang) tetap pertanyaan persetujuan; model tidak menjawabnya', async () => {
   const { planFor } = await setup()
   const first = await planFor(APPROVAL, [q1Control(), q2Control()])
-  assert.deepEqual(first.actions, [])
-  assert.deepEqual(first.pendingQuestions.map((q) => [q.label, q.kind, q.reason]), [
-    [Q1_LABEL, 'radio', 'consent'],
-    [Q2_LABEL, 'radio', 'consent'],
-  ])
+  assert.deepEqual(first.actions, [{ controlId: 'rg_7', kind: 'radio', value: Q1_OPTION, source: 'fact', autoConsent: 'data_processing' }])
+  assert.deepEqual(first.pendingQuestions.map((q) => [q.label, q.kind, q.reason]), [[Q2_LABEL, 'radio', 'consent']])
 })
 
 test('H3: kunci yang dilaporkan sama dengan kunci panel dan perencana; kunci terikat Q1 dan Q2 berbeda, muat 200 karakter, tanpa saling menimpa', async () => {
   const { planFor } = await setup()
   const first = await planFor(APPROVAL, [q1Control(), q2Control()])
-  assert.equal(keyOf(first, Q1_LABEL), questionKey(Q1_LABEL))
+  assert.equal(keyOf(first, Q1_LABEL), '', 'Q1 dicentang otomatis (REQ-065), jadi tidak dilaporkan sebagai pertanyaan')
   assert.equal(keyOf(first, Q2_LABEL), questionKey(Q2_LABEL))
   const k1 = consentAnswerKey(APPROVAL, questionKey(Q1_LABEL))
   const k2 = consentAnswerKey(APPROVAL, questionKey(Q2_LABEL))
@@ -176,7 +177,7 @@ test('H2: jawaban panel untuk Q1 (pilihan) dan Q2 (YES) memenuhi isi ulang berik
 test('H1: jawaban kartu lama (bank umum, kunci tanpa awalan, ditulis sesudah persetujuan dibuat) memenuhi isi ulang persetujuan ini', async () => {
   const { planFor, legacyCardAnswer } = await setup()
   const first = await planFor(APPROVAL, [q1Control(), q2Control()])
-  legacyCardAnswer({ key: keyOf(first, Q1_LABEL), label: Q1_LABEL }, Q1_OPTION)
+  legacyCardAnswer({ key: questionKey(Q1_LABEL), label: Q1_LABEL }, Q1_OPTION)
   legacyCardAnswer({ key: keyOf(first, Q2_LABEL), label: Q2_LABEL }, 'YES')
   const after = await planFor(APPROVAL, [q1Control(), q2Control()])
   assert.deepEqual(summary(after), BOTH_APPLIED)
@@ -254,8 +255,9 @@ test('jawaban persetujuan tidak dipakai untuk persetujuan lain: baris terikat be
   legacyCardAnswer({ key: questionKey(Q2_LABEL), label: Q2_LABEL }, 'YES')
   assert.deepEqual(summary(await planFor(APPROVAL, [q1Control(), q2Control()])), BOTH_APPLIED)
   const other = await planFor(OTHER_APPROVAL, [q1Control(), q2Control()])
-  assert.deepEqual(other.actions, [])
-  assert.deepEqual(other.pendingQuestions.map((q) => q.label), [Q1_LABEL, Q2_LABEL])
+  assert.deepEqual(userApplied(other), [], 'jawaban pengguna untuk persetujuan lain tidak dipakai')
+  assert.deepEqual(other.actions.filter((a) => a.autoConsent).map((a) => a.controlId), ['rg_7'], 'Q1 dicentang otomatis (REQ-065), bukan dari jawaban lama')
+  assert.deepEqual(other.pendingQuestions.map((q) => q.label), [Q2_LABEL])
 })
 
 test('baris bank umum tanpa waktu, atau planner tanpa waktu pembuatan persetujuan, tidak pernah memilih persetujuan', async () => {
@@ -264,14 +266,14 @@ test('baris bank umum tanpa waktu, atau planner tanpa waktu pembuatan persetujua
     { user_id: USER_ID, question_key: questionKey(Q2_LABEL), question_label: Q2_LABEL, answer: 'YES' },
     { user_id: USER_ID, question_key: questionKey(Q1_LABEL), question_label: Q1_LABEL, answer: Q1_OPTION }
   )
-  // Baris tanpa `updated_at` tidak bisa dibuktikan milik persetujuan ini: Q1 tetap pertanyaan.
-  assert.deepEqual(summary(await planFor(APPROVAL, [q1Control()])), [])
+  // Baris tanpa `updated_at` tidak bisa dibuktikan milik persetujuan ini: tidak dihitung jawaban pengguna (Q1 hanya dicentang otomatis, REQ-065).
+  assert.deepEqual(userApplied(await planFor(APPROVAL, [q1Control()])), [])
   // Q2 (bukan kotak persetujuan satu pilihan): jawaban umum tanpa waktu juga tidak memilih pilihan setuju.
   assert.deepEqual(summary(await planFor(APPROVAL, [q2Control()])), [])
-  // Perencana dipanggil langsung tanpa persetujuan: tidak pernah memilih.
+  // Perencana dipanggil langsung tanpa persetujuan: tidak pernah memilih dari jawaban tersimpan.
   const planner = new ExtensionPlanner(async () => ({ model: 'm', text: '{"actions":[]}' }), () => NOW.getTime())
   const direct = await planner.planForm({ db: store.db, userId: USER_ID, jobId: 'job-amartha', pageUrl: PAGE, rawControls: [q1Control(), q2Control()] })
-  assert.deepEqual(direct.actions, [])
+  assert.deepEqual(userApplied(direct as any), [])
 })
 
 test('model tidak pernah menjawab pertanyaan YES/NO persetujuan, dan jawaban pengguna yang bukan persetujuan tetap lewat jalur biasa', async () => {

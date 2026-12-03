@@ -155,15 +155,16 @@ test('isCountryCodeSelect: "nama negara +kode" dikenali; label biasa dan non-sel
   assert.equal(isCountryCodeSelect({ ...base, label: 'Country', currentValue: 'Afghanistan +93' }), true, 'nilai terpilih ikut dibaca')
 })
 
-test('kotak persetujuan pemrosesan data pribadi (label 300 huruf pertama, tanpa kata "privacy") tidak pernah dicentang dan menjadi pertanyaan persetujuan', async () => {
+test('kotak persetujuan pemrosesan data pribadi (label 300 huruf pertama, tanpa kata "privacy") dikenali sebagai persetujuan dan dicentang otomatis (REQ-065), bukan oleh model', async () => {
   assert.ok(!/privacy/i.test(CONSENT_LABEL), 'label terpotong sebelum kata privacy: pengenalan harus bertumpu pada "personal data"')
   const controls = [{ controlId: 'applify_c_16', kind: 'checkbox', label: CONSENT_LABEL, required: true, inputType: 'checkbox' }]
-  const { res, byId } = await plan({ jobId: 'job-sr-consent', controls, ai: { actions: [{ controlId: 'applify_c_16', value: true }] } })
-  assert.ok(!('applify_c_16' in byId), JSON.stringify(res.actions))
-  assert.equal(res.pendingQuestions.length, 1)
-  assert.equal(res.pendingQuestions[0].reason, 'consent')
-  assert.equal(res.pendingQuestions[0].required, true)
-  assert.match(res.pendingQuestions[0].label, /^Please be informed/)
+  // Model diam: hanya aturan REQ-065 yang mencentang. Sebelum REQ-065 kotak ini menjadi pertanyaan `consent`.
+  const { res, byId } = await plan({ jobId: 'job-sr-consent', controls, ai: { actions: [] } })
+  assert.equal(byId.applify_c_16?.value, true, JSON.stringify(res.actions))
+  assert.equal(byId.applify_c_16?.source, 'fact')
+  assert.equal(byId.applify_c_16?.autoConsent, 'data_processing')
+  assert.equal(res.pendingQuestions.length, 0, JSON.stringify(res.pendingQuestions))
+  assert.match(res.autoConsents?.[0]?.label ?? '', /^Please be informed/)
 })
 
 test('berkas: dua dropzone yang sama-sama berlabel "Choose a file or drop it here" menghasilkan satu target CV (yang pertama)', () => {

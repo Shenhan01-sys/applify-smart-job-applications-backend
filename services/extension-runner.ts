@@ -640,6 +640,30 @@ export function sanitizeFilledFields(raw: unknown): FilledField[] {
   return out
 }
 
+// STATUS REQ-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-auto-consent-report-req065.test.ts) | E2E BELUM
+export interface AutoConsentRecord {
+  label: string
+  kind: 'data_processing'
+}
+const MAX_AUTO_CONSENTS = 20
+
+/**
+ * `autoConsents` kiriman ekstensi (diteruskan dari hasil rencana `/plan`) -> `details.auto_consents`: persetujuan pemrosesan data
+ * pribadi wajib yang dicentang otomatis (REQ-065). Hanya label (dipotong 300 karakter) dan jenis `data_processing`; kunci lain dibuang.
+ * Kartu Persetujuan menampilkannya sebagai "dicentang otomatis: persetujuan pemrosesan data".
+ */
+export function sanitizeAutoConsents(raw: unknown): AutoConsentRecord[] {
+  if (!Array.isArray(raw)) return []
+  const out: AutoConsentRecord[] = []
+  for (const item of raw) {
+    if (out.length >= MAX_AUTO_CONSENTS) break
+    if (!isRecord(item) || item.kind !== 'data_processing') continue
+    const label = cleanLine(item.label, 300)
+    if (label && !out.some((o) => o.label === label)) out.push({ label, kind: 'data_processing' })
+  }
+  return out
+}
+
 function fieldsByKind(fields: FilledField[]): Record<FilledFieldKind, number> {
   const counts: Record<FilledFieldKind, number> = { text: 0, select: 0, check: 0, upload: 0 }
   for (const f of fields) counts[f.kind] += 1
@@ -865,6 +889,8 @@ export interface ReportRunInput {
   reason?: string | null
   filledCount?: number
   filledFields?: unknown
+  /** REQ-065: persetujuan pemrosesan data yang dicentang otomatis, dari `autoConsents` hasil rencana. Disimpan ke `details.auto_consents`. */
+  autoConsents?: unknown
   /** Berkas yang terpasang: `{ resume, cover_letter, transcript, portfolio }` (boolean), disimpan ke `details.documents_attached`. */
   filesAttached?: unknown
   /** Catatan audit per aksi pengisian dari ekstensi, disimpan ke `details.action_log` (tanpa nilai isian). */
@@ -997,6 +1023,7 @@ export async function reportExtensionRun(
   })()
 
   const filledFields = awaitingLogin ? [] : sanitizeFilledFields(input.filledFields)
+  const autoConsents = awaitingLogin ? [] : sanitizeAutoConsents(input.autoConsents)
   const questions = sent || awaitingLogin ? [] : sanitizePendingQuestions(input.questions)
   // Kontrol rahasia dicatat terpisah (label saja): `details.questions` hanya berisi yang bisa dijawab di Applify.
   const secretSkipped = sent || awaitingLogin ? [] : sanitizeSecretSkips(input.questions)
@@ -1037,6 +1064,7 @@ export async function reportExtensionRun(
     fields_filled: filledCount,
     fields_by_kind: fieldsByKind(filledFields),
     filled_fields: filledFields,
+    ...(autoConsents.length > 0 ? { auto_consents: autoConsents } : {}),
     remaining_required: remaining,
     ...(awaitingUntilIso ? { awaiting_until: awaitingUntilIso } : {}),
     ...(cleanLoginUrl ? { login_url: cleanLoginUrl } : {}),
