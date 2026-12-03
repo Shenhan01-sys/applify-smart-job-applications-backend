@@ -363,6 +363,7 @@ export async function extensionRoutes(app: FastifyInstance, opts: ExtensionRoute
           leaseId: body.lease_id,
           awaitingUntil: typeof body.awaitingUntil === 'string' ? body.awaitingUntil : null,
           loginUrl: typeof body.loginUrl === 'string' ? body.loginUrl : null,
+          handoffKind: body.handoffKind,
           reason: typeof body.reason === 'string' ? body.reason : null,
           filledCount: typeof body.filledCount === 'number' ? body.filledCount : 0,
           filledFields: Array.isArray(body.filledFields) ? body.filledFields : [],

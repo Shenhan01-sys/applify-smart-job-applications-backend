@@ -17,6 +17,7 @@ import { matchOptionForQuestion, matchOptionStrict, normalizeOptionText } from '
 import { AMBIGUOUS_SKILL_TOKENS, hasWholeToken, synonymsOf } from './skill-tokens.js'
 import { checkEssayGrounding } from './essay-grounding.js'
 import { salaryTokenAllowedForField } from './salary-currency.js'
+import { isPortalHomeInsteadOfJob } from './page-host.js'
 import {
   degreeOptionFor,
   degreeQuestionOutcome,
@@ -165,7 +166,27 @@ export function sanitizePlannerPageContext(raw: {
   }
 }
 
-export type ExtBlockerReason = 'ai_prohibited' | 'captcha_blocked' | 'closed_posting' | 'auth_required'
+// STATUS UAT-045: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-handoff-uat045.test.ts) | E2E BELUM
+/**
+ * `profile_incomplete`: portal meminta profil dilengkapi sebelum lamaran lanjut (Dealls `/onboarding` sesudah daftar).
+ * `off_job_page`: tab berada di beranda portal, bukan di halaman lowongan. Keduanya berhenti tanpa isian dan tanpa klik.
+ */
+export type ExtBlockerReason =
+  | 'ai_prohibited'
+  | 'captcha_blocked'
+  | 'closed_posting'
+  | 'auth_required'
+  | 'profile_incomplete'
+  | 'off_job_page'
+
+/**
+ * Langkah akun portal yang diserahkan ke pengguna. `signup`: portal meminta akun baru (password + ketik ulang password).
+ * `login`: portal meminta masuk. `profile`: portal meminta profil dilengkapi. Applify tidak pernah mengetik password.
+ */
+export type ExtHandoffKind = 'signup' | 'login' | 'profile'
+export const EXT_HANDOFF_KINDS: readonly ExtHandoffKind[] = ['signup', 'login', 'profile']
+export const isExtHandoffKind = (v: unknown): v is ExtHandoffKind =>
+  typeof v === 'string' && (EXT_HANDOFF_KINDS as readonly string[]).includes(v)
 
 export interface ExtFillAction {
   controlId: string
@@ -212,6 +233,8 @@ export type { ExtFileTarget }
 export interface PlanExtensionResult {
   blocked: ExtBlockerReason | null
   note: string | null
+  /** Jenis serah-terima untuk `auth_required` dan `profile_incomplete` (lihat `ExtHandoffKind`). */
+  handoff?: ExtHandoffKind
   actions: ExtFillAction[]
   /** Kontrol berkas pertama (kontrak lama). Untuk beberapa berkas pakai `fileTargets`. */
   fileControlId: string | null
@@ -509,8 +532,10 @@ export function detectExtensionBlocker(args: {
   hasPasswordInput?: boolean
   hasCaptchaIframe?: boolean
   controls: SanitizedExtControl[]
-}): { reason: ExtBlockerReason; note: string } | null {
-  const { pageUrl, noticeText, hasPasswordInput, hasCaptchaIframe, controls } = args
+  /** URL lowongan (`jobs.external_url`). Tanpa nilai ini pemeriksaan beranda portal (`off_job_page`) dilewati. */
+  jobUrl?: string | null
+}): { reason: ExtBlockerReason; note: string; handoff?: ExtHandoffKind } | null {
+  const { pageUrl, noticeText, hasPasswordInput, hasCaptchaIframe, controls, jobUrl } = args
   const combinedText = [
     noticeText,
     ...controls.map((c) => `${c.groupLabel} ${c.label}`.trim()),
@@ -566,15 +591,56 @@ export function detectExtensionBlocker(args: {
     }
   }
 
+  // STATUS UAT-045: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-handoff-uat045.test.ts) | E2E BELUM
+  // Formulir daftar (password + ketik ulang password) dibedakan dari login: pengguna baru tidak punya akun untuk dimasuki.
   if (hasPasswordInput || (formControlsCount === 0 && (AUTH_URL_HINTS.some((p) => p.test(path)) || AUTH_TEXT_HINTS.some((p) => p.test(noticeText))))) {
+    const signup = SIGNUP_URL_HINTS.some((p) => p.test(path)) || SIGNUP_TEXT_HINTS.some((p) => p.test(combinedText))
+    return signup
+      ? {
+          reason: 'auth_required',
+          handoff: 'signup',
+          note: 'Portal meminta Anda membuat akun. Ketik password sendiri di kolom yang disorot di tab lowongan, lalu tekan tombol daftar di halaman itu. Applify tidak mengetik atau menyimpan password.',
+        }
+      : {
+          reason: 'auth_required',
+          handoff: 'login',
+          note: 'Portal masih meminta Anda masuk (login). Ketik password sendiri di tab lowongan lalu masuk. Applify tidak mengetik atau menyimpan password.',
+        }
+  }
+
+  // Halaman lengkapi profil sesudah daftar (Dealls `/onboarding` dengan sesi aktif menanyakan Nomor WhatsApp, pengalaman,
+  // pendidikan). Bukan formulir lamaran: Fase 1 berhenti dan meminta pengguna melengkapinya sendiri.
+  // Hanya dari path: teks "lengkapi profil" juga muncul sebagai spanduk di halaman lowongan yang sah.
+  if (PROFILE_URL_HINTS.some((p) => p.test(path))) {
     return {
-      reason: 'auth_required',
-      note: 'Portal masih meminta Anda masuk (login). Login langsung di tab browser, lalu klik "Lanjutkan setelah Login/CAPTCHA".',
+      reason: 'profile_incomplete',
+      handoff: 'profile',
+      note: 'Portal meminta profil Anda dilengkapi sebelum lamaran lanjut. Lengkapi profil di tab lowongan, lalu kembali ke halaman lowongan. Pengisian profil otomatis belum tersedia.',
+    }
+  }
+
+  if (isPortalHomeInsteadOfJob(pageUrl, jobUrl ? { external_url: jobUrl } : null)) {
+    return {
+      reason: 'off_job_page',
+      note: 'Tab tidak lagi berada di halaman lowongan (beranda portal). Ekstensi berhenti tanpa mengisi atau mengirim apa pun. Buka lagi halaman lowongan, lalu jalankan ulang.',
     }
   }
 
   return null
 }
+
+/** Tanda kuat pembuatan akun. "Daftar" atau "Sign up" saja tidak cukup: tautan itu juga ada di formulir masuk. */
+const SIGNUP_URL_HINTS = [/\/sign-?up\b/i, /\/register\b/i, /\/registration\b/i, /\/create-account\b/i, /\/onboarding\b/i]
+const SIGNUP_TEXT_HINTS = [
+  /\bconfirm(?:ation)?\s+password\b/i,
+  /\bre-?enter\s+(?:your\s+|a\s+)?password\b/i,
+  /\brepeat\s+(?:your\s+)?password\b/i,
+  /\bcreate\s+(?:a\s+)?(?:new\s+)?account\b/i,
+  /\b(?:set|create)\s+(?:up\s+)?(?:a\s+|your\s+)?password\b/i,
+  /\bbuat\s+(?:akun|kata\s*sandi|password)\b/i,
+  /\b(?:konfirmasi|ulangi|ketik\s+ulang)\s+(?:kata\s*sandi|password)\b/i,
+]
+const PROFILE_URL_HINTS = [/\/onboarding\b/i, /\/complete-?profile\b/i, /\/lengkapi-?profil\b/i, /\/profile\/complete\b/i]
 
 /**
  * Kata kunci rahasia dengan batas kata. Batasnya dihitung dari HURUF: kata kunci tidak boleh menempel pada huruf
@@ -1828,17 +1894,26 @@ export class ExtensionPlanner {
       validationErrors: args.validationErrors,
     })
 
+    // STATUS UAT-045: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-handoff-uat045.test.ts) | E2E BELUM
+    // URL lowongan hanya dibaca bila tab ada di akar situs (`/`): satu-satunya kasus yang dinilai `off_job_page`.
+    const jobUrl = await (async () => {
+      if (new URL(pageUrl).pathname.replace(/\/+$/, '') !== '' || !jobId) return null
+      const { data } = await db.from('jobs').select('external_url').eq('id', jobId).maybeSingle()
+      return typeof data?.external_url === 'string' ? data.external_url : null
+    })()
     const blocker = detectExtensionBlocker({
       pageUrl,
       noticeText,
       hasPasswordInput: Boolean(args.hasPasswordInput),
       hasCaptchaIframe: Boolean(args.hasCaptchaIframe),
       controls,
+      jobUrl,
     })
     if (blocker) {
       return {
         blocked: blocker.reason,
         note: blocker.note,
+        ...(blocker.handoff ? { handoff: blocker.handoff } : {}),
         actions: [],
         fileControlId: null,
         resumeUrl: null,

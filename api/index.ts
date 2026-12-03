@@ -22,6 +22,7 @@ import { profileImportRoutes } from './routes/profile-import.js'
 import { agentCodeRoutes } from './routes/agent-code.js'
 import { llmKeysRoutes } from './routes/llm-keys.js'
 import { extensionRoutes } from './routes/extension.js'
+import { agentRunUserRoutes, extensionAgentRoutes } from './routes/extension-agent.js'
 import { authMiddleware } from './middleware/auth.js'
 import { sessionKeyProblem } from '../services/session-crypto.js'
 import { deployConfigWarnings, parseAllowedOrigins, shouldEnableApiDocs } from '../services/deploy-config.js'
@@ -109,6 +110,8 @@ await app.register(async (app) => {
   await app.register(profileImportRoutes, { prefix: '/api/profile' })
   await app.register(agentCodeRoutes, { prefix: '/api/agent' })
   await app.register(llmKeysRoutes, { prefix: '/api/llm-keys' })
+  // REQ-048: balasan pengguna atas ask_user agen ekstensi (kartu /approvals).
+  await app.register(agentRunUserRoutes, { prefix: '/api/agent-runs' })
 })
 
 // Public routes
@@ -118,6 +121,8 @@ await app.register(platformRoutes, { prefix: '/api/platforms' })
 await app.register(oauthRoutes, { prefix: '/api/oauth' })
 // Extension: POST /token mewajibkan JWT Supabase utama; rute lain memakai token scoped `ext_tok_v1.*`.
 await app.register(extensionRoutes, { prefix: '/api/extension' })
+// REQ-048: loop agen ekstensi (token scoped ekstensi, sama dengan rute ekstensi lain).
+await app.register(extensionAgentRoutes, { prefix: '/api/extension/agent' })
 // Webhook publik Kapso WhatsApp (dilindungi signature HMAC `x-hub-signature-256`).
 await app.register(whatsappWebhookRoutes, { prefix: '/api/notifications' })
 // Endpoint internal Worker -> Backend untuk dispatch notifikasi email/WhatsApp perubahan status.

@@ -165,3 +165,27 @@ export function pageMatchesJob(pageUrl: unknown, job: JobChannelInput | null | u
 
   return { ok: false, rule: 'different_site' }
 }
+
+// STATUS UAT-045: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-handoff-uat045.test.ts) | E2E BELUM
+/**
+ * Tab ada di beranda portal lowongan, bukan di halaman lowongannya: host sama, path halaman `/`, padahal URL lowongan
+ * punya path sendiri. Contoh nyata 3 Des 2026: sesudah responden mendaftar akun, Dealls membawa tab ke `https://dealls.com/`,
+ * filter pencarian di beranda (Level, Jenis, Urutkan) dibaca sebagai formulir lamaran, lalu tombol kirim ditekan.
+ * `pageMatchesJob` hanya mencocokkan host, jadi beranda lolos sebagai `same_host`. Fungsi ini menutup celah itu.
+ */
+export function isPortalHomeInsteadOfJob(pageUrl: unknown, job: JobChannelInput | null | undefined): boolean {
+  const safePage = sanitizeHttpUrl(pageUrl)
+  if (!safePage || !job) return false
+  const page = new URL(safePage)
+  if (page.pathname.replace(/\/+$/, '') !== '') return false
+  const pageHost = normalizeHost(page.hostname)
+  const classified = classifyJobChannel(job)
+  for (const raw of [job.external_url, classified.applyUrl, classified.resolvedApplyUrl]) {
+    const safeJob = sanitizeHttpUrl(raw)
+    if (!safeJob) continue
+    const jobUrl = new URL(safeJob)
+    if (normalizeHost(jobUrl.hostname) !== pageHost) continue
+    if (jobUrl.pathname.replace(/\/+$/, '') !== '') return true
+  }
+  return false
+}
