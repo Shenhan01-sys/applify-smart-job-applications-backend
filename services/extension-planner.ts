@@ -11,7 +11,7 @@ export interface CompleteJsonRequest {
 import { stripCodeFence, stripReasoning } from './ai-output-guard.js'
 import { positiveSettingNumber } from './form-autofill.service.js'
 import { cityFromLocation, countryFromLocation, isUnconfirmedVisaDefault, searchableCityName } from './applicant-fallbacks.js'
-import { asksForResidenceCountryText } from './country-question.js'
+import { asksForResidenceCountryText, residenceCountryOverride } from './country-question.js'
 import { isNoticePeriodQuestion, noticePeriodDays } from './notice-period.js'
 import { noticeAnswerForControl, settingsFactOverride } from './settings-fact-precedence.js'
 import { savedAnswerFits, type SavedAnswerRejection } from './saved-answer-fit.js'
@@ -1102,6 +1102,12 @@ export function planInstitutionAnswers(
 /** Judul bagian pendidikan dari halaman (blok berulang yang melebihi riwayat pendidikan profil tidak diisi AI). */
 const EDUCATION_SECTION_RE = /\b(?:education|pendidikan|academic)\b/i
 
+/** Negara tempat tinggal pelamar: kolom `country` Pengaturan Otomasi, bila kosong dari lokasi Profil. Satu sumber untuk token `country` dan langkah 1. */
+function residenceCountryFrom(settings: Record<string, any> | null | undefined, profile: Record<string, any> | null | undefined): string {
+  const rawLocation = cleanLine(settings?.location || profile?.location || '', 120)
+  return cleanLine(settings?.country || countryFromLocation(rawLocation) || '', 80)
+}
+
 function buildFactTokens(args: {
   profile: Record<string, any> | null
   settings: Record<string, any> | null
@@ -1123,7 +1129,7 @@ function buildFactTokens(args: {
   // Kolom nyata `user_automation_settings` (database/schema.sql): phone_number, current_city, website, desired_salary, us_citizenship.
   const phone = cleanLine(settings?.phone_number || settings?.phone || profile?.phone || '', 40)
   const rawLocation = cleanLine(settings?.location || profile?.location || '', 120)
-  const country = cleanLine(settings?.country || countryFromLocation(rawLocation) || '', 80)
+  const country = residenceCountryFrom(settings, profile)
   const city = cleanLine(settings?.current_city || settings?.city || cityFromLocation(rawLocation) || '', 80)
   const derivedExp = deriveExperienceYears(workExperiences)
   const rawSettingExp =
@@ -2101,6 +2107,23 @@ export class ExtensionPlanner {
       return true
     }
 
+    // STATUS UAT-052: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-country-saved-answer-uat052b.test.ts) | E2E BELUM
+    /**
+     * UAT-052b: kolom lokasi yang menanyakan NEGARA tempat tinggal (Ashby "Location", helperText "Country you're currently residing in")
+     * dijawab negara dari pengaturan atau profil, bukan jawaban tersimpan berupa kota ("Yogyakarta, Indonesia": portal menjawab "No
+     * results"). Jawaban tersimpan yang persis nama negara tetap dipakai lewat jalur biasa. true = kontrol sudah diisi negara.
+     */
+    const applyResidenceCountry = (c: FillableControl, savedAnswer: string): boolean => {
+      if (!asksForResidenceCountry(c)) return false
+      const country = residenceCountryOverride(savedAnswer, residenceCountryFrom(settings as Record<string, any> | null, profile as Record<string, any> | null))
+      if (!country) return false
+      const answer = countryAnswer(c, country)
+      const matched = answer && c.options.length === 0 ? fitToConstraints(c, answer.slice(0, 200)) : answer
+      if (!matched) return false
+      addAction(c, matched, 'fact')
+      return true
+    }
+
     const isNoLike = (raw: string): boolean => {
       const n = raw.trim().toLowerCase().replace(/[.!\s]+$/, '')
       return ['no', 'tidak', 'tdk', 'enggak', 'gak', 'false', 'n', 'belum', 'tidak setuju'].includes(n)
@@ -2218,6 +2241,9 @@ export class ExtensionPlanner {
           findFlexibleSavedAnswer(qLabel, savedEntries.filter((e) => OTHER_PERSON_CONTEXT_RE.test(`${e.label} ${e.key}`.toLowerCase())))?.answer
         : scopedSaved ?? (k ? savedMap.get(k) : undefined) ?? findFlexibleSavedAnswer(qLabel, savedEntries)?.answer
       if (!saved) continue
+      // STATUS UAT-052: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-country-saved-answer-uat052b.test.ts) | E2E BELUM
+      // Kolom yang menanyakan negara tempat tinggal: negara dari pengaturan menang atas jawaban tersimpan berupa kota (UAT-052b).
+      if (!otherPerson && applyResidenceCountry(c, saved)) continue
       // STATUS UAT-054: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
       // Ekspektasi gaji, gaji saat ini, dan masa pemberitahuan: nilai Pengaturan Otomasi SAAT INI menang atas jawaban tersimpan per
       // pertanyaan (kartu persetujuan dibangun dari pengaturan, jadi formulir harus sama). Jawaban tersimpan hanya dipakai bila
@@ -2492,6 +2518,9 @@ export class ExtensionPlanner {
             if (savedTokenMatch) {
               const entry = promptSaved[Number(savedTokenMatch[1]) - 1]
               if (!entry) continue
+              // STATUS UAT-052: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-country-saved-answer-uat052b.test.ts) | E2E BELUM
+              // Model yang memilih jawaban tersimpan kota untuk kolom yang menanyakan negara: negara dari pengaturan tetap menang (UAT-052b).
+              if (c.kind !== 'checkbox' && !otherPersonIds.has(c.controlId) && applyResidenceCountry(c, entry.answer)) continue
               // STATUS UAT-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/settings-fact-precedence-uat054.test.ts) | E2E BELUM
               // Model yang memilih jawaban tersimpan untuk gaji atau masa pemberitahuan: nilai pengaturan saat ini tetap menang.
               if (c.kind !== 'checkbox' && !otherPersonIds.has(c.controlId) && applySettingsFact(c, fieldLabel, entry.answer)) continue

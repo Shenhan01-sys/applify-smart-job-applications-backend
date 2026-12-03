@@ -1,3 +1,5 @@
+import { cityFromLocation, countryFromLocation } from './applicant-fallbacks.js'
+
 // STATUS UAT-052: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-country-location-uat052.test.ts, tests/form-autofill-country-location-uat052.test.ts) | E2E BELUM
 /**
  * Pertanyaan lokasi yang sebenarnya meminta NEGARA tempat tinggal, bukan kota. Dipakai bersama oleh perencana ekstensi
@@ -43,4 +45,32 @@ export function asksForResidenceCountryText(input: CountryQuestionInput): boolea
   if (input.locationLabel) return true
   const label = norm(input.label)
   return COUNTRY_WORD_RE.test(label) && COUNTRY_RESIDENCE_HINT_RE.test(label)
+}
+
+// STATUS UAT-052: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-country-saved-answer-uat052b.test.ts) | E2E BELUM
+//
+// UAT-052b (Ashby ElevenLabs, 3 Des 2026): kolom Location yang menanyakan negara (UAT-052) tetap diisi "Yogyakarta, Indonesia" karena
+// langkah 1 perencana (jawaban tersimpan menang) berjalan sebelum pencocokan fakta, dan `user_form_answers` menyimpan kunci
+// "location" = "Yogyakarta, Indonesia" sejak 29 November. Daftar saran portal hanya berisi negara, jadi hasilnya "No results".
+// Aturan: pada kolom yang menanyakan negara tempat tinggal, negara dari Pengaturan Otomasi (atau lokasi Profil) menang atas jawaban
+// tersimpan yang berupa kota atau "kota, negara". Jawaban tersimpan yang persis nama sebuah negara tetap boleh dipakai.
+
+/**
+ * True bila teks persis satu nama negara ("Indonesia", "Malaysia"), bukan kota, provinsi, "kota, negara", atau teks lain
+ * ("Indonesia +62", "Remote"). Memakai daftar negara yang sama dengan `countryFromLocation`.
+ */
+export function isCountryNameOnly(text: unknown): boolean {
+  if (typeof text !== 'string' || !text.trim()) return false
+  return countryFromLocation(text) !== null && cityFromLocation(text) === null
+}
+
+/**
+ * Negara dari Pengaturan Otomasi (atau lokasi Profil) menggantikan jawaban tersimpan `savedAnswer` pada kolom yang menanyakan negara
+ * tempat tinggal. Mengembalikan negara itu, atau null bila jawaban tersimpan dipakai seperti biasa: negaranya kosong, atau jawaban
+ * tersimpan sudah berupa nama negara saja.
+ */
+export function residenceCountryOverride(savedAnswer: string, country: unknown): string | null {
+  const c = typeof country === 'string' ? country.trim() : ''
+  if (!c) return null
+  return isCountryNameOnly(savedAnswer) ? null : c
 }
