@@ -8,7 +8,9 @@ export const PUBLIC_ATS_DOMAINS: readonly string[] = [
   "recruitee.com",
   "breezy.hr",
   "bamboohr.com",
-  "jazzhr.com"
+  "jazzhr.com",
+  "teamtailor.com",
+  "careers-page.com"
 ];
 
 export const KNOWN_ATS_DOMAINS: readonly string[] = [
@@ -21,10 +23,11 @@ export const KNOWN_ATS_DOMAINS: readonly string[] = [
   "breezy.hr",
   "bamboohr.com",
   "jazzhr.com",
+  "teamtailor.com",
+  "careers-page.com",
   "applytojob.com",
   "personio.de",
   "personio.com",
-  "teamtailor.com",
   "pinpointhq.com",
   "myworkdayjobs.com",
   "icims.com",

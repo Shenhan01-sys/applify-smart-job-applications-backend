@@ -92,5 +92,23 @@
     { "slug": "VeoliaEnvironnementSA", "name": "Veolia", "source": "https://jobs.smartrecruiters.com/VeoliaEnvironnementSA/744000145229486-sales-engineer-based-in-jakarta-indonesia-" },
     { "slug": "WallStreetEnglish5", "name": "Wall Street English", "source": "https://jobs.smartrecruiters.com/WallStreetEnglish5/743999775460805-sales-executive-personal-consultant-" },
     { "slug": "Qraved", "name": "Qraved", "source": "https://careers.smartrecruiters.com/Qraved" }
+  ],
+  "_readme_portal_terbuka": [
+    "Teamtailor dan Manatal (REQ-059, 3 Des 2026). Diperiksa dengan GET pada 2026-12-03; catatan tiap papan di bawah.",
+    "Teamtailor: dari 385 slug kandidat (perusahaan Indonesia, Asia Tenggara, dan pengguna Teamtailor lain) GET https://{slug}.teamtailor.com/jobs.json menjawab 200 untuk 20 slug dan 404 untuk sisanya. Dua dipakai: bobobox 47 lowongan (46 berlokasi Indonesia, 1 tanpa lokasi) dan sdg 17 lowongan (11 bertanda remote, tetapi berlokasi Siprus, Serbia, Polandia, Argentina, dan Amerika Serikat, jadi remote-nya belum tentu terbuka untuk Indonesia). 18 papan lain (Eropa, Amerika Serikat, Amerika Latin, sebagian kosong) tidak punya lowongan yang tertulis berlokasi di Indonesia dan tidak dimasukkan.",
+    "Manatal: dari 245 slug kandidat GET https://api.manatal.com/open/v3/career-page/{slug}/jobs/ menjawab 200 untuk 14 slug; 9 punya lowongan. Enam dipakai: pt-diksha-teknologi-indonesia 168 lowongan (107 berlokasi Indonesia, 61 tanpa lokasi), bukuwarung 101 (89 Indonesia), merdekacoppergold 72 (54 Indonesia, 18 tanpa lokasi), engio 38 (25 Indonesia, 13 tanpa lokasi), mamikos 24 (10 Indonesia, 13 remote, 14 tanpa lokasi), smartfren 4 (3 Indonesia). Tidak dimasukkan: bukalapak (7 lowongan, semuanya tanpa lokasi), pijar (4, tanpa lokasi), japfa (1). Lowongan Manatal tanpa lokasi dan tidak remote ditulis 'Unknown' sehingga tersaring oleh filter lokasi bawaan; cari dengan lokasi 'any' untuk melihatnya.",
+    "Slug Manatal masuk ke path URL (www.careers-page.com/{slug}/job/{hash}); slug Teamtailor menjadi nama host ({slug}.teamtailor.com). Slug baru cukup ditambahkan di bawah."
+  ],
+  "teamtailor": [
+    { "slug": "bobobox", "name": "Bobobox", "source": "https://bobobox.teamtailor.com/jobs" },
+    { "slug": "sdg", "name": "Social Discovery Group", "source": "https://sdg.teamtailor.com/jobs" }
+  ],
+  "manatal": [
+    { "slug": "pt-diksha-teknologi-indonesia", "name": "PT Diksha Teknologi Indonesia", "source": "https://www.careers-page.com/pt-diksha-teknologi-indonesia" },
+    { "slug": "bukuwarung", "name": "BukuWarung", "source": "https://www.careers-page.com/bukuwarung" },
+    { "slug": "merdekacoppergold", "name": "Merdeka Copper Gold", "source": "https://www.careers-page.com/merdekacoppergold" },
+    { "slug": "engio", "name": "Engio", "source": "https://www.careers-page.com/engio" },
+    { "slug": "mamikos", "name": "Mamikos", "source": "https://www.careers-page.com/mamikos" },
+    { "slug": "smartfren", "name": "Smartfren", "source": "https://www.careers-page.com/smartfren" }
   ]
 }

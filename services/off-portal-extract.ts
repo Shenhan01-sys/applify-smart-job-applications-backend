@@ -744,6 +744,7 @@ const PATH_SLUG_HOSTS = [
   'ashbyhq.com',
   'workable.com',
   'smartrecruiters.com',
+  'careers-page.com', // STATUS REQ-059: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/apply-channel-req059.test.ts) | E2E BELUM
   'jobvite.com',
   'rippling.com',
   'gem.com',

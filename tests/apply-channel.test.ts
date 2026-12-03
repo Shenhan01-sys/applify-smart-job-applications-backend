@@ -23,12 +23,22 @@ test('classifyJobChannel: Greenhouse / Lever URL diklasifikasikan sebagai public
   assert.equal(gh.extensionSupported, true)
   assert.equal(gh.manualOnly, false)
 
+  const workable = classifyJobChannel({
+    platform: 'career',
+    external_url: 'https://apply.workable.com/acme/j/ABC123DEF4/',
+  })
+  assert.equal(workable.channel, 'public_ats')
+  assert.equal(workable.autoWorkerSupported, true)
+
+  // REQ-061 (3 Des 2026): Lever, Ashby, dan SmartRecruiters tetap public_ats tetapi ekstensi lebih dulu, bukan worker.
   const lever = classifyJobChannel({
     platform: 'career',
     external_url: 'https://jobs.lever.co/acme/ab12-cd34',
   })
   assert.equal(lever.channel, 'public_ats')
-  assert.equal(lever.autoWorkerSupported, true)
+  assert.equal(lever.autoWorkerSupported, false)
+  assert.equal(lever.extensionFirst, true)
+  assert.equal(lever.extensionSupported, true)
 })
 
 test('classifyJobChannel: lowongan portal dengan tautan ATS publik di deskripsi ditingkatkan menjadi public_ats', () => {
@@ -40,7 +50,18 @@ test('classifyJobChannel: lowongan portal dengan tautan ATS publik di deskripsi 
   assert.equal(res.channel, 'public_ats')
   assert.equal(res.resolvedApplyUrl, 'https://jobs.ashbyhq.com/acme/backend-engineer')
   assert.equal(res.applyUrl, 'https://jobs.ashbyhq.com/acme/backend-engineer')
-  assert.equal(res.autoWorkerSupported, true)
+  // REQ-061: Ashby langsung ke ekstensi, jadi worker bukan jalur pertama.
+  assert.equal(res.autoWorkerSupported, false)
+  assert.equal(res.extensionFirst, true)
+
+  const greenhouse = classifyJobChannel({
+    platform: 'jobstreet',
+    external_url: 'https://id.jobstreet.com/job/999999',
+    description: 'Please apply via https://boards.greenhouse.io/acme/jobs/12345.',
+  })
+  assert.equal(greenhouse.channel, 'public_ats')
+  assert.equal(greenhouse.autoWorkerSupported, true)
+  assert.equal(greenhouse.extensionFirst, undefined)
 })
 
 test('classifyJobChannel: lowongan LinkedIn selalu manualOnly dan menonaktifkan worker maupun ekstensi', () => {

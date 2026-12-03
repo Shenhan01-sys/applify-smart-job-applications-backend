@@ -17,7 +17,7 @@ import {
 } from './applicant-fallbacks.js'
 
 /** Kolom numerik Pengaturan Otomasi yang nilainya harus positif agar dianggap sudah diisi. */
-// STATUS UAT-051: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-zero.test.ts) | E2E BELUM
+// STATUS UAT-051: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
 // notice_period tidak lagi di sini: 0 yang tersimpan berarti bisa mulai langsung (noticePeriodDays), bukan "belum diisi".
 const POSITIVE_NUMBER_REQUIRES = new Set(['desired_salary', 'current_ctc'])
 
@@ -280,7 +280,7 @@ interface AnswerRun {
   timeoutMs: number
 }
 
-// STATUS UAT-050: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-answers-refresh.test.ts) | E2E BELUM
+// STATUS UAT-050: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
 /**
  * Satu kartu dari satu pertanyaan standar. Satu-satunya jalur yang membentuk kartu: buildApprovalAnswers (saat persetujuan
  * dibuat) dan refreshApprovalAnswers (saat persetujuan pending dibaca) sama-sama memanggilnya, jadi aturan keyakinan,
@@ -385,7 +385,7 @@ function clearLetterNote(a: ApprovalAnswer): ApprovalAnswer {
   return clearNote(a, 'Surat lamaran menyebut lama pengalaman', LETTER_NOTE_RE)
 }
 
-// STATUS UAT-050: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-answers-refresh.test.ts) | E2E BELUM
+// STATUS UAT-050: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
 // Bentuk catatan jawaban dari experienceMismatchNote(..., `Jawaban "<pertanyaan>"`), dibuat flagExperienceMismatch pada kartu selain angka pengalaman.
 const ANSWER_NOTE_RE = /Jawaban "[\s\S]*?" menyebut lama pengalaman [\s\S]*?, sedangkan profilmu mencatat [\d.]+ tahun\. Periksa dan samakan angkanya sebelum menyetujui\. ?/g
 
@@ -600,7 +600,7 @@ export async function prepareApprovalAnswers(
   }
 }
 
-// STATUS UAT-050: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-answers-refresh.test.ts) | E2E BELUM
+// STATUS UAT-050: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
 /**
  * Penyegaran kartu jawaban persetujuan pending (UAT-050, jalan buntu). Kartu disimpan sekali saat persetujuan dibuat,
  * jadi pengguna yang mengisi Profil sesudahnya melihat kartu "(kosong: isi dulu di Profil atau Pengaturan Agen)" tanpa

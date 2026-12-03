@@ -48,6 +48,8 @@ export class RateLimitService {
     ['kalibrr', { platform: 'kalibrr', maxRequestsPerHour: 20, maxRequestsPerDay: 50 }],
     ['glints', { platform: 'glints', maxRequestsPerHour: 20, maxRequestsPerDay: 50 }],
     ['smartrecruiters', { platform: 'smartrecruiters', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
+    ['teamtailor', { platform: 'teamtailor', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
+    ['manatal', { platform: 'manatal', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
   ])
 
   // Platform rate limiting

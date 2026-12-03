@@ -1,6 +1,6 @@
 import { matchOptionStrict } from './option-match.js'
 
-// STATUS UAT-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-planner-uat053.test.ts, tests/notice-period-zero.test.ts) | E2E BELUM
+// STATUS UAT-053: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
 //
 // Masa pemberitahuan (notice period) dari kolom `user_automation_settings.notice_period` (hari), satu aturan untuk pengisi formulir server
 // (`form-autofill.service.ts`) dan perencana ekstensi (`extension-planner.ts`). Semantik UAT-051: 0 yang tersimpan berarti bisa mulai
@@ -26,7 +26,7 @@ export const IMMEDIATE_NOTICE_ANSWER = 'Immediately'
 /** Label yang menyebut satuan: jawabannya angka (0), bukan kata. */
 export const NOTICE_UNIT_LABEL = /\b(?:days?|weeks?|months?|hari|minggu|bulan)\b/i
 
-// STATUS UAT-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-numeric-uat053.test.ts) | E2E BELUM
+// STATUS UAT-053: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
 // Dealls (PT Artra Intra Teknologi): kolom "Berapa lama masa pemberitahuan ..." bertipe teks tetapi hanya menerima angka ("Please input
 // in numbers/decimals only." untuk "Bisa segera"). Pertanyaan LAMA ("berapa lama", "how long", "how much notice", "length of") dengan
 // notice_period 0 dijawab "0": angka sah di kolom teks bebas maupun kolom berangka. Pertanyaan KAPAN bisa mulai atau ketersediaan
