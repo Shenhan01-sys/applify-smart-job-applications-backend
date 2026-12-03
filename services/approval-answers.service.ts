@@ -1,6 +1,7 @@
 import { formAutofillService, positiveSettingNumber, type FillResult, type FormContext, type FormField } from './form-autofill.service.js'
 import { buildAchievementLines } from './profile-context.js'
 import { deriveExperienceYears } from './experience-years.js'
+import { experienceMismatchNote, findExperienceMismatches, parseDeclaredYears, resolveDeclaredYears } from './experience-figure.js'
 import {
   UNCONFIRMED_DEFAULT_CONFIDENCE,
   cityFromLocation,
@@ -33,6 +34,8 @@ export interface ApprovalAnswer {
   confidence: number
   needs_review: boolean
   source: AnswerSource
+  /** Catatan untuk pengguna di kartu persetujuan (mis. angka pengalaman yang berbeda dari profil). Hanya diisi server. */
+  note?: string
 }
 
 /** Batas tampilan: di atas 0,8 tinggi; 0,5 sampai 0,8 sedang; di bawah 0,5 rendah. */
@@ -54,6 +57,9 @@ interface StandardQuestion {
   requires?: string
 }
 
+/** Pertanyaan baku yang jawabannya menjadi satu angka lama pengalaman bagi semua teks lamaran (BL-017). */
+export const EXPERIENCE_QUESTION = 'Total pengalaman kerja (tahun)'
+
 export function standardQuestions(company: string): StandardQuestion[] {
   return [
     { display: 'Nama lengkap', field: { type: 'text', label: 'Full name' }, requires: 'first_name' },
@@ -62,7 +68,7 @@ export function standardQuestions(company: string): StandardQuestion[] {
     { display: 'Kota domisili', field: { type: 'text', label: 'Current city' }, requires: 'current_city' },
     { display: 'Negara', field: { type: 'text', label: 'Country' }, requires: 'country' },
     {
-      display: 'Total pengalaman kerja (tahun)',
+      display: EXPERIENCE_QUESTION,
       field: { type: 'text', label: 'Total years of experience' },
       requires: 'years_of_experience',
     },
@@ -155,6 +161,8 @@ export function mergeProfileIntoSettings(
   const derived = new Set<string>()
   const yearsFromProfile = Number(profileRow?.experience_years)
   const yearsUnset = isBlank(merged.years_of_experience) || Number(String(merged.years_of_experience).trim()) === 0
+  // BL-017: urutan ini (Pengaturan Otomasi positif, lalu profiles.experience_years, lalu hitungan riwayat kerja) sama dengan
+  // resolveDeclaredYears di experience-figure.ts, fungsi yang dipakai surat lamaran; tests/experience-figure.test.ts mengunci kesamaannya.
   if (yearsUnset) {
     if (Number.isFinite(yearsFromProfile) && yearsFromProfile > 0) {
       merged.years_of_experience = String(yearsFromProfile)
@@ -281,7 +289,53 @@ export async function buildApprovalAnswers(
         (source !== 'rule' && source !== 'profile'),
     })
   }
-  return out
+  return flagExperienceMismatch(out)
+}
+
+/** Angka lama pengalaman yang dipakai jawaban ini: jawaban "Total pengalaman kerja (tahun)" bila bukan nilai bawaan. */
+export function experienceYearsFromAnswers(answers: ApprovalAnswer[]): number | null {
+  const a = answers.find((x) => x.question === EXPERIENCE_QUESTION)
+  if (!a || a.source === 'default') return null
+  return parseDeclaredYears(a.answer)
+}
+
+/**
+ * Satu angka pengalaman untuk semua teks (BL-017, persetujuan Dealls Artra 3 Desember 2026: surat menulis 16 bulan,
+ * jawaban AI dan kolom aturan menulis 3 tahun). Jawaban lain yang menyebut lama pengalaman berbeda dari angka itu
+ * ditandai `needs_review` dengan catatan. Bila `coverLetter` diberikan dan berbeda, penandanya dipasang pada kartu
+ * "Total pengalaman kerja (tahun)". Tanpa angka sah (`figureYears` kosong dan jawaban tahun belum terisi) tidak ada yang diubah.
+ */
+export function flagExperienceMismatch(
+  answers: ApprovalAnswer[],
+  opts: { coverLetter?: string | null; figureYears?: number | null } = {}
+): ApprovalAnswer[] {
+  const years = opts.figureYears ?? experienceYearsFromAnswers(answers)
+  if (years === null || years === undefined) return answers
+  const letterClaims = opts.coverLetter ? findExperienceMismatches(opts.coverLetter, years) : []
+  return answers.map((a) => {
+    const notes: string[] = []
+    if (a.question === EXPERIENCE_QUESTION) {
+      if (letterClaims.length > 0) notes.push(experienceMismatchNote(letterClaims, years, 'Surat lamaran'))
+    } else if (a.answer.trim()) {
+      const claims = findExperienceMismatches(a.answer, years)
+      if (claims.length > 0) notes.push(experienceMismatchNote(claims, years, `Jawaban "${a.question.slice(0, 60)}"`))
+    }
+    if (notes.length === 0) return a
+    return { ...a, needs_review: true, note: [a.note, ...notes].filter(Boolean).join(' ') }
+  })
+}
+
+/** Angka pengalaman yang dinyatakan pengguna (Pengaturan Otomasi, lalu profil). Galat baca = null (tidak ada pemeriksaan). */
+export async function loadDeclaredYears(db: AnswersDb, userId: string): Promise<number | null> {
+  try {
+    const [{ data: settings }, { data: profileRow }] = await Promise.all([
+      db.from('user_automation_settings').select('years_of_experience').eq('user_id', userId).maybeSingle(),
+      db.from('profiles').select('experience_years').eq('id', userId).maybeSingle(),
+    ])
+    return resolveDeclaredYears(settings?.years_of_experience, profileRow?.experience_years)?.years ?? null
+  } catch {
+    return null
+  }
 }
 
 function isBlank(v: unknown): boolean {

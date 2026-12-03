@@ -32,7 +32,7 @@ test('REQ-048 rantai lokal: isi Full Name dari profil, password diserahkan ke pe
     profiles: [{ id: USER, full_name: 'Hans Gunawan', location: 'Yogyakarta' }],
     extension_agent_runs: [],
   })
-  const clock = { t: Date.parse('2026-12-03T12:00:00Z') }
+  const clock = { t: Date.now() } // waktu nyata: token dari tokenApp juga memakai Date.now()
   const prompts: ModelRequest[] = []
   const lastUser = (req: ModelRequest) => req.messages.map((m) => m.content).join('\n')
   // Model tiruan: urutan keputusan tetap, tetapi ref diambil dari snapshot halaman yang ada di prompt.

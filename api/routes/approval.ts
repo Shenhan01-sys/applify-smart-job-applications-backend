@@ -1,9 +1,16 @@
 import { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify'
 import { QueueService, queueService } from '../../services/queue.service.js'
 import { ApprovalChannelConflictError, PlatformLimitReachedError } from '../../services/queue-guard.js'
-import { approvalDispatchTarget, priorCaptchaBlock, resolveApplyChannel, type ApprovalDispatchTarget } from '../../services/apply-channel.js'
+import { approvalChannelColumn, decideApprovalDispatch, type ApprovalDispatchTarget } from '../../services/apply-channel.js'
 import { grantExtensionConsent } from '../../services/extension-consent.js'
-import { coverLetterFromApplication, prepareApprovalAnswers, sanitizeClientAnswers } from '../../services/approval-answers.service.js'
+import {
+  coverLetterFromApplication,
+  experienceYearsFromAnswers,
+  flagExperienceMismatch,
+  loadDeclaredYears,
+  prepareApprovalAnswers,
+  sanitizeClientAnswers,
+} from '../../services/approval-answers.service.js'
 import { aiPipelineService } from '../../services/ai-pipeline.service.js'
 import { AiAccessError, aiGuardService, type AiGuardService } from '../../services/ai-guard.service.js'
 import { regenerateApprovalCoverLetter } from '../../services/approval-regenerate.service.js'
@@ -289,23 +296,42 @@ export async function approvalRoutes(
             company,
           })
 
-    const insertApproval = () =>
-      supabase
-        .from('approval_requests')
-        .insert({
-          user_id: userId,
-          job_id: cleanJobId,
-          application_id: ownedApplicationId,
-          job_title,
-          company,
-          platform,
-          cover_letter,
-          answers: preparedAnswers,
-          resume_url,
-          status: 'pending',
-          expires_at: expiresAt,
-        })
-        .select()
+    // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure.test.ts) | E2E BELUM
+    // Satu angka lama pengalaman: bila surat atau jawaban lain menyebut angka berbeda dari profil (kasus Artra: surat 16 bulan,
+    // profil 3 tahun), kartunya ditandai `needs_review` dengan catatan sebelum pengguna menyetujui.
+    const figureYears = experienceYearsFromAnswers(preparedAnswers) ?? (await loadDeclaredYears(supabase, userId))
+    const storedAnswers = flagExperienceMismatch(preparedAnswers, { coverLetter: cover_letter, figureYears })
+
+    // STATUS BL-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-channel-create.test.ts) | E2E BELUM
+    // Kolom apply_channel bernilai bawaan 'worker' di database, jadi persetujuan pending portal login (Dealls, JobStreet, ...)
+    // tampak sebagai 'worker' padahal Setujui akan mengantrekannya ke ekstensi. Kanal diputuskan sejak dibuat, dengan fungsi
+    // yang sama dengan Setujui. Kolomnya hanya ditulis bila bukan 'worker' (nilai bawaan) dan dilewati bila kolom belum ada.
+    const createChannel = approvalChannelColumn(await decideApprovalDispatch(supabase, userId, cleanJobId))
+    const insertApproval = async () => {
+      const row = {
+        user_id: userId,
+        job_id: cleanJobId,
+        application_id: ownedApplicationId,
+        job_title,
+        company,
+        platform,
+        cover_letter,
+        answers: storedAnswers,
+        resume_url,
+        status: 'pending',
+        expires_at: expiresAt,
+      }
+      const withChannel = createChannel === 'extension' ? { ...row, apply_channel: createChannel } : row
+      let res = await supabase.from('approval_requests').insert(withChannel).select()
+      if (
+        res.error &&
+        withChannel !== row &&
+        (res.error.code === '42703' || res.error.code === 'PGRST204' || /apply_channel/i.test(String(res.error.message ?? '')))
+      ) {
+        res = await supabase.from('approval_requests').insert(row).select()
+      }
+      return res
+    }
 
     let { data, error } = await insertApproval()
 
@@ -467,21 +493,10 @@ export async function approvalRoutes(
     // - `manual` (LinkedIn / manualOnly) & `email_direct`: persetujuan dicatat, TIDAK mengantrekan worker/ekstensi.
     // - `extension`: hanya untuk host portal login / ATS yang didukung ekstensi (bukan `email_direct`).
     // - `worker`: ATS publik atau cadangan bila klasifikasi tidak tersedia.
-    let dispatchTarget: ApprovalDispatchTarget = 'worker'
-    try {
-      const classified = await resolveApplyChannel(db, requestData.job_id, { userId })
-      dispatchTarget = approvalDispatchTarget(classified)
-      // Worker pernah tertahan CAPTCHA di lowongan ini: ulangi lewat ekstensi, tempat pengguna bisa menyelesaikannya.
-      if (
-        dispatchTarget === 'worker' &&
-        classified?.extensionSupported &&
-        (await priorCaptchaBlock(db, userId, String(requestData.job_id)))
-      ) {
-        dispatchTarget = 'extension'
-      }
-    } catch {
-      dispatchTarget = 'worker'
-    }
+    // STATUS BL-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-channel-create.test.ts) | E2E BELUM
+    // Keputusannya satu fungsi (decideApprovalDispatch) yang juga dipakai saat persetujuan dibuat, jadi baris pending dan
+    // baris approved selalu memakai aturan yang sama.
+    const dispatchTarget: ApprovalDispatchTarget = await decideApprovalDispatch(db, userId, String(requestData.job_id))
 
     // Lamaran ganda: persetujuan yang masuk antrean worker atau ekstensi = izin kirim sungguhan. Bila pengguna sudah
     // mengirim ke lowongan atau perusahaan yang sama, persetujuan ditolak dan tetap `pending` (bisa ditolak atau ditutup).
@@ -521,10 +536,10 @@ export async function approvalRoutes(
       ...(editedCoverLetter ? { cover_letter: editedCoverLetter } : {}),
       ...resumePatch,
     }
-    const channelPatch =
-      dispatchTarget === 'worker' || dispatchTarget === 'extension'
-        ? { ...baseApprovalPatch, apply_channel: dispatchTarget }
-        : baseApprovalPatch
+    // email_direct dan manual tidak diantre dan tidak menulis kanal; satu-satunya pengecualian: baris yang dibuat sebagai
+    // 'extension' tetapi kini bukan portal ekstensi lagi dikembalikan ke nilai bawaan 'worker' supaya tidak menyesatkan.
+    const approvedChannel = approvalChannelColumn(dispatchTarget) ?? (requestData.apply_channel === 'extension' ? 'worker' : null)
+    const channelPatch = approvedChannel ? { ...baseApprovalPatch, apply_channel: approvedChannel } : baseApprovalPatch
     let approveRes = await db
       .from('approval_requests')
       .update(channelPatch)

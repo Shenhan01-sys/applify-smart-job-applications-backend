@@ -544,3 +544,35 @@ export async function resolveApplyChannel(
   }
   return classifyJobChannel(job)
 }
+
+// STATUS BL-018: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/approval-channel-create.test.ts) | E2E BELUM
+/**
+ * Kolom `approval_requests.apply_channel` (NOT NULL, bawaan 'worker', CHECK 'worker' atau 'extension') untuk satu target
+ * eksekusi. `email_direct` dan `manual` tidak diantre, jadi kolomnya tidak ditulis (null).
+ */
+export function approvalChannelColumn(target: ApprovalDispatchTarget): 'worker' | 'extension' | null {
+  return target === 'worker' || target === 'extension' ? target : null
+}
+
+/**
+ * Satu-satunya keputusan target eksekusi untuk satu lowongan: dipakai saat persetujuan DIBUAT (supaya baris `pending`
+ * tidak membawa nilai bawaan 'worker' padahal lowongannya portal login) dan saat DISETUJUI (yang mengantrekan pekerjaan).
+ * Urutannya: klasifikasi kanal lowongan, lalu CAPTCHA sebelumnya mengalihkan worker ke ekstensi. Galat apa pun = 'worker'.
+ */
+export async function decideApprovalDispatch(
+  db: { from(table: string): any },
+  userId: string,
+  jobId: string
+): Promise<ApprovalDispatchTarget> {
+  try {
+    const classified = await resolveApplyChannel(db, jobId, { userId })
+    let target = approvalDispatchTarget(classified)
+    // Worker pernah tertahan CAPTCHA di lowongan ini: ulangi lewat ekstensi, tempat pengguna bisa menyelesaikannya.
+    if (target === 'worker' && classified?.extensionSupported && (await priorCaptchaBlock(db, userId, jobId))) {
+      target = 'extension'
+    }
+    return target
+  } catch {
+    return 'worker'
+  }
+}
