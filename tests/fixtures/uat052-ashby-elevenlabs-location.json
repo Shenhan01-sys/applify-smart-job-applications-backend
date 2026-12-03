@@ -1,0 +1,24 @@
+{
+  "_source": "UAT-052. ElevenLabs 'GTM Enablement - Onboarding & Operations', Ashby, 3 Des 2026. Bentuk kontrol = keluaran asli pembaca formulir ekstensi (extractFormSnapshot) pada DOM kolom Location yang dibaca langsung dari halaman publik (extension/tests/fixtures/uat052-ashby-elevenlabs/). Snapshot produksi tidak disimpan di database, jadi bentuk ini direkonstruksi dari DOM asli. Definisi kolom di API publik Ashby (ApiJobPosting): field type 'Location', locationTypes ['Country'], title 'Location', descriptionHtml '<p>Country you're currently residing in</p>'.",
+  "_observed_on_portal": "Mengetik 'Yogyakarta' di kolom ini: popup 'No results'. Mengetik 'Indonesia': satu opsi 'Indonesia'.",
+  "location": {
+    "controlId": "applify_c_3",
+    "kind": "select",
+    "label": "Location",
+    "groupLabel": "",
+    "name": "",
+    "placeholder": "Start typing...",
+    "inputType": "text",
+    "required": true,
+    "options": [],
+    "currentValue": "",
+    "helperText": "Country you're currently residing in",
+    "role": "combobox",
+    "expanded": false,
+    "searchable": true
+  },
+  "user": {
+    "profile_location": "Yogyakarta dan Sekitarnya",
+    "settings": { "current_city": "Yogyakarta", "country": "Indonesia" }
+  }
+}

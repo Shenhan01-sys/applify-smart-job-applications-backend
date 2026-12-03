@@ -11,6 +11,8 @@ export interface CompleteJsonRequest {
 import { stripCodeFence, stripReasoning } from './ai-output-guard.js'
 import { positiveSettingNumber } from './form-autofill.service.js'
 import { cityFromLocation, countryFromLocation, isUnconfirmedVisaDefault, searchableCityName } from './applicant-fallbacks.js'
+import { asksForResidenceCountryText } from './country-question.js'
+import { isNoticePeriodQuestion, noticePeriodAnswer, noticePeriodDays } from './notice-period.js'
 import { savedAnswerFits, type SavedAnswerRejection } from './saved-answer-fit.js'
 import { isYesLike, workAuthorizationFromUsCitizenship } from './us-work-authorization.js'
 import { matchOptionForQuestion, matchOptionStrict, normalizeOptionText } from './option-match.js'
@@ -966,6 +968,21 @@ const STREET_ADDRESS_HINT_RE =
 const COUNTRY_LABEL_RE =
   /^(?:(?:(?:in )?which country do you(?: currently)? (?:work|live|reside)(?: in)?)|(?:(?:your |current )?(?:country|negara)(?: region| of residence| residence| domisili| tinggal| saat ini| anda| you currently (?:work|live|reside) in)?))$/
 
+// STATUS UAT-052: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-country-location-uat052.test.ts) | E2E BELUM
+/**
+ * True bila kontrol lokasi/negara ini menanyakan negara tempat tinggal pelamar, bukan kota (Ashby: label "Location",
+ * helperText "Country you're currently residing in"). Aturannya ada di `country-question.ts`, dipakai juga `form-autofill.service.ts`.
+ */
+export function asksForResidenceCountry(control: SanitizedExtControl): boolean {
+  if (control.kind !== 'select' && control.kind !== 'text') return false
+  const label = controlQuestionLabel(control)
+  return asksForResidenceCountryText({
+    label,
+    asked: `${control.label} ${control.helperText ?? ''} ${control.groupLabel} ${control.placeholder}`,
+    locationLabel: LOCATION_LABEL_RE.test(normalizeLabelText(label)),
+  })
+}
+
 /** Label ringkasan profil. Hanya untuk area teks. Ringkasan diambil dari kolom `profiles.summary`. */
 const SUMMARY_LABEL_RE =
   /^(?:(?:professional|executive|career|profile|personal|your) )?summary$|^ringkasan(?: profil| profesional| diri| karir| karier)?$|^profil singkat$|^about (?:you|yourself|me)$|^tentang (?:anda|diri(?:mu| anda| saya)?)$/
@@ -1144,6 +1161,11 @@ function buildFactTokens(args: {
   const desiredSalary = positiveSettingNumber(settings?.desired_salary ?? settings?.expected_salary)
   put('expected_salary', desiredSalary !== null ? String(desiredSalary) : '')
   put('years_of_experience', expYears)
+  // STATUS UAT-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-planner-uat053.test.ts) | E2E BELUM
+  // Masa pemberitahuan dalam hari (0 = bisa langsung, UAT-051). Hanya dipakai aturan deterministik `noticeFactMatch`: tidak ditulis ke prompt
+  // model, dan jawaban model untuk pertanyaan masa pemberitahuan tetap dibuang (fakta pribadi). Null atau kosong = tanpa token.
+  const noticeDays = noticePeriodDays(settings?.notice_period)
+  if (noticeDays !== null) tokens['notice_period_days'] = String(noticeDays)
   const authFromCitizen = workAuthorizationFromUsCitizenship(settings?.us_citizenship, jobLocation)
   put('work_authorization', cleanLine(settings?.work_authorization || authFromCitizen, 120))
   if (!isUnconfirmedVisaDefault(settings?.require_visa) && settings?.require_visa) {
@@ -1324,9 +1346,27 @@ function directFactMatch(control: SanitizedExtControl, tokens: Record<string, st
   const hay = `${control.groupLabel} ${control.label} ${control.name} ${control.placeholder}`.toLowerCase()
   const rawQuestionLabel = controlQuestionLabel(control).toLowerCase()
   const questionLabel = normalizeLabelText(rawQuestionLabel)
+  // STATUS UAT-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-planner-uat053.test.ts) | E2E BELUM
+  // Masa pemberitahuan (notice period) dari `notice_period`: 0 = bisa langsung. Harus sebelum pengecualian radio di bawah karena
+  // pertanyaannya sering berupa radio/select ("< 1 Month", "Can join ASAP"). Tanpa data atau tanpa pilihan yang padan hasilnya null.
+  if (isNoticePeriodQuestion(rawQuestionLabel) && control.kind !== 'checkbox') {
+    // Kolom angka (type=number, spinbutton ant-input-number, inputmode numeric) hanya menerima angka: "0", bukan "Immediately".
+    const numericField = control.inputType === 'number' || control.role === 'spinbutton' || control.inputMode === 'numeric' || control.inputMode === 'decimal'
+    const notice = noticePeriodAnswer(rawQuestionLabel, tokens.notice_period_days, {
+      type: numericField ? 'number' : control.inputType,
+      options: control.options,
+      phraseWhenUnitless: true,
+    })
+    return notice.value || null
+  }
   if (control.kind === 'checkbox' || control.kind === 'radio') return null
   // Nama institusi hanya dari tabel `education` (`planInstitutionAnswers`), tidak pernah dari kecocokan label di sini.
   if (isInstitutionControl(control)) return null
+  // STATUS UAT-052: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-country-location-uat052.test.ts) | E2E BELUM
+  // Kolom "Location" yang pertanyaannya meminta negara ("Country you're currently residing in", Ashby) dijawab negara dari profil,
+  // bukan kota. Harus sebelum blok kota di bawah: label "Location" cocok dengan LOCATION_LABEL_RE dan dulu selalu dijawab kota.
+  // Tanpa negara di profil hasilnya null (ditanyakan ke pengguna), tidak jatuh ke kota.
+  if (asksForResidenceCountry(control)) return countryAnswer(control, tokens.country)
   // STATUS UAT-031: SELESAI | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
   // Combobox pencarian "Lokasi" atau "City" tanpa pilihan: teks bebas dari kota di profil (lalu dicocokkan sisi pengisi). Yang
   // diketik hanya nama kotanya ("Yogyakarta"), bukan "Yogyakarta dan Sekitarnya" yang tidak ada di daftar saran portal.
@@ -1551,6 +1591,16 @@ const PERSONAL_FACT_TOKEN: Partial<Record<PlannerPersonalCategory, string>> = {
   work_authorization: 'work_authorization',
   salary: 'expected_salary',
 }
+
+// STATUS UAT-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-planner-uat053.test.ts) | E2E BELUM
+/**
+ * Lama bekerja di satu industri atau sektor ("How long have you been working in Financial Services Industry?"). Profil tidak punya
+ * data per industri, jadi model hanya bisa menebak. Jawaban model untuk pertanyaan ini dibuang (kolomnya menjadi pertanyaan untuk
+ * pengguna); jawaban tersimpan milik pengguna lewat token {{saved_answer_N}} tetap boleh.
+ */
+const INDUSTRY_TENURE_RE =
+  /\b(?:how long|how many years|how much time|berapa lama|berapa tahun)\b[^?]{0,60}\b(?:work(?:ing|ed)?|bekerja|employed|experience|pengalaman)\b[^?]{0,40}\b(?:in|at|di|dalam)\b[^?]{0,60}\b(?:industry|industries|sector|industri|sektor|bidang|domain)\b/i
+export const isIndustryTenureQuestion = (label: unknown): boolean => typeof label === 'string' && INDUSTRY_TENURE_RE.test(label)
 
 /** Jawaban AI untuk pertanyaan fakta pribadi diterima hanya bila isinya persis token profil untuk pertanyaan yang sama. */
 export function personalFactAnswerAllowed(category: PlannerPersonalCategory, rawValue: unknown): boolean {
@@ -2320,6 +2370,8 @@ export class ExtensionPlanner {
         'Bila kontrol punya minLength, maxLength, pattern, inputMode, atau inputType, jawabannya wajib mematuhinya: jangan melebihi maxLength, jangan kurang dari minLength, ikuti pola, dan hanya angka untuk inputMode numeric atau decimal. Bila tidak bisa dipenuhi dengan jujur, lewati controlId itu.',
         'Kotak centang syarat dan ketentuan, kebijakan privasi, persetujuan, dan opt-in pemasaran (newsletter, promo) tidak pernah kamu centang; lewati.',
         'Kontrol dengan searchable:true dan tanpa options adalah kotak cari: value berupa teks bebas pendek yang diketik (mis. nama kota dari {{city}}), bukan salah satu pilihan.',
+        // STATUS UAT-052: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-country-location-uat052.test.ts) | E2E BELUM
+        'Bila label atau helperText sebuah kolom lokasi menanyakan NEGARA (mis. label "Location" dengan helperText "Country you\'re currently residing in"), jawab {{country}}, bukan {{city}} atau {{location}}; kotak cari negara hanya menyarankan nama negara. Bila negara tidak tersedia, lewati controlId itu.',
         'Untuk kontrol bertipe select/radio, nilai wajib persis salah satu dari array options.',
         hasOptionControls
           ? 'Kontrol mana pun yang punya options (dropdown kustom ikut): value WAJIB salinan persis satu elemen options, huruf, spasi, dan tanda baca sama. Jangan menerjemahkan, meringkas, atau menggabungkan pilihan. Bila tidak ada pilihan yang sesuai dengan data kandidat, lewati controlId itu.'
@@ -2432,6 +2484,9 @@ export class ExtensionPlanner {
               // Token ekspektasi gaji tidak boleh mengisi kolom gaji saat ini.
               const currentSalary = personal.category === 'salary' && sensitiveConcept(fieldLabel) === 'salary_current'
               if (currentSalary || !personalFactAnswerAllowed(personal.category, a.value)) continue
+            } else if (isIndustryTenureQuestion(fieldLabel)) {
+              // STATUS UAT-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-planner-uat053.test.ts) | E2E BELUM
+              continue
             }
 
             if (c.kind === 'checkbox') {

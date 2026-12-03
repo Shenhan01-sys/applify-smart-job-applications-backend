@@ -1,0 +1,43 @@
+{
+  "_source": "UAT-053. Dealls 'QA Engineer Internship for Maternity' PT Artra Intra Teknologi (https://dealls.com/loker/qa-engineer-internship-for-maternity~pt-artra-intra-teknologi), Lamar Cepat langkah 2, 3 Des 2026 15:58 UTC. Pertanyaan, jenis, opsi, dan wajib diambil dari application_logs.details.questions (log produksi run 6cd75f71, approval cac42502). Snapshot kontrol lengkap tidak disimpan di database; kolom lain (inputType, placeholder, groupLabel) mengikuti bentuk keluaran pembaca formulir ekstensi untuk modal Dealls (tests/fixtures/ats/dealls/prescreening-step2.html: input teks ant-design dengan aria-required, radio ant-radio-group).",
+  "_production_questions": [
+    {
+      "key": "how long have you been working in financial services industry",
+      "kind": "radio",
+      "label": "How long have you been working in Financial Services Industry?",
+      "options": ["Tidak menguasai", "< 1 Year", "1-3 Years", "3-5 Years", "5+ Years"],
+      "required": true
+    },
+    {
+      "key": "berapa lama masa pemberitahuan notice period anda di perusahaan saat ini",
+      "kind": "text",
+      "label": "Berapa lama masa pemberitahuan (notice period) Anda di perusahaan saat ini?",
+      "required": true
+    }
+  ],
+  "notice": {
+    "controlId": "applify_c_1",
+    "kind": "text",
+    "label": "Berapa lama masa pemberitahuan (notice period) Anda di perusahaan saat ini?",
+    "groupLabel": "",
+    "name": "",
+    "placeholder": "",
+    "inputType": "text",
+    "required": true,
+    "options": [],
+    "currentValue": ""
+  },
+  "financial": {
+    "controlId": "rg_4",
+    "kind": "radio",
+    "label": "",
+    "groupLabel": "How long have you been working in Financial Services Industry?",
+    "name": "",
+    "placeholder": "",
+    "inputType": "radio",
+    "required": true,
+    "options": ["Tidak menguasai", "< 1 Year", "1-3 Years", "3-5 Years", "5+ Years"],
+    "currentValue": ""
+  },
+  "user": { "settings": { "notice_period": 0, "country": "Indonesia", "current_city": "Yogyakarta" } }
+}

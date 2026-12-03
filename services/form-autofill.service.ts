@@ -1,5 +1,7 @@
 import { aiPipelineService } from './ai-pipeline.service.js'
 import { UNCONFIRMED_DEFAULT_CONFIDENCE, isUnconfirmedVisaDefault } from './applicant-fallbacks.js'
+import { asksForResidenceCountryText } from './country-question.js'
+import { IMMEDIATE_NOTICE_ANSWER, noticePeriodAnswer, noticePeriodDays } from './notice-period.js'
 import { citizenshipFormAnswer } from './us-work-authorization.js'
 import { matchOptionStrict } from './option-match.js'
 import { classifyPersonalFact, type PersonalFactVerdict } from './personal-fact-extras.js'
@@ -48,23 +50,9 @@ export function positiveSettingNumber(value: unknown): number | null {
 }
 
 // STATUS UAT-051: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-zero.test.ts) | E2E BELUM
-/**
- * Masa pemberitahuan dalam hari dari kolom `notice_period`. Beda dengan positiveSettingNumber: 0 yang tersimpan
- * berarti bisa mulai langsung (petunjuk di Profil: "Isi 0 bila bisa langsung"), jadi 0 dikembalikan sebagai 0.
- * Belum diisi (null): kosong, null, teks kosong, bukan angka, tak terhingga, dan negatif.
- */
-export function noticePeriodDays(value: unknown): number | null {
-  if (typeof value !== 'number' && typeof value !== 'string') return null
-  if (typeof value === 'string' && value.trim() === '') return null
-  const n = typeof value === 'number' ? value : Number(value.trim())
-  return Number.isFinite(n) && n >= 0 ? n : null
-}
-
-/** Jawaban teks bebas untuk masa pemberitahuan 0. Pilihan select atau radio dicocokkan lewat option-match (alias Immediate, Segera, Langsung). */
-export const IMMEDIATE_NOTICE_ANSWER = 'Immediately'
-
-/** Label yang menyebut satuan: jawabannya angka (0), bukan kata. */
-const NOTICE_UNIT_LABEL = /\b(?:days?|weeks?|months?|hari|minggu|bulan)\b/i
+// STATUS UAT-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-planner-uat053.test.ts) | E2E BELUM
+// Aturan masa pemberitahuan (0 = Immediately, null = belum diisi) dipindah ke notice-period.ts supaya perencana ekstensi memakai aturan yang sama.
+export { noticePeriodDays, IMMEDIATE_NOTICE_ANSWER }
 
 /** Pertanyaan yang menanyakan apakah pelamar MEMERLUKAN visa atau sponsor (bukan apakah ia memegang visa). */
 const ASKS_VISA_NEED =
@@ -170,6 +158,17 @@ export class FormAutofillService {
     }
 
     // Location
+    // STATUS UAT-052: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/form-autofill-country-location-uat052.test.ts) | E2E BELUM
+    // Kolom lokasi yang pertanyaannya meminta negara ("Location (country you currently reside in)") dijawab negara, bukan kota.
+    if (
+      asksForResidenceCountryText({
+        label,
+        asked: label,
+        locationLabel: /\b(?:location|lokasi|domisili)\b/.test(label),
+      })
+    ) {
+      return { value: settings.country || '', confidence: settings.country ? 0.95 : 0 }
+    }
     if (label.includes('city') && !label.includes('current')) {
       return { value: settings.current_city || '', confidence: settings.current_city ? 0.85 : 0 }
     }
@@ -290,21 +289,7 @@ export class FormAutofillService {
     settings: any,
     field: { type?: string; options?: string[] } = {}
   ): { value: string; confidence: number } {
-    const days = noticePeriodDays(settings.notice_period)
-    if (days === null) return { value: '', confidence: 0 }
-    if (days === 0) {
-      if (field.options && field.options.length > 0) {
-        for (const candidate of [IMMEDIATE_NOTICE_ANSWER, '0 days', '0 hari', '0']) {
-          const picked = this.pickOption(field.options, candidate)
-          if (picked.matched && picked.value !== '') return { value: picked.value, confidence: 0.9 }
-        }
-        return { value: '', confidence: 0 }
-      }
-      const numeric = NOTICE_UNIT_LABEL.test(label) || String(field.type) === 'number'
-      return { value: numeric ? '0' : IMMEDIATE_NOTICE_ANSWER, confidence: 0.9 }
-    }
-    const inUnit = label.includes('month') ? Math.floor(days / 30) : label.includes('week') ? Math.floor(days / 7) : days
-    return inUnit > 0 ? { value: String(inUnit), confidence: 0.9 } : { value: '', confidence: 0 }
+    return noticePeriodAnswer(label, settings.notice_period, field)
   }
 
   /**
