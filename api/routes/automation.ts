@@ -161,7 +161,8 @@ export async function automationRoutes(
   })
 
   // Cari & agregasi lowongan lintas sumber (klien MCP) -> ranking relevansi -> simpan ke tabel jobs.
-  // Body: { keywords?, location? ('Indonesia' default, 'any' = tanpa filter), platforms?: string[],
+  // Body: { keywords?, location? (kosong = Pengaturan Agen, lalu bawaan 'Indonesia, Remote' = Indonesia atau remote yang tidak
+  //         dibatasi ke negara lain; 'any' = tanpa filter; daftar dipisah koma), platforms?: string[],
   //         companies?: { [platform]: string[] }, persist?: boolean (default true), limit?: number }
   app.post('/search', async (request, reply) => {
     const userId = (request as any).user?.id

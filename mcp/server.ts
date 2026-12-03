@@ -214,10 +214,10 @@ export function buildServer(): McpServer {
     {
       title: 'Agregasi lowongan lintas sumber',
       description:
-        'Agregasi lowongan dari banyak sumber sekaligus, filter lokasi (default Indonesia), hapus duplikat, dan urutkan dengan skor relevansi weighted keyword overlap (0-100).',
+        'Agregasi lowongan dari banyak sumber sekaligus, filter lokasi (default Indonesia atau remote), hapus duplikat, dan urutkan dengan skor relevansi weighted keyword overlap (0-100).',
       inputSchema: {
         keywords: z.string().optional(),
-        location: z.string().optional().describe("default 'Indonesia'; 'any' untuk tanpa filter"),
+        location: z.string().optional().describe("default 'Indonesia, Remote' (Indonesia atau remote yang tidak dibatasi ke negara lain); 'any' untuk tanpa filter"),
         platforms: z.array(z.string()).max(MAX_MCP_PLATFORMS).optional().describe('default semua sumber non-browser (maks 10)'),
         companies: z.record(z.string(), z.array(z.string()).max(20)).optional().describe('override papan ATS, mis. {"greenhouse":["acommerce"]}'),
         skills: z.array(z.string()).max(30).optional().describe('skill kandidat untuk pembobotan relevansi'),

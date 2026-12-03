@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { aggregateJobs, AggregateResult } from './job-aggregation.service.js'
+import { DEFAULT_SEARCH_LOCATION } from '../mcp/shared/utils.js'
 import { ingestJobs, IngestSummary } from './job-ingest.service.js'
 
 export interface SearchParams {
@@ -132,7 +133,14 @@ export class AutomationService {
       keywordsSource = 'profile'
     }
     if (!keywords) throw new SearchInputError(KEYWORDS_REQUIRED_MESSAGE, 'keywords_required')
-    const location = params.location ?? settings?.search_location ?? 'Indonesia'
+    // STATUS UAT-040: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/location-default-remote.test.ts, tests/location-default-service.test.ts) | E2E BELUM
+    // Lokasi: isian permintaan, lalu Pengaturan Agen, lalu bawaan "Indonesia, Remote" (Indonesia atau remote yang tidak dibatasi
+    // ke negara lain). Isian kosong atau spasi dianggap tidak diisi: dulu string kosong lolos operator `??`, berarti "tanpa filter"
+    // di satu jalur dan "Indonesia saja" di jalur lain, dan pengguna tidak diberi tahu keduanya. "any" tetap tanpa filter.
+    const fromRequestLocation = typeof params.location === 'string' ? params.location.trim() : ''
+    const fromSettingsLocation = typeof settings?.search_location === 'string' ? settings.search_location.trim() : ''
+    const location = fromRequestLocation || fromSettingsLocation || DEFAULT_SEARCH_LOCATION
+    const locationSource: 'request' | 'settings' | 'default' = fromRequestLocation ? 'request' : fromSettingsLocation ? 'settings' : 'default'
     const skills = (skillRows ?? []).map((s: any) => s.name).filter(Boolean)
     const blacklistCompanies = (settings?.blacklist_companies ?? []).map((c: string) => c.toLowerCase())
     const blacklistWords = (settings?.blacklist_words ?? []).map((w: string) => w.toLowerCase())
@@ -177,6 +185,7 @@ export class AutomationService {
       keywords,
       keywords_source: keywordsSource,
       location,
+      location_source: locationSource,
       platforms: result.query.platforms,
       // 'title': kata kunci ketikan harus cocok di judul ATS. 'relevance': kueri profil, cocok sebagian lolos.
       keyword_mode: keywordMode,

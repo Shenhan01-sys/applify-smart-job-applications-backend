@@ -293,15 +293,60 @@ function isCountryLevelLocation(loc: string): boolean {
  * nama negara dibuang bila ada kota Indonesia lain di daftar, supaya tidak melebar ke seluruh Indonesia.
  */
 export function splitLocations(wanted?: string): string[] {
-  const places = [...new Set(String(wanted ?? '').split(/[,;/|\n]+/).map((p) => normalizeText(p)).filter(Boolean))]
+  // Penghubung ("Jakarta atau Remote", "Indonesia dan remote") berlaku seperti koma. Tanpa ini ketikan seperti itu dibaca sebagai
+  // satu nama tempat yang tidak cocok dengan lowongan mana pun (contoh isian Pengaturan Agen sebelum UAT-040).
+  const places = [...new Set(String(wanted ?? '').split(/[,;/|\n+]+|\s+(?:atau|dan|or|and)\s+/i).map((p) => normalizeText(p)).filter(Boolean))]
   if (places.length > 1 && places.some((p) => p !== 'indonesia' && INDONESIAN_PLACES.has(p))) {
     return places.filter((p) => p !== 'indonesia')
   }
   return places
 }
 
+// STATUS UAT-040: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/location-default-remote.test.ts, tests/location-default-service.test.ts) | E2E BELUM
+/**
+ * Lokasi bawaan pencarian lowongan bila pengguna tidak mengisi kota dan Pengaturan Agen juga kosong: lowongan di Indonesia
+ * ATAU lowongan remote yang tidak dibatasi ke negara lain. Dulu bawaannya "Indonesia" saja, sehingga kolom kota yang
+ * bertanda "(opsional)" diam-diam membuang semua lowongan remote dan papan perusahaan asing (Airwallex, Kong, Datadog).
+ * Ditulis sebagai daftar tempat biasa, jadi pengguna bisa mengetik hal yang sama sendiri. "any" tetap berarti tanpa filter.
+ */
+export const DEFAULT_SEARCH_LOCATION = 'Indonesia, Remote'
+
+// Penanda lowongan remote pada teks lokasi. "work from home" dikenali terpisah (tiga kata).
+const REMOTE_MARKERS = new Set(['remote', 'remotely', 'wfh', 'anywhere', 'worldwide'])
+// Wilayah yang mencakup Indonesia: "Remote - APAC", "Remote, Southeast Asia", "Remote - Global".
+const REMOTE_OPEN_REGIONS = new Set(['apac', 'asia', 'asean', 'sea', 'southeast', 'pacific', 'global', 'globally', 'everywhere', 'anywhere', 'worldwide'])
+// Kata yang tidak menyebut tempat. Kata lain di samping penanda remote dianggap batasan wilayah ("Remote - US East Coast").
+const REMOTE_NEUTRAL = new Set([
+  'remote', 'remotely', 'wfh', 'work', 'from', 'home', 'anywhere', 'worldwide', 'global', 'globally', 'everywhere', 'international',
+  'fully', 'flexible', 'distributed', 'virtual', 'location', 'locations', 'any', 'all', 'open', 'to', 'in', 'or', 'and', 'the', 'of',
+  'a', 'for', 'only', 'based', 'first', 'time', 'zone', 'timezone', 'timezones', 'country', 'countries', 'region', 'regions',
+])
+// "Anywhere except the US" tidak bisa ditentukan dari teks singkat: dianggap terbatas.
+const REMOTE_EXCLUSIONS = new Set(['except', 'excluding', 'excl', 'outside', 'not'])
+// Ketikan pengguna yang berarti "lowongan remote".
+const REMOTE_PLACE_WORDS = new Set(['remote', 'remote only', 'fully remote', 'wfh', 'work from home'])
+
+/**
+ * Lowongan remote yang bisa diambil pelamar di Indonesia, dibaca dari teks lokasinya. Benar bila teks memuat penanda remote
+ * DAN (tidak menyebut tempat lain, atau menyebut Indonesia, atau wilayah yang mencakup Indonesia seperti APAC dan Asia).
+ * "Remote", "Remote - Worldwide", "APAC - Remote", "Remote (Indonesia)" lolos. "United States (Remote)", "Remote - US East Coast",
+ * "Remote-NAMER", "Remote - EU countries", "Ontario - Remote", "Delhi/Mumbai/Bangalore - Remote", "Germany, Remote" ditolak
+ * karena dibatasi ke negara atau wilayah lain. Kata yang tidak dikenal di samping "remote" dianggap tempat: lebih baik
+ * menyembunyikan lowongan yang meragukan daripada menyajikan lowongan khusus negara lain sebagai cocok untuk Indonesia.
+ */
+export function isRemoteFriendlyLocation(jobLocation: string | undefined): boolean {
+  const words = normalizeText(jobLocation).split(/[^a-z0-9]+/).filter(Boolean)
+  const remote = words.some((w) => REMOTE_MARKERS.has(w)) || (words.includes('work') && words.includes('home'))
+  if (!remote) return false
+  if (words.some((w) => REMOTE_EXCLUSIONS.has(w))) return false
+  if (words.some((w) => REMOTE_OPEN_REGIONS.has(w) || INDONESIAN_PLACES.has(w))) return true
+  return words.every((w) => REMOTE_NEUTRAL.has(w))
+}
+
 /** Cocokkan satu tempat (sudah dinormalisasi) dengan lokasi lowongan yang sudah dinormalisasi. */
 function matchesPlace(loc: string, place: string): boolean {
+  // "Remote" berarti remote yang bisa diambil dari Indonesia, bukan sekadar teks yang memuat kata remote.
+  if (REMOTE_PLACE_WORDS.has(place)) return isRemoteFriendlyLocation(loc)
   // hasOwn: kueri seperti "constructor" atau "toString" tidak boleh membaca properti bawaan Object.
   const candidates = Object.hasOwn(LOCATION_ALIASES, place) ? LOCATION_ALIASES[place] : [place]
   return candidates.some((c) => hasTerm(loc, c))
@@ -310,7 +355,8 @@ function matchesPlace(loc: string, place: string): boolean {
 /**
  * Filter lokasi: lolos bila lokasi lowongan memuat salah satu tempat yang diminta (atau aliasnya).
  * Lokasi pengguna dipecah per tempat ("Yogyakarta, Jakarta, Medan"); satu tempat berperilaku seperti dulu.
- * "Remote" dianggap lolos hanya bila kueri lokasi menyebut remote.
+ * "Remote" dianggap lolos hanya bila kueri lokasi menyebut remote, dan hanya untuk remote yang tidak dibatasi ke negara lain
+ * (lihat isRemoteFriendlyLocation): "Remote - US" tidak lolos untuk kueri "Remote".
  * Bila pengguna menyebut lebih dari satu tempat dan salah satunya kota Indonesia, lowongan yang lokasinya hanya
  * "Indonesia" atau "Remote, Indonesia" (tanpa kota) ikut lolos: kota tidak disebut, jadi tidak ada alasan membuangnya.
  */

@@ -1,6 +1,6 @@
 import { mcpRegistry, BoardEntry } from './mcp-registry.js'
 import { JobPosting } from '../mcp/shared/types.js'
-import { compareKeywordScore, keywordScore, mapWithConcurrency, matchScoreOf, matchesKeywords, matchesLocation, relevanceScore, type KeywordMode } from '../mcp/shared/utils.js'
+import { DEFAULT_SEARCH_LOCATION, compareKeywordScore, keywordScore, mapWithConcurrency, matchScoreOf, matchesKeywords, matchesLocation, relevanceScore, type KeywordMode } from '../mcp/shared/utils.js'
 import { rankJobC1, type RankBreakdown } from './job-ranking.service.js'
 
 /**
@@ -175,8 +175,14 @@ export function capPerBoard<T extends { board?: string }>(ranked: T[], limit: nu
 export async function aggregateJobs(params: AggregateParams): Promise<AggregateResult> {
   const t0 = Date.now()
   const keywords = (params.keywords ?? '').trim()
-  const location = (params.location ?? 'Indonesia').trim()
+  // STATUS UAT-040: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/location-default-remote.test.ts, tests/location-default-service.test.ts) | E2E BELUM
+  // Tanpa lokasi: Indonesia ATAU remote yang tidak dibatasi ke negara lain (DEFAULT_SEARCH_LOCATION), bukan lagi Indonesia saja.
+  // String kosong tetap berarti tanpa filter bagi pemanggil langsung; lapisan layanan sudah mengubah kolom kosong menjadi bawaan.
+  const location = (params.location ?? DEFAULT_SEARCH_LOCATION).trim()
   const locFilter = /^(any|all|semua|)$/i.test(location) ? '' : location
+  // Sumber portal (Jobstreet, LinkedIn) memakai lokasi sebagai parameter pencarian di situsnya; "Indonesia, Remote" bukan
+  // nama tempat bagi mereka. Hasilnya tetap disaring matchesLocation di bawah memakai locFilter utuh.
+  const portalLocation = locFilter === DEFAULT_SEARCH_LOCATION ? 'Indonesia' : locFilter
   const limit = params.limitPerSource ?? 25
   const maxBoards = params.maxBoardsPerSource ?? DEFAULT_MAX_BOARDS
   const keywordMode: KeywordMode = params.keywordMode ?? 'title'
@@ -230,7 +236,7 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
       // Halaman 1..pages; berhenti bila halaman kosong atau gagal. Jeda antarhalaman supaya tidak membanjiri portal.
       for (let page = 1; page <= pages; page++) {
         if (page > 1) await sleep(PAGE_DELAY_MS)
-        const res = await client.searchJobs({ keywords, location: locFilter, limit: Math.max(limit, 30), page })
+        const res = await client.searchJobs({ keywords, location: portalLocation, limit: Math.max(limit, 30), page })
         if (!res.success) {
           stat.errors.push(res.error || 'gagal')
           break
