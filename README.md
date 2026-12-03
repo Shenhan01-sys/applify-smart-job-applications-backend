@@ -26,6 +26,7 @@ mcp/                      # Klien sumber lowongan + Applify Jobs MCP server
     utils.ts              # htmlToText, filter lokasi/kata kunci, skor relevansi
   greenhouse/ lever/ ashby/ workable/ smartrecruiters/   # ATS global (API publik per perusahaan)
   jobstreet/ glints/ kalibrr/                            # Portal lowongan Indonesia (endpoint pencarian publik)
+  teamtailor/ manatal/                                   # ATS terbuka (REQ-059): feed publik per perusahaan, formulir tanpa login
   linkedin/               # Butuh sesi browser (opt-in)
   server.ts               # Applify Jobs MCP server (stdio / Streamable HTTP)
   smoke-portals.ts        # Smoke test live + bukti JSON di project/uat/aggregation/
@@ -170,6 +171,8 @@ menghitungnya. Tanpa migrasi, rute tetap menolak pengguna yang kuotanya habis da
 | Ashby | ATS | Posting API publik | Ya | `api.ashbyhq.com/posting-api` |
 | Workable | ATS | Widget API publik | Ya | `apply.workable.com/api/v1/widget` |
 | SmartRecruiters | ATS | Posting API publik | Ya | Formulir lamaran publik tanpa login |
+| Teamtailor | ATS | JSON Feed `{slug}.teamtailor.com/jobs.json` | Ya | Deskripsi penuh di feed; formulir `{lowongan}/applications/new` tanpa login. Papan awal: bobobox, sdg |
+| Manatal | ATS | `api.manatal.com/open/v3/career-page/{slug}/jobs/` | Ya | Halaman karier `www.careers-page.com/{slug}`; formulir `/job/{hash}/apply` tanpa login, tantangan AWS WAF bisa muncul saat kirim |
 | JobStreet (SEEK) | Portal | JobSearch API v5 | Tidak | `id.jobstreet.com/api/jobsearch/v5` |
 | Glints | Portal | GraphQL `searchJobsV3` | Tidak | Fallback Playwright bila diblok WAF |
 | Kalibrr | Portal | `kjs/job_board/search` | Tidak | |
