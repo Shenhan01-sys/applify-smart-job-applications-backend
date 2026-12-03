@@ -2,6 +2,7 @@ import { FastifyInstance, FastifyPluginOptions } from 'fastify'
 import { automationService, SearchInputError } from '../../services/automation.service.js'
 import { queueService } from '../../services/queue.service.js'
 import { clientErrorReply } from '../../services/queue-guard.js'
+import { invalidatePlannerContextCache } from '../../services/extension-planner.js'
 import {
   isMissingColumnError,
   OPTIONAL_SETTINGS_COLUMNS,
@@ -97,6 +98,11 @@ export async function automationRoutes(
       request.log.error({ dbCode: result.error.code, err: String(result.error.message ?? '') }, 'automation settings save failed')
       return reply.status(500).send({ error: 'Pengaturan belum bisa disimpan. Coba lagi.', code: 'settings_save_failed' })
     }
+
+    // STATUS REQ-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/automation-settings.test.ts) | E2E BELUM
+    // Data pribadi yang baru diisi di Pengaturan (atau form inline kartu persetujuan) harus langsung dipakai perencana
+    // ekstensi, bukan menunggu cache konteks 90 detik habis.
+    invalidatePlannerContextCache(userId)
 
     const row = result.data?.[0]
     return row ? { extension_auto_use: false, ...row } : {}
