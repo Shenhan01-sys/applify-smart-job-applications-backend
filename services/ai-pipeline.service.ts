@@ -25,6 +25,7 @@ import {
 } from './ai-output-guard.js'
 import { ACHIEVEMENT_GROUNDING_RULE, achievementPromptSection, answerCandidateInfo, buildAchievementLines } from './profile-context.js'
 import { letterStructureRules } from './letter-rules.js'
+import { experienceFigureRule, experienceMismatchNote, findExperienceMismatches, parseDeclaredYears } from './experience-figure.js'
 import { escapeUntrusted, inlineUntrusted } from './prompt-isolation.js'
 import { EMAIL_TOKEN, PHONE_TOKEN, contactPromptValue, fillContactTokens, maskContact } from './contact-tokens.js'
 import { classifyPersonalFact } from './personal-fact-extras.js'
@@ -618,6 +619,10 @@ export class AIPipelineService {
       ? `\n- ${achievementPromptSection(achievementLines).replace(/\n/g, '\n  ')}`
       : ''
     const achievementRule = achievementLines.length ? `\n- ${ACHIEVEMENT_GROUNDING_RULE}` : ''
+    // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure.test.ts) | E2E BELUM
+    // Satu angka lama pengalaman (profil/pengaturan) untuk surat: prompt melarang angka lain, dan hasilnya diperiksa di bawah.
+    const figureYears = parseDeclaredYears(userProfile.yearsOfExperience)
+    const experienceRule = figureYears !== null ? `\n- ${experienceFigureRule(figureYears)}` : ''
 
     const prompt = `Write a compelling cover letter for the position and company described below.
 
@@ -646,7 +651,7 @@ ${letterStructureRules(inlineUntrusted(jobTitle), inlineUntrusted(company)).map(
 - Do NOT use generic templates - make it personalized
 
 Grounding rules (strict):
-${GROUNDING_RULES.map((r) => `- ${r}`).join('\n')}${achievementRule}
+${GROUNDING_RULES.map((r) => `- ${r}`).join('\n')}${achievementRule}${experienceRule}
 
 Write the cover letter now (just the body, no header/footer):`
 
@@ -681,6 +686,18 @@ Write the cover letter now (just the body, no header/footer):`
       ...check.warnings,
       ...checkGrounding(result.text, buildGroundingSource({ ...userProfile, achievements: achievementLines }), { sections: false }),
     ]
+    // Lama pengalaman di surat harus sama dengan angka profil; yang berbeda ditandai supaya pengguna memeriksanya.
+    if (figureYears !== null) {
+      const mismatches = findExperienceMismatches(result.text, figureYears)
+      if (mismatches.length > 0) {
+        warnings.push({
+          kind: 'unsupported_number',
+          values: [...new Set(mismatches.map((m) => m.text))].slice(0, 12),
+          count: new Set(mismatches.map((m) => m.text)).size,
+          message: experienceMismatchNote(mismatches, figureYears, 'Surat'),
+        })
+      }
+    }
     return { text: result.text, warnings, language, model: result.model }
   }
 
@@ -775,6 +792,17 @@ Candidate Info: ${JSON.stringify(candidateInfo, null, 2)}
       prompt += `\nThe "achievements" entries are the candidate's listed awards and publications. ${ACHIEVEMENT_GROUNDING_RULE}\n`
     }
 
+    // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure.test.ts) | E2E BELUM
+    // Jawaban teks memakai angka pengalaman yang sama dengan surat dan kolom aturan (profil/pengaturan). Prompt melarang
+    // angka lain, dan jawaban yang tetap menyebut angka berbeda ditolak sehingga rantai model mencoba model berikutnya.
+    const figureYears =
+      questionType === 'text' || questionType === 'textarea'
+        ? parseDeclaredYears(userProfile?.experience ?? userProfile?.yearsOfExperience)
+        : null
+    if (figureYears !== null) {
+      prompt += `\n${experienceFigureRule(figureYears)}\n`
+    }
+
     if (options && options.length > 0) {
       prompt += `\nAvailable Options: ${options.join(', ')}`
     }
@@ -814,9 +842,12 @@ Candidate Info: ${JSON.stringify(candidateInfo, null, 2)}
       const s = stripReasoning(raw)
       if (!s.text) return { ok: false, reasons: ['empty'] }
       if (looksLikeReasoning(s.text)) return { ok: false, reasons: ['reasoning_leak'] }
-      const warnings = checkGrounding(s.text, buildGroundingSource(userProfile ?? {}), { sections: false })
+      // Angka pengalaman profil adalah angka sah: prompt menyuruh model menulisnya, jadi pemeriksa angka karangan tidak boleh menolaknya.
+      const grounding = buildGroundingSource({ ...(userProfile ?? {}), ...(figureYears !== null ? { yearsOfExperience: figureYears } : {}) })
+      const warnings = checkGrounding(s.text, grounding, { sections: false })
       const fabricated = warnings.filter((w) => w.kind === 'unsupported_number' || w.kind === 'unsupported_percentage')
       if (fabricated.length > 0) return { ok: false, reasons: fabricated.map((w) => w.kind) }
+      if (figureYears !== null && findExperienceMismatches(s.text, figureYears).length > 0) return { ok: false, reasons: ['experience_mismatch'] }
       return { ok: true, text: s.text, warnings, repaired: s.removed ? ['reasoning_removed'] : [] }
     }
 

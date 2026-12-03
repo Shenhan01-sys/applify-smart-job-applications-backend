@@ -3,7 +3,14 @@ import { QueueService, queueService } from '../../services/queue.service.js'
 import { ApprovalChannelConflictError, PlatformLimitReachedError } from '../../services/queue-guard.js'
 import { approvalDispatchTarget, priorCaptchaBlock, resolveApplyChannel, type ApprovalDispatchTarget } from '../../services/apply-channel.js'
 import { grantExtensionConsent } from '../../services/extension-consent.js'
-import { coverLetterFromApplication, prepareApprovalAnswers, sanitizeClientAnswers } from '../../services/approval-answers.service.js'
+import {
+  coverLetterFromApplication,
+  experienceYearsFromAnswers,
+  flagExperienceMismatch,
+  loadDeclaredYears,
+  prepareApprovalAnswers,
+  sanitizeClientAnswers,
+} from '../../services/approval-answers.service.js'
 import { aiPipelineService } from '../../services/ai-pipeline.service.js'
 import { AiAccessError, aiGuardService, type AiGuardService } from '../../services/ai-guard.service.js'
 import { regenerateApprovalCoverLetter } from '../../services/approval-regenerate.service.js'
@@ -289,6 +296,12 @@ export async function approvalRoutes(
             company,
           })
 
+    // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure.test.ts) | E2E BELUM
+    // Satu angka lama pengalaman: bila surat atau jawaban lain menyebut angka berbeda dari profil (kasus Artra: surat 16 bulan,
+    // profil 3 tahun), kartunya ditandai `needs_review` dengan catatan sebelum pengguna menyetujui.
+    const figureYears = experienceYearsFromAnswers(preparedAnswers) ?? (await loadDeclaredYears(supabase, userId))
+    const storedAnswers = flagExperienceMismatch(preparedAnswers, { coverLetter: cover_letter, figureYears })
+
     const insertApproval = () =>
       supabase
         .from('approval_requests')
@@ -300,7 +313,7 @@ export async function approvalRoutes(
           company,
           platform,
           cover_letter,
-          answers: preparedAnswers,
+          answers: storedAnswers,
           resume_url,
           status: 'pending',
           expires_at: expiresAt,
