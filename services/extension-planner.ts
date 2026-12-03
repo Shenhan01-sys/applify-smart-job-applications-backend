@@ -35,7 +35,7 @@ import { buildRepeatableSections, sanitizeRequestedSections, type RepeatableSect
 import { ACHIEVEMENT_GROUNDING_RULE, ACHIEVEMENT_HEADING, buildAchievementLines } from './profile-context.js'
 import type { GuardDb } from './queue-guard.js'
 import { resumeUrlForUser } from './resume-file.service.js'
-import { planFileTargets, type ExtFileTarget } from './extension-file-targets.js'
+import { isUploadRestrictionText, planFileTargets, type ExtFileTarget } from './extension-file-targets.js'
 import { findFlexibleSavedAnswer, savedAnswerConcept, savedAnswerMayFillPersonalField, type SavedAnswerEntry } from './answer-match.js'
 import { classifyPlannerPersonalFact, sensitiveConcept, type PlannerPersonalCategory } from './personal-fact-concepts.js'
 import { indonesiaDialOption, isCountryCodeSelect, isFileLikeSelect, showsIndonesiaCode } from './extension-control-hints.js'
@@ -115,6 +115,9 @@ export interface SanitizedExtControl {
   toggle?: true
   /** Sakelar mode unggah berkas. Dikirim bersama `toggle`; sisi pengisi mengkliknya sebelum memasang CV. */
   cvSourceUpload?: true
+  // STATUS UAT-034: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E BELUM
+  /** Input file milik pembantu pengisian otomatis situs (pengurai CV, tidak wajib). Hanya untuk `file`; tidak pernah menjadi target CV. */
+  autofillHelper?: true
   /** Batas dan format kolom teks dari halaman (terbatas). Hanya menjadi petunjuk prompt dan pemangkas nilai; `pattern` tidak pernah dijalankan di server. */
   minLength?: number
   maxLength?: number
@@ -313,8 +316,8 @@ export const cleanLine = (raw: unknown, max: number): string => {
 
 /**
  * Petunjuk kolom dari ekstensi, semuanya opsional dan hanya kunci yang sah yang dikembalikan:
- *   - `searchable`, `toggle`, `cvSourceUpload`: hanya bernilai `true` persis; `searchable` hanya untuk select, `toggle`
- *     hanya untuk radio, dan `cvSourceUpload` hanya bersama `toggle`;
+ *   - `searchable`, `toggle`, `cvSourceUpload`, `autofillHelper`: hanya bernilai `true` persis; `searchable` hanya untuk
+ *     select, `toggle` hanya untuk radio, `cvSourceUpload` hanya bersama `toggle`, dan `autofillHelper` hanya untuk file;
  *   - `minLength`, `maxLength`: bilangan bulat 1..100000 untuk text dan textarea (minLength di atas maxLength dibuang);
  *   - `pattern`: teks paling banyak 200 karakter untuk text dan textarea. Hanya dikirim ke prompt, tidak pernah
  *     dijalankan sebagai regex di server (pola dari halaman luar bisa dibuat untuk membekukan proses);
@@ -327,6 +330,8 @@ function sanitizeControlHints(rec: Record<string, unknown>, kind: ExtControlKind
     hints.toggle = true
     if (rec.cvSourceUpload === true) hints.cvSourceUpload = true
   }
+  // STATUS UAT-034: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E BELUM
+  if (rec.autofillHelper === true && kind === 'file') hints.autofillHelper = true
   if (kind === 'text' || kind === 'textarea') {
     const maxLength = boundedLength(rec.maxLength)
     const minLength = boundedLength(rec.minLength)
@@ -2459,6 +2464,9 @@ export class ExtensionPlanner {
       } else if (!c.required && (c.currentValue || (!secret && c.kind === 'checkbox'))) continue
       if (secret && c.currentValue) continue
       let label = controlQuestionLabel(c)
+      // STATUS UAT-034: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E BELUM
+      // Petunjuk batas unggahan ("10MB size limit") bukan pertanyaan, juga bukan kolom wajib tanpa label.
+      if (!secret && isUploadRestrictionText(label)) continue
       let reason = secret ? undefined : questionReason(c)
       if (!questionKey(label)) {
         if (!c.required) continue
