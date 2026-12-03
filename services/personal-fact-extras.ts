@@ -24,6 +24,7 @@ export type ExtraPersonalFactCategory =
   | 'competing_offers'
   | 'consent'
   | 'final_internship'
+  | 'self_rating'
 
 export type NeedsUserCategory = PersonalFactCategory | ExtraPersonalFactCategory
 
@@ -38,6 +39,7 @@ export const EXTRA_PERSONAL_FACT_REASON: Record<ExtraPersonalFactCategory, strin
   competing_offers: 'Tawaran kerja lain dan tenggatnya hanya kamu yang tahu.',
   consent: 'Persetujuan (rekaman, notetaker AI, penggunaan data) hanya kamu yang boleh memutuskan.',
   final_internship: 'Apakah ini magang terakhirmu sebelum lulus hanya kamu yang tahu.',
+  self_rating: 'Penilaian kemahiranmu sendiri (skill atau bahasa) hanya kamu yang bisa memberikan.',
 }
 
 export interface PersonalFactVerdict {
@@ -101,6 +103,13 @@ const EXTRA_RULES: Array<[NeedsUserCategory, RegExp]> = [
     // Hanya pertanyaan "apakah ini magang terakhirmu"; "Describe your last internship" boleh dijawab dari profil.
     'final_internship',
     /\b(?:is|will)\s+this\s+(?:be\s+)?(?:your|the)\s+(?:final|last)\s+internship\b|\b(?:final|last)\s+internship\b[^?]{0,30}\b(?:before|prior to)\b[^?]{0,20}\bgraduat\w+|\b(?:before|prior to)\b[^?]{0,20}\bgraduat\w+[^?]{0,40}\b(?:final|last)\s+internship\b|\bmagang\s+(?:terakhir|akhir)\b[^?]{0,40}\b(?:sebelum|lulus)\b/i,
+  ],
+  [
+    // STATUS UAT-021: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/personal-fact-questions.test.ts, tests/extension-planner-self-rating.test.ts) | E2E BELUM
+    // Penilaian kemahiran diri ("Seberapa mahir keahlian Anda dalam SQL?", Dealls Metrodata 3 Des 2026) adalah klaim
+    // pengguna. Dulu dijawab model ("Mahir / Fasih"). Pertanyaan pengalaman ("Describe your experience with SQL") tidak ikut.
+    'self_rating',
+    /\bseberapa\s+(?:mahir|fasih|lancar|ahli|menguasai|paham|baik)\b|\btingkat\s+(?:kemahiran|keahlian|penguasaan|kefasihan|kemampuan)\b|\b(?:level|degree)\s+of\s+(?:proficiency|expertise|fluency|competenc\w+|skill)\b|\bproficiency\s+(?:level|in|with|at)\b|\bhow\s+(?:proficient|fluent|skilled|experienced|good|comfortable|confident)\s+are\s+you\b|\brate\s+your\s+(?:own\s+)?(?:skills?|proficiency|knowledge|level|expertise|fluency|abilit\w+)\b|\byour\s+(?:skill|proficiency|fluency|expertise)\s+level\b/i,
   ],
   [
     'demographics',

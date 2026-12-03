@@ -476,3 +476,31 @@ test('planner ekstensi: token profil untuk pertanyaan yang sama persis dan jawab
   assert.equal(personalFactAnswerAllowed('sponsorship', 'No'), false)
   assert.equal(personalFactAnswerAllowed('job_source', '{{require_visa}}'), false)
 })
+
+// UAT-021 (3 Des 2026). Label dan pilihan asli Dealls, PT Metrodata Electronics QA Internship (dibaca dari modal Lamar
+// Cepat langkah 2). Penilaian kemahiran diri adalah klaim pengguna: dulu dijawab model ("Mahir / Fasih") tanpa bertanya.
+test('UAT-021 classifyPersonalFact: penilaian kemahiran diri hanya dijawab pengguna', () => {
+  const cases = [
+    'Seberapa mahir keahlian Anda dalam SQL?',
+    'Seberapa mahir keahlian Anda dalam Testing & Quality Assurance?',
+    'Seberapa mahir Anda dalam Bahasa English?',
+    'Seberapa mahir Anda dalam Bahasa Indonesia?',
+    'What is your level of proficiency in English?',
+    'How proficient are you in Python?',
+    'Please rate your proficiency in SQL',
+    'Tingkat kemahiran bahasa Inggris Anda',
+  ]
+  for (const label of cases) {
+    const verdict = classifyPersonalFact(label)
+    assert.equal(verdict?.category, 'self_rating', label)
+    assert.ok(verdict?.reason && verdict.reason.length > 0, label)
+  }
+  const fine = [
+    'Which programming languages do you know?',
+    'Describe your experience with SQL',
+    'Do you have experience with Playwright?',
+    'What tools do you use for testing?',
+    'Why are you interested in this role?',
+  ]
+  for (const label of fine) assert.equal(classifyPersonalFact(label), null, label)
+})
