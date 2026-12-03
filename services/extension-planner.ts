@@ -11,6 +11,7 @@ export interface CompleteJsonRequest {
 import { stripCodeFence, stripReasoning } from './ai-output-guard.js'
 import { positiveSettingNumber } from './form-autofill.service.js'
 import { cityFromLocation, countryFromLocation, isUnconfirmedVisaDefault, searchableCityName } from './applicant-fallbacks.js'
+import { asksForResidenceCountryText } from './country-question.js'
 import { savedAnswerFits, type SavedAnswerRejection } from './saved-answer-fit.js'
 import { isYesLike, workAuthorizationFromUsCitizenship } from './us-work-authorization.js'
 import { matchOptionForQuestion, matchOptionStrict, normalizeOptionText } from './option-match.js'
@@ -966,6 +967,21 @@ const STREET_ADDRESS_HINT_RE =
 const COUNTRY_LABEL_RE =
   /^(?:(?:(?:in )?which country do you(?: currently)? (?:work|live|reside)(?: in)?)|(?:(?:your |current )?(?:country|negara)(?: region| of residence| residence| domisili| tinggal| saat ini| anda| you currently (?:work|live|reside) in)?))$/
 
+// STATUS UAT-052: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-country-location-uat052.test.ts) | E2E BELUM
+/**
+ * True bila kontrol lokasi/negara ini menanyakan negara tempat tinggal pelamar, bukan kota (Ashby: label "Location",
+ * helperText "Country you're currently residing in"). Aturannya ada di `country-question.ts`, dipakai juga `form-autofill.service.ts`.
+ */
+export function asksForResidenceCountry(control: SanitizedExtControl): boolean {
+  if (control.kind !== 'select' && control.kind !== 'text') return false
+  const label = controlQuestionLabel(control)
+  return asksForResidenceCountryText({
+    label,
+    asked: `${control.label} ${control.helperText ?? ''} ${control.groupLabel} ${control.placeholder}`,
+    locationLabel: LOCATION_LABEL_RE.test(normalizeLabelText(label)),
+  })
+}
+
 /** Label ringkasan profil. Hanya untuk area teks. Ringkasan diambil dari kolom `profiles.summary`. */
 const SUMMARY_LABEL_RE =
   /^(?:(?:professional|executive|career|profile|personal|your) )?summary$|^ringkasan(?: profil| profesional| diri| karir| karier)?$|^profil singkat$|^about (?:you|yourself|me)$|^tentang (?:anda|diri(?:mu| anda| saya)?)$/
@@ -1327,6 +1343,11 @@ function directFactMatch(control: SanitizedExtControl, tokens: Record<string, st
   if (control.kind === 'checkbox' || control.kind === 'radio') return null
   // Nama institusi hanya dari tabel `education` (`planInstitutionAnswers`), tidak pernah dari kecocokan label di sini.
   if (isInstitutionControl(control)) return null
+  // STATUS UAT-052: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-country-location-uat052.test.ts) | E2E BELUM
+  // Kolom "Location" yang pertanyaannya meminta negara ("Country you're currently residing in", Ashby) dijawab negara dari profil,
+  // bukan kota. Harus sebelum blok kota di bawah: label "Location" cocok dengan LOCATION_LABEL_RE dan dulu selalu dijawab kota.
+  // Tanpa negara di profil hasilnya null (ditanyakan ke pengguna), tidak jatuh ke kota.
+  if (asksForResidenceCountry(control)) return countryAnswer(control, tokens.country)
   // STATUS UAT-031: SELESAI | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
   // Combobox pencarian "Lokasi" atau "City" tanpa pilihan: teks bebas dari kota di profil (lalu dicocokkan sisi pengisi). Yang
   // diketik hanya nama kotanya ("Yogyakarta"), bukan "Yogyakarta dan Sekitarnya" yang tidak ada di daftar saran portal.
@@ -2320,6 +2341,8 @@ export class ExtensionPlanner {
         'Bila kontrol punya minLength, maxLength, pattern, inputMode, atau inputType, jawabannya wajib mematuhinya: jangan melebihi maxLength, jangan kurang dari minLength, ikuti pola, dan hanya angka untuk inputMode numeric atau decimal. Bila tidak bisa dipenuhi dengan jujur, lewati controlId itu.',
         'Kotak centang syarat dan ketentuan, kebijakan privasi, persetujuan, dan opt-in pemasaran (newsletter, promo) tidak pernah kamu centang; lewati.',
         'Kontrol dengan searchable:true dan tanpa options adalah kotak cari: value berupa teks bebas pendek yang diketik (mis. nama kota dari {{city}}), bukan salah satu pilihan.',
+        // STATUS UAT-052: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-country-location-uat052.test.ts) | E2E BELUM
+        'Bila label atau helperText sebuah kolom lokasi menanyakan NEGARA (mis. label "Location" dengan helperText "Country you\'re currently residing in"), jawab {{country}}, bukan {{city}} atau {{location}}; kotak cari negara hanya menyarankan nama negara. Bila negara tidak tersedia, lewati controlId itu.',
         'Untuk kontrol bertipe select/radio, nilai wajib persis salah satu dari array options.',
         hasOptionControls
           ? 'Kontrol mana pun yang punya options (dropdown kustom ikut): value WAJIB salinan persis satu elemen options, huruf, spasi, dan tanda baca sama. Jangan menerjemahkan, meringkas, atau menggabungkan pilihan. Bila tidak ada pilihan yang sesuai dengan data kandidat, lewati controlId itu.'

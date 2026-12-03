@@ -1,5 +1,6 @@
 import { aiPipelineService } from './ai-pipeline.service.js'
 import { UNCONFIRMED_DEFAULT_CONFIDENCE, isUnconfirmedVisaDefault } from './applicant-fallbacks.js'
+import { asksForResidenceCountryText } from './country-question.js'
 import { citizenshipFormAnswer } from './us-work-authorization.js'
 import { matchOptionStrict } from './option-match.js'
 import { classifyPersonalFact, type PersonalFactVerdict } from './personal-fact-extras.js'
@@ -170,6 +171,17 @@ export class FormAutofillService {
     }
 
     // Location
+    // STATUS UAT-052: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/form-autofill-country-location-uat052.test.ts) | E2E BELUM
+    // Kolom lokasi yang pertanyaannya meminta negara ("Location (country you currently reside in)") dijawab negara, bukan kota.
+    if (
+      asksForResidenceCountryText({
+        label,
+        asked: label,
+        locationLabel: /\b(?:location|lokasi|domisili)\b/.test(label),
+      })
+    ) {
+      return { value: settings.country || '', confidence: settings.country ? 0.95 : 0 }
+    }
     if (label.includes('city') && !label.includes('current')) {
       return { value: settings.current_city || '', confidence: settings.current_city ? 0.85 : 0 }
     }
