@@ -9,6 +9,14 @@
     "Ashby (UAT-047, 3 Des 2026): 21 papan. Dari 393 slug kandidat (perusahaan Indonesia dan Asia Tenggara, perusahaan AI dan perkakas pengembang yang membuka lowongan di Singapura, APAC, atau jarak jauh) dicoba GET https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true pada 2026-12-03: 278 menjawab 404 dan dibuang, 14 menjawab 200 tanpa lowongan dan tidak dimasukkan, 101 punya lowongan. Yang dipakai adalah 21 papan HTTP 200 dengan 7 sampai 1.579 lowongan, dipilih karena punya lowongan teknik berlokasi Singapura, Asia Tenggara, APAC, atau jarak jauh. Hanya bjakcareer yang punya puluhan lowongan berlokasi Indonesia (91). Kecocokan lokasi dengan pelamar dari Indonesia belum dipastikan per lowongan: lowongan jarak jauh bisa dibatasi negara tertentu di deskripsinya. Supabase sengaja tidak dimasukkan di sini.",
     "Papan Ashby besar (bjakcareer 18 MB, openai 15 MB, airwallex 8,6 MB karena membawa semua deskripsi), jadi urutan Ashby: papan terberat dulu supaya pengunduhannya tumpang tindih dengan papan ringan (6 papan serentak). Batas waktu per papan 30 detik (ASHBY_BOARD_TIMEOUT_MS) dan satu papan paling banyak seperlima batas hasil per sumber (perBoardCap).",
     "Pemindai membatasi 30 papan per sumber dan 45 detik per sumber (services/job-aggregation.service.ts); urutan papan di bawah = urutan pemindaian."
+  ,
+    "Breezy (REQ-059, 3 Des 2026): 4 papan. Dicek GET https://{slug}.breezy.hr/json pada 2026-12-03: kredivo-group 71 lowongan (66 berlokasi Indonesia), inallmedia-llc 92 (86 remote), contrarian-thinking 16 (3 remote), boldare 6 (4 remote). Lowongan remote bisa dibatasi negara tertentu di deskripsinya."
+  ],
+  "breezy": [
+    { "slug": "kredivo-group", "name": "Kredivo Group", "source": "https://kredivo-group.breezy.hr/" },
+    { "slug": "inallmedia-llc", "name": "In All Media", "source": "https://inallmedia-llc.breezy.hr/" },
+    { "slug": "contrarian-thinking", "name": "Contrarian Thinking", "source": "https://contrarian-thinking.breezy.hr/" },
+    { "slug": "boldare", "name": "Boldare", "source": "https://boldare.breezy.hr/" }
   ],
   "greenhouse": [
     { "slug": "acommerce", "name": "aCommerce", "source": "https://job-boards.greenhouse.io/acommerce" },

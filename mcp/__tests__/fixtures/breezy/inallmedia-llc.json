@@ -1,0 +1,1656 @@
+{
+ "_source": "https://inallmedia-llc.breezy.hr/json",
+ "_captured": "2026-12-03",
+ "_total": 92,
+ "jobs": [
+  {
+   "id": "f6bfbdbdf43e",
+   "friendly_id": "f6bfbdbdf43e-1930-ui-ux-tech-lead-react",
+   "name": "1930 UI/UX Tech Lead (React)",
+   "url": "https://inallmedia-llc.breezy.hr/p/f6bfbdbdf43e-1930-ui-ux-tech-lead-react",
+   "published_date": "2026-04-29T02:15:25.461Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Brazil",
+     "id": "BR"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    },
+    "name": "Brazil"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Brazil",
+      "id": "BR"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Brazil",
+     "id": "145586ce3059"
+    },
+    {
+     "country": {
+      "name": "Peru",
+      "id": "PE"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Peru",
+     "id": "d869f36766c9"
+    },
+    {
+     "country": {
+      "name": "Argentina",
+      "id": "AR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Argentina",
+     "id": "2754d4117ea9"
+    },
+    {
+     "country": {
+      "name": "Colombia",
+      "id": "CO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Colombia",
+     "id": "894c3f291f27"
+    },
+    {
+     "country": {
+      "name": "Bolivia",
+      "id": "BO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Bolivia",
+     "id": "7e6811c03572"
+    }
+   ]
+  },
+  {
+   "id": "d17366f776a8",
+   "friendly_id": "d17366f776a8-1951-senior-java-fullstack-engineer",
+   "name": "1951 Senior Java Fullstack Engineer",
+   "url": "https://inallmedia-llc.breezy.hr/p/d17366f776a8-1951-senior-java-fullstack-engineer",
+   "published_date": "2026-06-03T13:18:50.710Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Brazil",
+     "id": "BR"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    },
+    "name": "Brazil"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Brazil",
+      "id": "BR"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Brazil",
+     "id": "4eb1eb6c120c"
+    },
+    {
+     "country": {
+      "name": "Argentina",
+      "id": "AR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Argentina",
+     "id": "fcb68d126e16"
+    },
+    {
+     "country": {
+      "name": "Colombia",
+      "id": "CO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Colombia",
+     "id": "e8aea6fc94ea"
+    },
+    {
+     "country": {
+      "name": "Peru",
+      "id": "PE"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Peru",
+     "id": "1cbed847c943"
+    },
+    {
+     "country": {
+      "name": "Bolivia",
+      "id": "BO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Bolivia",
+     "id": "553c54df1025"
+    }
+   ]
+  },
+  {
+   "id": "956be2e68fdd",
+   "friendly_id": "956be2e68fdd-1956-1960-qc-manual-engineer",
+   "name": "1956 - 1960 QC Manual Engineer",
+   "url": "https://inallmedia-llc.breezy.hr/p/956be2e68fdd-1956-1960-qc-manual-engineer",
+   "published_date": "2026-05-29T19:11:32.256Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Brazil",
+     "id": "BR"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    },
+    "name": "Brazil"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Brazil",
+      "id": "BR"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Brazil",
+     "id": "146d2969a7dd"
+    },
+    {
+     "country": {
+      "name": "Argentina",
+      "id": "AR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Argentina",
+     "id": "0f294bb68c73"
+    },
+    {
+     "country": {
+      "name": "Peru",
+      "id": "PE"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Peru",
+     "id": "3a47284ee818"
+    },
+    {
+     "country": {
+      "name": "Bolivia",
+      "id": "BO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Bolivia",
+     "id": "d377dfef1891"
+    },
+    {
+     "country": {
+      "name": "Colombia",
+      "id": "CO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Colombia",
+     "id": "28663858bf30"
+    }
+   ]
+  },
+  {
+   "id": "1d94df098c68",
+   "friendly_id": "1d94df098c68-1966-senior-java-backend-engineer",
+   "name": "1966 Senior Java Backend Engineer",
+   "url": "https://inallmedia-llc.breezy.hr/p/1d94df098c68-1966-senior-java-backend-engineer",
+   "published_date": "2026-06-03T14:05:54.145Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Brazil",
+     "id": "BR"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    },
+    "name": "Brazil",
+    "id": "d5851306377f"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Brazil",
+      "id": "BR"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Brazil",
+     "id": "d5851306377f"
+    },
+    {
+     "country": {
+      "name": "Argentina",
+      "id": "AR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Argentina",
+     "id": "91a17008a608"
+    },
+    {
+     "country": {
+      "name": "Peru",
+      "id": "PE"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Peru",
+     "id": "e0fe3e167736"
+    },
+    {
+     "country": {
+      "name": "Bolivia",
+      "id": "BO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Bolivia",
+     "id": "c52d39a88b9f"
+    },
+    {
+     "country": {
+      "name": "Colombia",
+      "id": "CO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Colombia",
+     "id": "f0918ceb86f2"
+    }
+   ]
+  },
+  {
+   "id": "1c92cfd70739",
+   "friendly_id": "1c92cfd70739-1970-frontend-software-engineer-react",
+   "name": "1970 Frontend Software Engineer - React",
+   "url": "https://inallmedia-llc.breezy.hr/p/1c92cfd70739-1970-frontend-software-engineer-react",
+   "published_date": "2026-06-08T19:58:54.668Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Costa Rica",
+     "id": "CR"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    },
+    "name": "Costa Rica",
+    "id": "ecb9b5701527"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Costa Rica",
+      "id": "CR"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Costa Rica",
+     "id": "ecb9b5701527"
+    },
+    {
+     "country": {
+      "name": "El Salvador",
+      "id": "SV"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "El Salvador",
+     "id": "2da0b5257c7a"
+    },
+    {
+     "country": {
+      "name": "Honduras",
+      "id": "HN"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Honduras",
+     "id": "7b7383c38a36"
+    },
+    {
+     "country": {
+      "name": "Guatemala",
+      "id": "GT"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Guatemala",
+     "id": "bcf42a7c634e"
+    },
+    {
+     "country": {
+      "name": "Mexico",
+      "id": "MX"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Mexico",
+     "id": "901ff027077c"
+    }
+   ]
+  },
+  {
+   "id": "184d51c6a676",
+   "friendly_id": "184d51c6a676-1992-sr-qa-automation-engineer",
+   "name": "1992 Sr QA Automation Engineer",
+   "url": "https://inallmedia-llc.breezy.hr/p/184d51c6a676-1992-sr-qa-automation-engineer",
+   "published_date": "2026-07-10T22:54:06.136Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Argentina",
+     "id": "AR"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    },
+    "name": "Argentina"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Argentina",
+      "id": "AR"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Argentina",
+     "id": "964f615b865f"
+    },
+    {
+     "country": {
+      "name": "Brazil",
+      "id": "BR"
+     },
+     "city": "",
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Brazil",
+     "id": "70d99b4eadc1"
+    },
+    {
+     "country": {
+      "name": "Costa Rica",
+      "id": "CR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Costa Rica",
+     "id": "82ad5b105398"
+    },
+    {
+     "country": {
+      "name": "Paraguay",
+      "id": "PY"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Paraguay",
+     "id": "ff0ea1a8040a"
+    },
+    {
+     "country": {
+      "name": "Jamaica",
+      "id": "JM"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Jamaica",
+     "id": "5e90b5db341f"
+    }
+   ]
+  },
+  {
+   "id": "59236cda2fce",
+   "friendly_id": "59236cda2fce-2013-2014-sr-qa-automation-engineer-ai-first",
+   "name": "2013/2014 Sr QA Automation Engineer - AI First",
+   "url": "https://inallmedia-llc.breezy.hr/p/59236cda2fce-2013-2014-sr-qa-automation-engineer-ai-first",
+   "published_date": "2026-07-30T20:09:28.888Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Argentina",
+     "id": "AR"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    },
+    "name": "Argentina",
+    "id": "14a18eefb608"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Argentina",
+      "id": "AR"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Argentina",
+     "id": "14a18eefb608"
+    },
+    {
+     "country": {
+      "name": "Belize",
+      "id": "BZ"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Belize",
+     "id": "65fe4c6ea38a"
+    },
+    {
+     "country": {
+      "name": "Bolivia",
+      "id": "BO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Bolivia",
+     "id": "95352c106daf"
+    },
+    {
+     "country": {
+      "name": "Brazil",
+      "id": "BR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Brazil",
+     "id": "9bb43896713a"
+    },
+    {
+     "country": {
+      "name": "Chile",
+      "id": "CL"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Chile",
+     "id": "884c40958879"
+    }
+   ]
+  },
+  {
+   "id": "5c6564e9d2c5",
+   "friendly_id": "5c6564e9d2c5-2036-business-qa-analyst",
+   "name": "2036 Business / QA Analyst",
+   "url": "https://inallmedia-llc.breezy.hr/p/5c6564e9d2c5-2036-business-qa-analyst",
+   "published_date": "2026-08-20T14:16:44.571Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Costa Rica",
+     "id": "CR"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    },
+    "name": "Costa Rica",
+    "id": "23a56a6161f0"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Costa Rica",
+      "id": "CR"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Costa Rica",
+     "id": "23a56a6161f0"
+    },
+    {
+     "country": {
+      "name": "Mexico",
+      "id": "MX"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Mexico",
+     "id": "a14059300a55"
+    },
+    {
+     "country": {
+      "name": "Colombia",
+      "id": "CO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Colombia",
+     "id": "f1e6953109d6"
+    },
+    {
+     "country": {
+      "name": "Argentina",
+      "id": "AR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Argentina",
+     "id": "1d8316099f2f"
+    },
+    {
+     "country": {
+      "name": "Brazil",
+      "id": "BR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Brazil",
+     "id": "b997842fd583"
+    }
+   ]
+  },
+  {
+   "id": "2d9402e84336",
+   "friendly_id": "2d9402e84336-2085-2086-senior-full-stack-engineer-javascript-node-js-react",
+   "name": "2085/2086 Senior Full-Stack Engineer (JavaScript + Node.js/React)",
+   "url": "https://inallmedia-llc.breezy.hr/p/2d9402e84336-2085-2086-senior-full-stack-engineer-javascript-node-js-react",
+   "published_date": "2026-09-11T23:33:17.201Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Colombia",
+     "id": "CO"
+    },
+    "city": "Medellin, Bogota",
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    },
+    "name": "Medellin, Bogota, CO"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Colombia",
+      "id": "CO"
+     },
+     "city": "Medellin, Bogota",
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Medellin, Bogota, CO",
+     "id": "7a3fc73d9557"
+    },
+    {
+     "country": {
+      "name": "Argentina",
+      "id": "AR"
+     },
+     "city": "Cordoba, Buenos Aires",
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Cordoba, Buenos Aires, AR",
+     "id": "431c4b53f18f"
+    },
+    {
+     "country": {
+      "name": "Peru",
+      "id": "PE"
+     },
+     "city": "Lima",
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Lima, PE",
+     "id": "f8f010bcbcbe"
+    },
+    {
+     "country": {
+      "name": "Brazil",
+      "id": "BR"
+     },
+     "city": "Florianopolis",
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Florianopolis, BR",
+     "id": "4c363a703630"
+    },
+    {
+     "country": {
+      "name": "Chile",
+      "id": "CL"
+     },
+     "city": "Santiago",
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Santiago, CL",
+     "id": "f8f471483883"
+    }
+   ]
+  },
+  {
+   "id": "0414fa5f55b4",
+   "friendly_id": "0414fa5f55b4-2122-sr-fullstack-engineer-java-react-live-events",
+   "name": "2122 Sr Fullstack Engineer - Java/React/Live Events",
+   "url": "https://inallmedia-llc.breezy.hr/p/0414fa5f55b4-2122-sr-fullstack-engineer-java-react-live-events",
+   "published_date": "2026-10-06T21:02:16.583Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Guatemala",
+     "id": "GT"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    },
+    "name": "Guatemala"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Guatemala",
+      "id": "GT"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Guatemala",
+     "id": "9c373055db89"
+    },
+    {
+     "country": {
+      "name": "Ecuador",
+      "id": "EC"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Ecuador",
+     "id": "4180beeea4c6"
+    },
+    {
+     "country": {
+      "name": "Peru",
+      "id": "PE"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Peru",
+     "id": "320e78218151"
+    },
+    {
+     "country": {
+      "name": "Costa Rica",
+      "id": "CR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Costa Rica",
+     "id": "349bf85d5ac1"
+    },
+    {
+     "country": {
+      "name": "Colombia",
+      "id": "CO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Colombia",
+     "id": "6eda5dbd09bc"
+    }
+   ]
+  },
+  {
+   "id": "decf1c04bdda",
+   "friendly_id": "decf1c04bdda-back-end-engineer-java-spring",
+   "name": "Back-End Engineer (Java-Spring)",
+   "url": "https://inallmedia-llc.breezy.hr/p/decf1c04bdda-back-end-engineer-java-spring",
+   "published_date": "2026-08-07T15:39:49.200Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Brazil",
+     "id": "BR"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    },
+    "name": "Brazil"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Brazil",
+      "id": "BR"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Brazil",
+     "id": "592dbbb4419c"
+    },
+    {
+     "country": {
+      "name": "Argentina",
+      "id": "AR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Argentina",
+     "id": "e1d1e2e01c76"
+    },
+    {
+     "country": {
+      "name": "Bolivia",
+      "id": "BO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Bolivia",
+     "id": "a6781985e104"
+    },
+    {
+     "country": {
+      "name": "Peru",
+      "id": "PE"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Peru",
+     "id": "643f793ba871"
+    },
+    {
+     "country": {
+      "name": "Colombia",
+      "id": "CO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Colombia",
+     "id": "f8f0382cc728"
+    }
+   ]
+  },
+  {
+   "id": "8c43c0ef7e89",
+   "friendly_id": "8c43c0ef7e89-full-stack-engineer-react-go",
+   "name": "Full-Stack Engineer (React/Go)",
+   "url": "https://inallmedia-llc.breezy.hr/p/8c43c0ef7e89-full-stack-engineer-react-go",
+   "published_date": "2026-03-13T21:36:09.494Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Brazil",
+     "id": "BR"
+    },
+    "primary": true,
+    "is_remote": true,
+    "name": "Brazil",
+    "id": "91ad959628d2",
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    }
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Brazil",
+      "id": "BR"
+     },
+     "primary": true,
+     "is_remote": true,
+     "name": "Brazil",
+     "id": "91ad959628d2",
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     }
+    },
+    {
+     "country": {
+      "name": "Mexico",
+      "id": "MX"
+     },
+     "primary": false,
+     "is_remote": true,
+     "name": "Mexico",
+     "id": "2c2298cdd542",
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     }
+    },
+    {
+     "country": {
+      "name": "Colombia",
+      "id": "CO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "name": "Colombia",
+     "id": "2035306b218e",
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     }
+    },
+    {
+     "country": {
+      "name": "Argentina",
+      "id": "AR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "name": "Argentina",
+     "id": "4e43d5927628",
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     }
+    },
+    {
+     "country": {
+      "name": "Peru",
+      "id": "PE"
+     },
+     "primary": false,
+     "is_remote": true,
+     "name": "Peru",
+     "id": "00f425dcdbcf",
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     }
+    }
+   ]
+  },
+  {
+   "id": "fff789af67a7",
+   "friendly_id": "fff789af67a7-fullstack-engineer-2134-python-java-react",
+   "name": "Fullstack Engineer (2134) Python, Java & React",
+   "url": "https://inallmedia-llc.breezy.hr/p/fff789af67a7-fullstack-engineer-2134-python-java-react",
+   "published_date": "2026-10-27T19:07:58.348Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "id": "a2ef3a5889db",
+    "country": {
+     "name": "Colombia",
+     "id": "CO"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote-location",
+     "label": "Fully remote, within chosen location(s)"
+    },
+    "name": "Colombia"
+   },
+   "department": "",
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "id": "a2ef3a5889db",
+     "country": {
+      "name": "Colombia",
+      "id": "CO"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote-location",
+      "label": "Fully remote, within chosen location(s)"
+     },
+     "name": "Colombia"
+    },
+    {
+     "id": "64bc42933ab5",
+     "country": {
+      "name": "Peru",
+      "id": "PE"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote-location",
+      "label": "Fully remote, within chosen location(s)"
+     },
+     "name": "Peru"
+    },
+    {
+     "id": "219cbf983349",
+     "country": {
+      "name": "Costa Rica",
+      "id": "CR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote-location",
+      "label": "Fully remote, within chosen location(s)"
+     },
+     "name": "Costa Rica"
+    },
+    {
+     "id": "6e87dfb4ace8",
+     "country": {
+      "name": "Ecuador",
+      "id": "EC"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote-location",
+      "label": "Fully remote, within chosen location(s)"
+     },
+     "name": "Ecuador"
+    },
+    {
+     "id": "021d94edda65",
+     "country": {
+      "name": "Argentina",
+      "id": "AR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote-location",
+      "label": "Fully remote, within chosen location(s)"
+     },
+     "name": "Argentina"
+    }
+   ]
+  },
+  {
+   "id": "8554e2940ec9",
+   "friendly_id": "8554e2940ec9-fullstack-engineer-java-react-seo",
+   "name": "Fullstack Engineer (Java + React + SEO)",
+   "url": "https://inallmedia-llc.breezy.hr/p/8554e2940ec9-fullstack-engineer-java-react-seo",
+   "published_date": "2026-07-28T14:40:35.620Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Brazil",
+     "id": "BR"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    },
+    "name": "Brazil"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Brazil",
+      "id": "BR"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Brazil",
+     "id": "ac9cacab2a32"
+    },
+    {
+     "country": {
+      "name": "Colombia",
+      "id": "CO"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Colombia",
+     "id": "22d913e63c34"
+    },
+    {
+     "country": {
+      "name": "Peru",
+      "id": "PE"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Peru",
+     "id": "bf934494c4f9"
+    },
+    {
+     "country": {
+      "name": "Ecuador",
+      "id": "EC"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Ecuador",
+     "id": "06ee2e05fe51"
+    },
+    {
+     "country": {
+      "name": "Argentina",
+      "id": "AR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Argentina",
+     "id": "68449d1691e5"
+    }
+   ]
+  },
+  {
+   "id": "54c2e6cf3215",
+   "friendly_id": "54c2e6cf3215-fullstack-software-engineer-node-react-apac",
+   "name": "Fullstack Software Engineer Node+React (APAC)",
+   "url": "https://inallmedia-llc.breezy.hr/p/54c2e6cf3215-fullstack-software-engineer-node-react-apac",
+   "published_date": "2026-09-28T19:36:22.034Z",
+   "type": {
+    "id": "fullTime",
+    "name": "A tiempo completo"
+   },
+   "location": {
+    "country": {
+     "name": "Singapur",
+     "id": "SG"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Fully remote, no location restrictions"
+    },
+    "name": "Singapur"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Singapur",
+      "id": "SG"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Singapur",
+     "id": "0856ea6fed93"
+    },
+    {
+     "country": {
+      "name": "Filipinas",
+      "id": "PH"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Filipinas",
+     "id": "0cb13b591943"
+    },
+    {
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Indonesia",
+     "id": "65049affb823"
+    },
+    {
+     "country": {
+      "name": "Nepal",
+      "id": "NP"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Fully remote, no location restrictions"
+     },
+     "name": "Nepal",
+     "id": "10413e3061d3"
+    }
+   ]
+  },
+  {
+   "id": "b82fc4582510",
+   "friendly_id": "b82fc4582510-mid-level-backend-engineer-java-integration",
+   "name": "Mid-Level Backend Engineer (Java/Integration)",
+   "url": "https://inallmedia-llc.breezy.hr/p/b82fc4582510-mid-level-backend-engineer-java-integration",
+   "published_date": "2026-11-11T15:12:14.292Z",
+   "type": {
+    "id": "fullTime",
+    "name": "A tiempo completo"
+   },
+   "location": {
+    "country": {
+     "name": "Argentina",
+     "id": "AR"
+    },
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "remote",
+     "label": "Totalmente remoto, sin restricciones de ubicación"
+    },
+    "name": "Argentina"
+   },
+   "department": null,
+   "salary": "",
+   "company": {
+    "name": "In All Media Inc",
+    "logo_url": null,
+    "friendly_id": "inallmedia-llc",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Argentina",
+      "id": "AR"
+     },
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Totalmente remoto, sin restricciones de ubicación"
+     },
+     "name": "Argentina",
+     "id": "ccabf9a84dbd"
+    },
+    {
+     "country": {
+      "name": "Ecuador",
+      "id": "EC"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Totalmente remoto, sin restricciones de ubicación"
+     },
+     "name": "Ecuador",
+     "id": "7b0f1a30cc45"
+    },
+    {
+     "country": {
+      "name": "Costa Rica",
+      "id": "CR"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Totalmente remoto, sin restricciones de ubicación"
+     },
+     "name": "Costa Rica",
+     "id": "82806779a07f"
+    },
+    {
+     "country": {
+      "name": "Perú",
+      "id": "PE"
+     },
+     "primary": false,
+     "is_remote": true,
+     "remote_details": {
+      "value": "remote",
+      "label": "Totalmente remoto, sin restricciones de ubicación"
+     },
+     "name": "Perú",
+     "id": "4b5c4ad95cc3"
+    }
+   ]
+  }
+ ]
+}

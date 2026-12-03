@@ -1,0 +1,953 @@
+{
+ "_source": "https://kredivo-group.breezy.hr/json",
+ "_captured": "2026-12-03",
+ "_total": 71,
+ "jobs": [
+  {
+   "id": "780dd1df6506",
+   "friendly_id": "780dd1df6506-aml-cft-senior-specialist",
+   "name": "AML/CFT Senior Specialist",
+   "url": "https://kredivo-group.breezy.hr/p/780dd1df6506-aml-cft-senior-specialist",
+   "published_date": "2026-08-03T07:49:29.582Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "streetAddress": {
+     "location": "Jl. Gatot Subroto, Kuningan Bar., Kec. Mampang Prpt., Kota Jakarta Selatan, Daerah Khusus Ibukota Jakarta, Indonesia",
+     "components": [
+      {
+       "long_name": "Jalan Gatot Subroto",
+       "short_name": "Jl. Gatot Subroto",
+       "types": [
+        "route"
+       ]
+      },
+      {
+       "long_name": "Kuningan Barat",
+       "short_name": "Kuningan Bar.",
+       "types": [
+        "administrative_area_level_4",
+        "political"
+       ]
+      },
+      {
+       "long_name": "Kecamatan Mampang Prapatan",
+       "short_name": "Kec. Mampang Prpt.",
+       "types": [
+        "administrative_area_level_3",
+        "political"
+       ]
+      },
+      {
+       "long_name": "Kota Jakarta Selatan",
+       "short_name": "Kota Jakarta Selatan",
+       "types": [
+        "administrative_area_level_2",
+        "political"
+       ]
+      },
+      {
+       "long_name": "Daerah Khusus Ibukota Jakarta",
+       "short_name": "Daerah Khusus Ibukota Jakarta",
+       "types": [
+        "administrative_area_level_1",
+        "political"
+       ]
+      },
+      {
+       "long_name": "Indonesia",
+       "short_name": "ID",
+       "types": [
+        "country",
+        "political"
+       ]
+      }
+     ],
+     "custom": ""
+    },
+    "isOtherSelected": false,
+    "name": "Jakarta, ID",
+    "id": "f7fe55f7bce8"
+   },
+   "department": "Risk & Analytics",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "streetAddress": {
+      "location": "Jl. Gatot Subroto, Kuningan Bar., Kec. Mampang Prpt., Kota Jakarta Selatan, Daerah Khusus Ibukota Jakarta, Indonesia",
+      "components": [
+       {
+        "long_name": "Jalan Gatot Subroto",
+        "short_name": "Jl. Gatot Subroto",
+        "types": [
+         "route"
+        ]
+       },
+       {
+        "long_name": "Kuningan Barat",
+        "short_name": "Kuningan Bar.",
+        "types": [
+         "administrative_area_level_4",
+         "political"
+        ]
+       },
+       {
+        "long_name": "Kecamatan Mampang Prapatan",
+        "short_name": "Kec. Mampang Prpt.",
+        "types": [
+         "administrative_area_level_3",
+         "political"
+        ]
+       },
+       {
+        "long_name": "Kota Jakarta Selatan",
+        "short_name": "Kota Jakarta Selatan",
+        "types": [
+         "administrative_area_level_2",
+         "political"
+        ]
+       },
+       {
+        "long_name": "Daerah Khusus Ibukota Jakarta",
+        "short_name": "Daerah Khusus Ibukota Jakarta",
+        "types": [
+         "administrative_area_level_1",
+         "political"
+        ]
+       },
+       {
+        "long_name": "Indonesia",
+        "short_name": "ID",
+        "types": [
+         "country",
+         "political"
+        ]
+       }
+      ],
+      "custom": ""
+     },
+     "isOtherSelected": false,
+     "name": "Jakarta, ID",
+     "id": "f7fe55f7bce8"
+    }
+   ]
+  },
+  {
+   "id": "e7b3e341e60f",
+   "friendly_id": "e7b3e341e60f-android-engineer-sde-2",
+   "name": "Android Engineer (SDE 2)",
+   "url": "https://kredivo-group.breezy.hr/p/e7b3e341e60f-android-engineer-sde-2",
+   "published_date": "2026-10-29T06:13:02.743Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "id": "b5fb00aeaa32",
+    "country": {
+     "name": "India",
+     "id": "IN"
+    },
+    "city": "Bangalore",
+    "primary": true,
+    "is_remote": false,
+    "name": "Bangalore, IN"
+   },
+   "department": "Engineering",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "id": "b5fb00aeaa32",
+     "country": {
+      "name": "India",
+      "id": "IN"
+     },
+     "city": "Bangalore",
+     "primary": true,
+     "is_remote": false,
+     "name": "Bangalore, IN"
+    }
+   ]
+  },
+  {
+   "id": "4a02278239ee",
+   "friendly_id": "4a02278239ee-android-engineer-sde-2",
+   "name": "Android Engineer - SDE 2",
+   "url": "https://kredivo-group.breezy.hr/p/4a02278239ee-android-engineer-sde-2",
+   "published_date": "2026-04-23T08:01:31.184Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID",
+    "id": "b4cef92a0c40"
+   },
+   "department": "Engineering",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID",
+     "id": "b4cef92a0c40"
+    }
+   ]
+  },
+  {
+   "id": "be82904855c2",
+   "friendly_id": "be82904855c2-assistant-hr-data-engineering-analytics-manager",
+   "name": "Assistant HR Data Engineering & Analytics Manager",
+   "url": "https://kredivo-group.breezy.hr/p/be82904855c2-assistant-hr-data-engineering-analytics-manager",
+   "published_date": "2026-12-01T04:51:56.298Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "hybrid",
+     "label": "Hybrid (Some remote, some in person)"
+    },
+    "name": "Jakarta, ID"
+   },
+   "department": "",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "hybrid",
+      "label": "Hybrid (Some remote, some in person)"
+     },
+     "name": "Jakarta, ID",
+     "id": "41dc3b0f4048"
+    }
+   ]
+  },
+  {
+   "id": "87546810ec90",
+   "friendly_id": "87546810ec90-backend-engineer-golang-sde-1",
+   "name": "Backend Engineer - Golang (SDE 1)",
+   "url": "https://kredivo-group.breezy.hr/p/87546810ec90-backend-engineer-golang-sde-1",
+   "published_date": "2026-02-24T06:50:40.874Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID",
+    "id": "279cb0a2d667"
+   },
+   "department": "Engineering",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID",
+     "id": "279cb0a2d667"
+    }
+   ]
+  },
+  {
+   "id": "bec8862c5cef",
+   "friendly_id": "bec8862c5cef-backend-engineer-golang-sde-ii",
+   "name": "Backend Engineer - Golang (SDE II)",
+   "url": "https://kredivo-group.breezy.hr/p/bec8862c5cef-backend-engineer-golang-sde-ii",
+   "published_date": "2026-11-03T03:37:29.017Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "id": "279cb0a2d667",
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID"
+   },
+   "department": "Engineering",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "id": "279cb0a2d667",
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID"
+    }
+   ]
+  },
+  {
+   "id": "385aa2428609",
+   "friendly_id": "385aa2428609-backend-engineer-python-sde-2",
+   "name": "Backend Engineer - Python (SDE 2)",
+   "url": "https://kredivo-group.breezy.hr/p/385aa2428609-backend-engineer-python-sde-2",
+   "published_date": "2026-03-04T04:56:01.716Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID",
+    "id": "e561a3422cfb"
+   },
+   "department": "Engineering",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID",
+     "id": "e561a3422cfb"
+    }
+   ]
+  },
+  {
+   "id": "0b9940f4580d",
+   "friendly_id": "0b9940f4580d-data-engineer-analytics",
+   "name": "Data Engineer & Analytics",
+   "url": "https://kredivo-group.breezy.hr/p/0b9940f4580d-data-engineer-analytics",
+   "published_date": "2026-11-03T02:27:01.705Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "id": "fb9ff1f9d5af",
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID"
+   },
+   "department": "Data",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "id": "fb9ff1f9d5af",
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID"
+    }
+   ]
+  },
+  {
+   "id": "a8407de2dabd",
+   "friendly_id": "a8407de2dabd-data-governance-engineer",
+   "name": "Data Governance Engineer",
+   "url": "https://kredivo-group.breezy.hr/p/a8407de2dabd-data-governance-engineer",
+   "published_date": "2026-11-05T03:30:31.879Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "id": "b898228c266e",
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID"
+   },
+   "department": "Data",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "id": "b898228c266e",
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID"
+    }
+   ]
+  },
+  {
+   "id": "5b24dc61be61",
+   "friendly_id": "5b24dc61be61-database-administrator-engineer-sde-1",
+   "name": "Database Administrator Engineer (SDE 1)",
+   "url": "https://kredivo-group.breezy.hr/p/5b24dc61be61-database-administrator-engineer-sde-1",
+   "published_date": "2026-11-24T07:28:50.196Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "id": "ba18e96aa19f",
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID"
+   },
+   "department": "",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "id": "ba18e96aa19f",
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID"
+    }
+   ]
+  },
+  {
+   "id": "1af7f582d6e3",
+   "friendly_id": "1af7f582d6e3-engineering-manager-internal-tools-sde-5",
+   "name": "Engineering Manager - Internal Tools (SDE 5)",
+   "url": "https://kredivo-group.breezy.hr/p/1af7f582d6e3-engineering-manager-internal-tools-sde-5",
+   "published_date": "2026-07-10T09:11:18.288Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID"
+   },
+   "department": "Engineering",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID",
+     "id": "0eba2916cf44"
+    }
+   ]
+  },
+  {
+   "id": "3150be997c33",
+   "friendly_id": "3150be997c33-enterprise-security-engineer-sde-2",
+   "name": "Enterprise Security Engineer (SDE 2)",
+   "url": "https://kredivo-group.breezy.hr/p/3150be997c33-enterprise-security-engineer-sde-2",
+   "published_date": "2026-11-04T06:08:35.003Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "id": "6b4a8b812da1",
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID"
+   },
+   "department": "",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "id": "6b4a8b812da1",
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID"
+    }
+   ]
+  },
+  {
+   "id": "c43a53b3bc63",
+   "friendly_id": "c43a53b3bc63-fullstack-engineer-sde-2",
+   "name": "Fullstack Engineer (SDE 2)",
+   "url": "https://kredivo-group.breezy.hr/p/c43a53b3bc63-fullstack-engineer-sde-2",
+   "published_date": "2026-08-28T07:48:35.654Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID",
+    "id": "77dd626972d2"
+   },
+   "department": "Engineering",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID",
+     "id": "77dd626972d2"
+    }
+   ]
+  },
+  {
+   "id": "9752bdb058e1",
+   "friendly_id": "9752bdb058e1-infraops-engineer-sde-1",
+   "name": "InfraOps Engineer (SDE 1)",
+   "url": "https://kredivo-group.breezy.hr/p/9752bdb058e1-infraops-engineer-sde-1",
+   "published_date": "2026-09-03T07:19:44.707Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID"
+   },
+   "department": "Engineering",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID",
+     "id": "43d75f08984e"
+    }
+   ]
+  },
+  {
+   "id": "f2c6755dea7b",
+   "friendly_id": "f2c6755dea7b-machine-learning-engineer",
+   "name": "Machine Learning Engineer",
+   "url": "https://kredivo-group.breezy.hr/p/f2c6755dea7b-machine-learning-engineer",
+   "published_date": "2026-11-13T03:30:43.017Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "id": "cb62704bcc24",
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID"
+   },
+   "department": "Data",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "id": "cb62704bcc24",
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID"
+    }
+   ]
+  },
+  {
+   "id": "78e25b18c82a",
+   "friendly_id": "78e25b18c82a-mobile-engineer-client-user-transaction",
+   "name": "Mobile Engineer - Client User & Transaction",
+   "url": "https://kredivo-group.breezy.hr/p/78e25b18c82a-mobile-engineer-client-user-transaction",
+   "published_date": "2026-07-31T02:17:09.783Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID",
+    "id": "e92da2840963"
+   },
+   "department": "Engineering",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID",
+     "id": "e92da2840963"
+    }
+   ]
+  },
+  {
+   "id": "8c5fafd008eb",
+   "friendly_id": "8c5fafd008eb-principal-cyber-defense-engineer-sde-4",
+   "name": "Principal Cyber Defense Engineer (SDE 4)",
+   "url": "https://kredivo-group.breezy.hr/p/8c5fafd008eb-principal-cyber-defense-engineer-sde-4",
+   "published_date": "2026-12-02T03:52:35.169Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "id": "3405281c1baf",
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "hybrid",
+     "label": "Hybrid (Some remote, some in person)"
+    },
+    "name": "Jakarta, ID"
+   },
+   "department": "",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "id": "3405281c1baf",
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "hybrid",
+      "label": "Hybrid (Some remote, some in person)"
+     },
+     "name": "Jakarta, ID"
+    }
+   ]
+  },
+  {
+   "id": "0d00bc595892",
+   "friendly_id": "0d00bc595892-product-support-internal-tools",
+   "name": "Product Support - Internal Tools",
+   "url": "https://kredivo-group.breezy.hr/p/0d00bc595892-product-support-internal-tools",
+   "published_date": "2026-11-29T12:27:10.391Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "id": "f87d00ca4529",
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": false,
+    "name": "Jakarta, ID"
+   },
+   "department": "Product",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "id": "f87d00ca4529",
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": false,
+     "name": "Jakarta, ID"
+    }
+   ]
+  },
+  {
+   "id": "ed7e4a25d05a",
+   "friendly_id": "ed7e4a25d05a-do-not-apply-test-eel",
+   "name": "[DO NOT APPLY] Test Eel",
+   "url": "https://kredivo-group.breezy.hr/p/ed7e4a25d05a-do-not-apply-test-eel",
+   "published_date": "2026-12-03T06:40:06.270Z",
+   "type": {
+    "id": "fullTime",
+    "name": "Full-Time"
+   },
+   "location": {
+    "id": "c639cd65fc0b",
+    "country": {
+     "name": "Indonesia",
+     "id": "ID"
+    },
+    "city": "Jakarta",
+    "primary": true,
+    "is_remote": true,
+    "remote_details": {
+     "value": "hybrid",
+     "label": "Hybrid (Some remote, some in person)"
+    },
+    "name": "Jakarta, ID"
+   },
+   "department": "",
+   "salary": "",
+   "company": {
+    "name": "Kredivo Group",
+    "logo_url": null,
+    "friendly_id": "kredivo-group",
+    "isMultipleLocationsEnabled": true
+   },
+   "locations": [
+    {
+     "id": "c639cd65fc0b",
+     "country": {
+      "name": "Indonesia",
+      "id": "ID"
+     },
+     "city": "Jakarta",
+     "primary": true,
+     "is_remote": true,
+     "remote_details": {
+      "value": "hybrid",
+      "label": "Hybrid (Some remote, some in person)"
+     },
+     "name": "Jakarta, ID"
+    }
+   ]
+  }
+ ]
+}

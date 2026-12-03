@@ -120,7 +120,7 @@ function toRow(job: RankedJob, f: Flags) {
   }
   if (f.extras) {
     if (job.posted_at && !Number.isNaN(Date.parse(job.posted_at))) row.posted_at = new Date(job.posted_at).toISOString()
-    row.from_ats = ['greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters'].includes(job.platform)
+    row.from_ats = ['greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'breezy'].includes(job.platform)
   }
   // STATUS REQ-059: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/teamtailor-manatal-discovery.test.ts) | E2E BELUM
   // ATS terbuka REQ-059 (papan perusahaan lewat feed publik) juga bertanda from_ats. Blok terpisah dari daftar di atas.
