@@ -1,0 +1,58 @@
+{
+  "_source": "https://api.manatal.com/open/v3/career-page/merdekacoppergold/jobs/",
+  "_captured": "2026-12-03",
+  "_trimmed": "3 dari halaman pertama (count asli 72); description dipotong 900 karakter. Bidang lain apa adanya.",
+  "count": 72,
+  "next": "https://core.api.manatal.com/open/v3/career-page/merdekacoppergold/jobs/?page=2",
+  "previous": null,
+  "results": [
+    {
+      "id": 3608953,
+      "hash": "3WR757RW",
+      "position_name": "Application Developer And Support Officer",
+      "description": "<p><strong><strong>Application Developer &amp; Support Officer</strong>﻿</strong></p>\n<p><br></p>\n<p>Key Responsibilities:</p>\n<p></p>\n<ul>\n <li>Design, develop, and maintain web and mobile applications for      the companys internal and external use.</li>\n <li><strong>Experience designing in Figma for      web apps</strong>,      including creating user flows, wireframes, UI kits/design systems, and      providing clear developer handoff.</li>\n <li>Build and maintain RESTful APIs using Laravel, including authentication,      validation, logging, and integrations.</li>\n <li>Develop modern frontend components ensuring performance and cross-browser      compatibility.</li>\n <li>Collaborate with cross-functional teams      (Business/BA, UI/UX, QA, Ops) to gather requirements and deliver solutions      that meet business needs.</li>\n <li>Troubleshoot, debug, and resolve technical      issues",
+      "country": "",
+      "state": "",
+      "city": "",
+      "address": "",
+      "zipcode": "",
+      "location_display": "",
+      "is_salary_visible": false,
+      "is_remote": null,
+      "contract_details": "full_time",
+      "is_pinned_in_career_page": false
+    },
+    {
+      "id": 3268999,
+      "hash": "X9993W43",
+      "position_name": "Accounting Officer",
+      "description": "<h3><strong>Job Overview</strong></h3>\n<p>The Accounting Officer is responsible for ensuring accurate and timely financial recording, month-end closing activities, and preparation of management and financial reports in accordance with applicable accounting standards. This role supports audit processes and collaborates with various departments to maintain the integrity and accuracy of financial information.</p>\n<h3><strong>Key Responsibilities</strong></h3>\n<ul>\n<li>\nPrepare and complete monthly closing activities accurately and within established deadlines.\n</li>\n<li>\nEnsure all financial transactions, costs, and journal entries are properly recorded in compliance with applicable accounting standards and company policies.\n</li>\n<li>\nPrepare monthly management reports, quarterly reports, and annual financial statements in a timely manner.\n</li>\n<li>\nReconcile accounting records and invest",
+      "country": "Indonesia",
+      "state": "Jakarta",
+      "city": "Jakarta",
+      "address": "",
+      "zipcode": "",
+      "location_display": "Jakarta, Jakarta, Indonesia",
+      "is_salary_visible": false,
+      "is_remote": null,
+      "contract_details": "full_time",
+      "is_pinned_in_career_page": true
+    },
+    {
+      "id": 3922462,
+      "hash": "W35V375W",
+      "position_name": "Accounting Officer",
+      "description": "<p>PT Merdeka Battery Materials Tbk. is a leading manufacturer of battery materials in Indonesia. Our company is committed to producing high-quality and sustainable battery materials for various industries, including automotive, electronics, and renewable energy. We are constantly expanding our business and looking for talented individuals to join our team.</p>\n<p>Job Description:</p>\n<p>We are seeking a highly organized and detail-oriented Accounting Officer to join our team. As an Accounting Officer, you will be responsible for managing the financial records and transactions of our company. You will work closely with the finance team to ensure accurate and timely reporting of financial data.</p>\n<p>Key Responsibilities:</p>\n<ul><li>Perform daily journal postings into the system (ERP/Pronto)</li><li>Ensure the Chart of Accounts (COA) used in journal entries is accurate</li><li>Manage bo",
+      "country": "Indonesia",
+      "state": "",
+      "city": "Central Sulawesi",
+      "address": "",
+      "zipcode": "",
+      "location_display": "Central Sulawesi, Indonesia",
+      "is_salary_visible": false,
+      "is_remote": null,
+      "contract_details": "full_time",
+      "is_pinned_in_career_page": false
+    }
+  ]
+}

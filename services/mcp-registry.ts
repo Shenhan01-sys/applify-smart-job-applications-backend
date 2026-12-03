@@ -11,6 +11,8 @@ import { JobStreetMCPClient } from '../mcp/jobstreet/index.js'
 import { GlintsMCPClient } from '../mcp/glints/index.js'
 import { KalibrrMCPClient } from '../mcp/kalibrr/index.js'
 import { DeallsMCPClient } from '../mcp/dealls/index.js'
+import { TeamtailorMCPClient } from '../mcp/teamtailor/index.js'
+import { ManatalMCPClient } from '../mcp/manatal/index.js'
 import { BaseMCPClient } from '../mcp/shared/types.js'
 
 export interface BoardEntry {
@@ -65,6 +67,10 @@ export class MCPRegistry {
     this.register('dealls', new DeallsMCPClient())
     // Butuh sesi browser
     this.register('linkedin', new LinkedInMCPClient())
+    // ATS terbuka lainnya (REQ-059): papan per perusahaan lewat feed publik, formulir tanpa login. Dipisah dari blok ATS di atas.
+    // STATUS REQ-059: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/teamtailor-manatal-discovery.test.ts) | E2E BELUM
+    this.register('teamtailor', new TeamtailorMCPClient())
+    this.register('manatal', new ManatalMCPClient())
     this.boards = loadBoards()
   }
 
