@@ -1,0 +1,62 @@
+{
+  "_comment": "UAT-058. Baris asli application_logs (SELECT baca saja, 4 Des 2026) dari percobaan Ekstensi Browser pada SmartRecruiters Cermati sebelum REQ-065 dideploy. Hanya bentuk details yang diperlukan; id pengguna, tangkapan layar, URL, dan isian dibuang. Kolom log_status dan details.reason ikut karena menentukan apakah kartu pertanyaan tampil.",
+  "source": {
+    "table": "application_logs",
+    "log_id_prefix": "b7b9a46d",
+    "created_at": "2026-12-03T17:30:59Z",
+    "action": "apply",
+    "status": "incomplete"
+  },
+  "log": {
+    "status": "incomplete",
+    "details": {
+      "channel": "extension",
+      "reason": "partly_filled",
+      "questions_pending": 3,
+      "questions": [
+        { "key": "kolom wajib tanpa label 1", "kind": "text", "label": "Kolom wajib tanpa label 1", "reason": "no_label", "required": true },
+        { "key": "kolom wajib tanpa label 2", "kind": "text", "label": "Kolom wajib tanpa label 2", "reason": "no_label", "required": true },
+        {
+          "key": "please be informed that your application to this job offer will trigger some processing of your personal data by the recruiting company the data controller smartrecruiters the data processor has no control over such personal data processing for more information on these personal data processing",
+          "kind": "check",
+          "label": "Please be informed that your application to this job offer will trigger some processing of your personal data by the recruiting company, the data controller. SmartRecruiters, the data processor, has no control over such personal data processing. For more information on these personal data processing",
+          "reason": "consent",
+          "required": true
+        }
+      ]
+    }
+  },
+  "_negatif": "Pertanyaan persetujuan yang TIDAK boleh disembunyikan. Teks pemasaran dan data sensitif asli dari produksi (Grab 3 Des, Workable Amartha 30 Nov 2026); sisanya contoh tertulis untuk batas yang dikecualikan REQ-065.",
+  "negatives": [
+    {
+      "name": "opt-in pemasaran (Grab)",
+      "expect": "marketing",
+      "question": { "key": "by checking this box you consent to the collection use processing and disclosure of your personal data for recruitment marketing purposes", "kind": "check", "label": "By checking this box, you consent to the collection, use, processing and disclosure of your personal data for recruitment marketing purposes, and to receive business updates and notifications to receive communications", "reason": "consent", "required": true }
+    },
+    {
+      "name": "data sensitif dan pemeriksaan latar belakang (Workable Amartha)",
+      "expect": "sensitive",
+      "question": { "key": "by submitting this application i acknowledge and consent to amarthas hr team processing and using my personal data for recruitment purposes including conducting background checks", "kind": "check", "label": "*By submitting this application, I acknowledge and consent to Amartha’s HR Team processing and using my personal data for recruitment purposes, including conducting background checks as part of the hiring process.", "reason": "consent", "required": true }
+    },
+    {
+      "name": "berbagi dengan pihak ketiga",
+      "expect": "third_party",
+      "question": { "key": "i consent to the processing of my personal data and to sharing it with third parties", "kind": "check", "label": "I consent to the processing of my personal data and to sharing it with third parties", "reason": "consent", "required": true }
+    },
+    {
+      "name": "pernyataan kebenaran data digabung privasi",
+      "expect": "truth_declaration",
+      "question": { "key": "i certify that the information i have provided is true and accurate and i agree to the privacy policy", "kind": "check", "label": "I certify that the information I have provided is true and accurate and I agree to the Privacy Policy", "reason": "consent", "required": true }
+    },
+    {
+      "name": "syarat dan ketentuan gabungan dengan privasi",
+      "expect": "terms",
+      "question": { "key": "i agree to the terms of use and the privacy policy", "kind": "check", "label": "I agree to the Terms of Use and the Privacy Policy", "reason": "consent", "required": true }
+    },
+    {
+      "name": "komunitas talenta dan lowongan masa depan",
+      "expect": "future_use",
+      "question": { "key": "i consent to my personal data being retained for 12 months for future job opportunities", "kind": "check", "label": "I consent to my personal data being retained for 12 months for future job opportunities", "reason": "consent", "required": true }
+    }
+  ]
+}
