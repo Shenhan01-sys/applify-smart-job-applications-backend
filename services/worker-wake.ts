@@ -19,16 +19,24 @@
  * `POST /v1/machines/{id}/exec` (`cmd` lewat `bash -lc`, tanpa Idempotency-Key) menjalankan perintah. Kunci lewat
  * header `X-API-Key`. Cooldown sesudah batas lari maksimum menjawab `409 machine_cooldown` + `retryAfterSeconds`.
  *
- * Simular box: tidak punya REST. Bangun hanya lewat sambungan ke MCP `https://mcp.box.simular.ai/mcp`, dan nama
- * serta bentuk panggilan alat shell di MCP itu tidak tertulis di dokumentasi publik (box.simular.ai/docs/mcp). Karena itu
- * hanya pemeriksaan konfigurasi dan satu baris TODO di log yang dikerjakan di sini.
+ * Simular box (CLI resmi `@simular-ai/box` 1.4.0, bin `simular-box`, dicoba langsung 2026-12-03): dibangunkan lewat CLI,
+ * bukan REST. CLI dijalankan dengan `child_process.execFile` (tanpa shell) lewat `process.execPath` + `bin/simular-box.js`
+ * milik paket itu (pembungkus kecil yang menjalankan binary native dari paket opsional per platform). Kunci pribadi
+ * (`cb_...`) hanya masuk lewat env `BOX_TOKEN` milik anak proses: tidak pernah di argv, tidak pernah di log, dan env anak
+ * proses hanya salinan minimal dari env backend. Dua langkah:
+ *   1. `wake --box <nama>`: membangunkan atau menyalakan box dan menunggu sampai jalan. Kode keluar 6 = antre menunggu
+ *      tempat; dicatat "queued" lalu berhenti (tugas tetap dikerjakan worker Railway).
+ *   2. `exec --box <nama> --sh <SIMULAR_WORKER_CMD>`: menjalankan perintah mulai-worker di box lewat `bash -lc`. Keluar
+ *      dengan kode perintah itu, atau 255 bila CLI gagal menjalankannya.
  */
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { isTestRuntime } from './notifications-switch.js'
 
 export type WakeHost = 'instabox' | 'simular'
 
-export type WakeStatus = 'started' | 'debounced' | 'cooldown' | 'failed' | 'todo'
+export type WakeStatus = 'started' | 'debounced' | 'cooldown' | 'failed'
 
 export interface WakeResult {
   host: WakeHost
@@ -68,6 +76,10 @@ export interface WakeTimeouts {
   /** Jeda sebelum mengulang exec yang ditolak 409 (mesin belum siap). */
   execRetryDelayMs: number
   maxExecRetries: number
+  /** Batas `simular-box wake` (menunggu box jalan; bisa lama bila box harus dinyalakan dari tidur). */
+  simularWakeMs: number
+  /** Batas `simular-box exec` yang menjalankan perintah mulai-worker (harus kembali cepat). */
+  simularExecMs: number
 }
 
 export const WAKE_DEBOUNCE_MS = 60_000
@@ -80,7 +92,22 @@ export const DEFAULT_WAKE_TIMEOUTS: WakeTimeouts = {
   maxOperationPolls: 5,
   execRetryDelayMs: 3_000,
   maxExecRetries: 2,
+  simularWakeMs: 90_000,
+  simularExecMs: 30_000,
 }
+
+/** Hasil satu kali menjalankan CLI `simular-box`. Isi stdout sengaja tidak diteruskan. */
+export interface CliRunResult {
+  /** Kode keluar proses; null bila proses tidak sampai selesai (dimatikan karena batas waktu, atau gagal dijalankan). */
+  exitCode: number | null
+  stderr: string
+  timedOut: boolean
+  /** Kode galat bila CLI tidak bisa dijalankan (mis. `ENOENT`, `launcher_not_found`); tidak pernah berisi kunci. */
+  spawnError?: string
+}
+
+/** Penjalan CLI: `args` adalah argumen setelah `simular-box`. `env` sudah final (berisi `BOX_TOKEN`). */
+export type CliRunner = (args: string[], opts: { env: Record<string, string>; timeoutMs: number }) => Promise<CliRunResult>
 
 export interface WakeDeps {
   /** Env yang dibaca. Bila diisi, pemeriksaan "sedang uji" dilewati (uji menyuntikkan env sendiri). */
@@ -92,6 +119,8 @@ export interface WakeDeps {
   state?: WakeState
   uuid?: () => string
   timeouts?: Partial<WakeTimeouts>
+  /** Penjalan CLI Simular; bawaannya `execFile` sungguhan. Uji menyuntikkan penjalan tiruan. */
+  runCli?: CliRunner
 }
 
 export const INSTABOX_BASE_URL = 'https://api.instabox.sh'
@@ -103,9 +132,14 @@ export interface InstaboxConfig {
 }
 
 export interface SimularConfig {
+  /** Kunci pribadi (`cb_...`). Hanya dikirim sebagai env `BOX_TOKEN` anak proses. */
   boxKey: string
   workerCmd: string
+  /** Nama atau id box untuk `--box`. Bawaan `main`. */
+  boxName: string
 }
+
+export const SIMULAR_DEFAULT_BOX_NAME = 'main'
 
 type Env = Record<string, string | undefined>
 
@@ -120,12 +154,17 @@ export function readInstaboxConfig(env: Env): InstaboxConfig | null {
   return { apiKey, machineId, workerCmd }
 }
 
-/** Konfigurasi Simular box, atau null bila salah satu dari dua env kosong. */
+/**
+ * Konfigurasi Simular box, atau null bila `SIMULAR_BOX_KEY` atau `SIMULAR_WORKER_CMD` kosong. `SIMULAR_BOX_NAME` opsional
+ * (bawaan `main`); nama yang diawali `-` atau memuat spasi ditolak (null) karena bisa terbaca CLI sebagai opsi.
+ */
 export function readSimularConfig(env: Env): SimularConfig | null {
   const boxKey = clean(env.SIMULAR_BOX_KEY)
   const workerCmd = clean(env.SIMULAR_WORKER_CMD)
   if (!boxKey || !workerCmd) return null
-  return { boxKey, workerCmd }
+  const boxName = clean(env.SIMULAR_BOX_NAME) || SIMULAR_DEFAULT_BOX_NAME
+  if (boxName.startsWith('-') || /\s/.test(boxName)) return null
+  return { boxKey, workerCmd, boxName }
 }
 
 const defaultLogger: WakeLogger = {
@@ -144,6 +183,8 @@ interface Ctx {
   state: WakeState
   uuid: () => string
   t: WakeTimeouts
+  env: Env
+  runCli: CliRunner
 }
 
 function warnOnce(ctx: Ctx, key: string, message: string): void {
@@ -275,17 +316,146 @@ async function wakeInstabox(ctx: Ctx, cfg: InstaboxConfig): Promise<WakeResult> 
   }
 }
 
-// STATUS REQ-054: BELUM DIKERJAKAN (TODO) | hanya pemeriksaan konfigurasi dan log, alat shell MCP Simular tidak terdokumentasi | E2E BELUM
-function wakeSimular(ctx: Ctx, _cfg: SimularConfig): WakeResult {
-  // TODO REQ-054 (Simular): box hanya bangun lewat sambungan MCP, dan nama serta argumen alat shell tidak ada di
-  // dokumentasi publik. Jangan menebak: sambungan tanpa perintah hanya membuat box menyala dan menagih kredit tanpa
-  // menjalankan worker. Lengkapi bila Simular menerbitkan alat exec (initialize + tools/call dengan SIMULAR_WORKER_CMD).
-  warnOnce(
-    ctx,
-    'simular-todo',
-    '[worker-wake] simular: TODO belum diimplementasikan (alat shell MCP box tidak terdokumentasi); box tidak dibangunkan.',
-  )
-  return { host: 'simular', status: 'todo', detail: 'mcp_shell_tool_undocumented' }
+/** Env backend yang boleh diteruskan ke CLI Simular. Selain ini (termasuk SIMULAR_BOX_KEY dan rahasia lain) tidak ikut. */
+const SIMULAR_ENV_PASSTHROUGH = [
+  'PATH',
+  'HOME',
+  'USER',
+  'LANG',
+  'LC_ALL',
+  'LC_CTYPE',
+  'TMPDIR',
+  'TZ',
+  'XDG_CONFIG_HOME',
+  'XDG_STATE_HOME',
+  'XDG_CACHE_HOME',
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR',
+  'NODE_EXTRA_CA_CERTS',
+  'HTTPS_PROXY',
+  'HTTP_PROXY',
+  'NO_PROXY',
+  'https_proxy',
+  'http_proxy',
+  'no_proxy',
+  // Penggantian binary milik launcher (dipakai uji dan pemasangan khusus).
+  'SIMULAR_BOX_BINARY',
+]
+
+/** Env anak proses: salinan minimal dari env backend, ditambah `BOX_TOKEN` (menang atas sign-in tersimpan). */
+export function buildSimularEnv(source: Env, boxKey: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const name of SIMULAR_ENV_PASSTHROUGH) {
+    const v = source[name]
+    if (typeof v === 'string' && v !== '') out[name] = v
+  }
+  out.BOX_TOKEN = boxKey
+  return out
+}
+
+/** Jalur pembungkus `bin/simular-box.js` milik paket `@simular-ai/box` yang terpasang. Melempar bila paket tidak ada. */
+export function resolveSimularLauncher(): string {
+  return createRequire(import.meta.url).resolve('@simular-ai/box/bin/simular-box.js')
+}
+
+/**
+ * Penjalan CLI bawaan: `execFile` tanpa shell, `process.execPath` + pembungkus paket. Tidak pernah menolak (reject);
+ * semua kegagalan menjadi `CliRunResult`. Argumen tidak pernah memuat kunci (kunci hanya di `opts.env`).
+ */
+export const defaultSimularRunner: CliRunner = (args, { env, timeoutMs }) =>
+  new Promise<CliRunResult>((resolve) => {
+    let launcher: string
+    try {
+      launcher = resolveSimularLauncher()
+    } catch {
+      resolve({ exitCode: null, stderr: '', timedOut: false, spawnError: 'launcher_not_found' })
+      return
+    }
+    try {
+      execFile(
+        process.execPath,
+        [launcher, ...args],
+        { env, timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: 256 * 1024, windowsHide: true, encoding: 'utf8' },
+        (err, _stdout, stderr) => {
+          const errText = typeof stderr === 'string' ? stderr : ''
+          if (!err) return resolve({ exitCode: 0, stderr: errText, timedOut: false })
+          const e = err as NodeJS.ErrnoException & { killed?: boolean; signal?: string | null }
+          if (typeof e.code === 'number') return resolve({ exitCode: e.code, stderr: errText, timedOut: false })
+          if (e.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+            return resolve({ exitCode: null, stderr: errText, timedOut: false, spawnError: 'output_too_large' })
+          }
+          if (e.killed && e.signal === 'SIGKILL') return resolve({ exitCode: null, stderr: errText, timedOut: true })
+          const code = typeof e.code === 'string' && e.code ? e.code : e.signal ? `signal_${e.signal}` : 'spawn_error'
+          resolve({ exitCode: null, stderr: errText, timedOut: false, spawnError: code })
+        },
+      )
+    } catch {
+      resolve({ exitCode: null, stderr: '', timedOut: false, spawnError: 'spawn_error' })
+    }
+  })
+
+/** Satu baris stderr yang aman dicatat: kunci dan perintah disamarkan lebih dulu, baru dipotong. */
+function safeSnippet(text: string, secrets: string[]): string {
+  let out = (text ?? '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
+  for (const s of secrets) if (s) out = out.split(s).join('[disamarkan]')
+  out = out.replace(/\bcb_[A-Za-z0-9_-]{4,}/g, '[disamarkan]').replace(/\s+/g, ' ').trim()
+  return out.slice(0, 200)
+}
+
+// STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
+async function wakeSimular(ctx: Ctx, cfg: SimularConfig): Promise<WakeResult> {
+  const host: WakeHost = 'simular'
+  const startedAt = ctx.now()
+  // Dua langkah CLI bisa lebih lama dari jeda debounce: tahan percobaan lain selama masih berjalan, lalu kembalikan ke
+  // debounce biasa (paling banyak satu percobaan per WAKE_DEBOUNCE_MS sejak mulai).
+  ctx.state.nextAllowedAt.set(host, startedAt + Math.max(WAKE_DEBOUNCE_MS, ctx.t.simularWakeMs + ctx.t.simularExecMs))
+  try {
+    const env = buildSimularEnv(ctx.env, cfg.boxKey)
+    const secrets = [cfg.boxKey, cfg.workerCmd]
+    const note = (r: CliRunResult): string => {
+      const s = safeSnippet(r.stderr, secrets)
+      return s ? ` stderr: ${s}` : ''
+    }
+
+    // 1. Wake: bangunkan atau nyalakan box dan tunggu sampai jalan. Kode 6 = antre menunggu tempat.
+    const wake = await ctx.runCli(['wake', '--box', cfg.boxName], { env, timeoutMs: ctx.t.simularWakeMs })
+    if (wake.timedOut) {
+      ctx.log.warn('[worker-wake] simular: wake melewati batas waktu.')
+      return { host, status: 'failed', detail: 'timeout' }
+    }
+    if (wake.spawnError) {
+      ctx.log.warn(`[worker-wake] simular: CLI tidak bisa dijalankan (${wake.spawnError}).`)
+      return { host, status: 'failed', detail: `spawn_${wake.spawnError}` }
+    }
+    if (wake.exitCode === 6) {
+      ctx.log.info('[worker-wake] simular: queued, box antre menunggu tempat; tugas dikerjakan worker Railway.')
+      return { host, status: 'cooldown', detail: 'queued' }
+    }
+    if (wake.exitCode !== 0) {
+      ctx.log.warn(`[worker-wake] simular: wake gagal (kode ${wake.exitCode}).${note(wake)}`)
+      return { host, status: 'failed', detail: `wake_exit_${wake.exitCode}` }
+    }
+
+    // 2. Exec: jalankan perintah mulai-worker. Tidak diulang; start-singgah.sh memakai kunci berkas sehingga ulangan
+    // dari tugas berikutnya tidak menggandakan worker.
+    const exec = await ctx.runCli(['exec', '--box', cfg.boxName, '--sh', cfg.workerCmd], { env, timeoutMs: ctx.t.simularExecMs })
+    if (exec.timedOut) {
+      ctx.log.warn('[worker-wake] simular: exec melewati batas waktu.')
+      return { host, status: 'failed', detail: 'timeout' }
+    }
+    if (exec.spawnError) {
+      ctx.log.warn(`[worker-wake] simular: CLI tidak bisa dijalankan (${exec.spawnError}).`)
+      return { host, status: 'failed', detail: `spawn_${exec.spawnError}` }
+    }
+    if (exec.exitCode !== 0) {
+      ctx.log.warn(`[worker-wake] simular: perintah worker selesai dengan kode ${exec.exitCode}.${note(exec)}`)
+      return { host, status: 'failed', detail: `exit_${exec.exitCode}` }
+    }
+    ctx.log.info('[worker-wake] simular: box dibangunkan dan perintah worker dijalankan.')
+    return { host, status: 'started' }
+  } finally {
+    ctx.state.nextAllowedAt.set(host, Math.max(startedAt + WAKE_DEBOUNCE_MS, ctx.now()))
+  }
 }
 
 /**
@@ -306,6 +476,8 @@ export async function wakeWorkerHosts(deps: WakeDeps = {}): Promise<WakeResult[]
       state: deps.state ?? processState,
       uuid: deps.uuid ?? randomUUID,
       t: { ...DEFAULT_WAKE_TIMEOUTS, ...(deps.timeouts ?? {}) },
+      env,
+      runCli: deps.runCli ?? defaultSimularRunner,
     }
 
     const partial = [
@@ -324,6 +496,9 @@ export async function wakeWorkerHosts(deps: WakeDeps = {}): Promise<WakeResult[]
     if (instabox) hosts.push({ host: 'instabox', run: () => wakeInstabox(ctx, instabox) })
     const simular = readSimularConfig(env)
     if (simular) hosts.push({ host: 'simular', run: () => wakeSimular(ctx, simular) })
+    else if (clean(env.SIMULAR_BOX_KEY) && clean(env.SIMULAR_WORKER_CMD)) {
+      warnOnce(ctx, 'simular-box-name', '[worker-wake] SIMULAR_BOX_NAME tidak valid (diawali "-" atau memuat spasi), host simular dilewati.')
+    }
 
     for (const { host, run } of hosts) {
       const t = ctx.now()
