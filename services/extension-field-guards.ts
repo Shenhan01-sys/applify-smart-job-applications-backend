@@ -39,12 +39,13 @@ export function isUrlValue(value: unknown): boolean {
   return new RegExp(`^(?:[a-z0-9-]+\\.)*(?:${KNOWN_PROFILE_HOSTS})\\.(?:com|net|io|co|org|me|dev)(?:\\/\\S*)?$`, 'i').test(text)
 }
 
+// STATUS UAT-029: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
 /**
  * Kata yang menandai kolom meminta URL. Sengaja sempit: kolom berlabel lain (Institution, Company, Description)
  * tidak pernah menerima URL walau judul grup atau atribut `name`-nya menyebut LinkedIn.
  */
 const URLISH_RE =
-  /\b(?:urls?|uri|links?|tautan|website|web ?sites?|web ?pages?|situs|laman|portfolio|portofolio|linkedin|github|gitlab|bitbucket|twitter|behance|dribbble|homepage|home page|blog|social|sosmed|personal site|online profiles?|web profiles?|profile urls?)\b/
+  /\b(?:urls?|uri|links?|tautan|website|web ?sites?|web ?pages?|situs|laman|portfolio|portofolio|linkedin|github|gitlab|bitbucket|twitter|facebook|instagram|behance|dribbble|homepage|home page|blog|social|sosmed|personal site|online profiles?|web profiles?|profile urls?)\b/
 
 /** Label polos yang artinya ditentukan judul grupnya ("Profile" di bawah grup "Links"). Label bermakna lain tidak ikut grup. */
 const GENERIC_OWN_LABEL_RE = /^(?:profile|profil|account|akun|username|user name|handle|other|lainnya|custom|additional|extra|input|field|text)$/

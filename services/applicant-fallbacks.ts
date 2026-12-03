@@ -229,6 +229,24 @@ export function cityFromLocation(location: unknown): string | null {
   return parts[0]
 }
 
+// STATUS UAT-031: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
+/**
+ * Nama kota untuk kotak cari kota (combobox pencarian): hanya kata kota, tanpa embel-embel wilayah. "Yogyakarta dan Sekitarnya"
+ * dan "Greater Jakarta Area" tidak ada di daftar saran portal, jadi dicari "Yogyakarta" dan "Jakarta". Teks tanpa embel-embel
+ * dikembalikan apa adanya; null hanya bila kosong.
+ */
+export function searchableCityName(city: unknown): string | null {
+  let c = typeof city === 'string' ? city.trim() : ''
+  if (!c) return null
+  c = c
+    .replace(/\s*(?:&|\+|\b(?:dan|and)\b)\s*(?:sekitarnya|sekitar|surroundings|surrounding areas?|vicinity|environs)\b.*$/i, '')
+    .replace(/^greater\s+/i, '')
+    .replace(/\s+(?:metropolitan|metro)?\s*area$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return c || null
+}
+
 /**
  * True bila `require_visa` berisi nilai bawaan database ("No" persis, huruf N besar), yaitu pengguna belum pernah
  * memilih. Pilihan pengguna di Pengaturan Agen tersimpan sebagai "no" atau "yes" (huruf kecil). Nilai kosong

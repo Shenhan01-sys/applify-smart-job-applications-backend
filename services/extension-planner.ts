@@ -10,7 +10,8 @@ export interface CompleteJsonRequest {
 }
 import { stripCodeFence, stripReasoning } from './ai-output-guard.js'
 import { positiveSettingNumber } from './form-autofill.service.js'
-import { cityFromLocation, countryFromLocation, isUnconfirmedVisaDefault } from './applicant-fallbacks.js'
+import { cityFromLocation, countryFromLocation, isUnconfirmedVisaDefault, searchableCityName } from './applicant-fallbacks.js'
+import { savedAnswerFits, type SavedAnswerRejection } from './saved-answer-fit.js'
 import { isYesLike, workAuthorizationFromUsCitizenship } from './us-work-authorization.js'
 import { matchOptionForQuestion, matchOptionStrict, normalizeOptionText } from './option-match.js'
 import { AMBIGUOUS_SKILL_TOKENS, hasWholeToken, synonymsOf } from './skill-tokens.js'
@@ -230,6 +231,11 @@ export interface PlanExtensionResult {
    * Hanya ada bila diminta, bukan putaran kedua, dan profil punya barisnya. Tanpa AI dan tanpa nilai karangan.
    */
   repeatableSections?: RepeatableSections
+  /**
+   * Jawaban tersimpan yang dilewati karena nilainya tidak muat di kontrolnya ("N/A" di kolom Facebook, headline di kolom City,
+   * surat minat lowongan lain). Hanya label dan alasan, tanpa isi jawaban. Tanpa field ini tidak ada yang dilewati.
+   */
+  skippedSavedAnswers?: Array<{ controlId: string; label: string; reason: SavedAnswerRejection }>
 }
 
 /** Harus sama persis dengan `worker/src/lib/formQuestions.ts` & `frontend/src/lib/formQuestions.ts`. */
@@ -1250,9 +1256,11 @@ function directFactMatch(control: SanitizedExtControl, tokens: Record<string, st
   if (control.kind === 'checkbox' || control.kind === 'radio') return null
   // Nama institusi hanya dari tabel `education` (`planInstitutionAnswers`), tidak pernah dari kecocokan label di sini.
   if (isInstitutionControl(control)) return null
-  // Combobox pencarian "Lokasi" tanpa pilihan: teks bebas dari kota di profil (lalu dicocokkan sisi pengisi).
-  if (control.kind === 'select' && control.searchable === true && LOCATION_LABEL_RE.test(questionLabel)) {
-    return tokens.city ?? tokens.location ?? null
+  // STATUS UAT-031: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
+  // Combobox pencarian "Lokasi" atau "City" tanpa pilihan: teks bebas dari kota di profil (lalu dicocokkan sisi pengisi). Yang
+  // diketik hanya nama kotanya ("Yogyakarta"), bukan "Yogyakarta dan Sekitarnya" yang tidak ada di daftar saran portal.
+  if ((control.kind === 'select' && control.searchable === true) || (control.kind === 'text' && control.role === 'combobox')) {
+    if (LOCATION_LABEL_RE.test(questionLabel)) return searchableCityName(tokens.city) ?? tokens.location ?? null
   }
   // Ringkasan profil (Workable: "Summary"): area teks berlabel polos, dari `profiles.summary`.
   if (control.kind === 'textarea' && SUMMARY_LABEL_RE.test(questionLabel)) return tokens.summary ?? null
@@ -1920,6 +1928,15 @@ export class ExtensionPlanner {
       return best?.answer
     }
 
+    // STATUS UAT-029/030/031: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
+    // Jawaban tersimpan yang dilewati dicatat (label dan alasan saja, tanpa isi jawaban) supaya proses menunjukkan kenapa kolom itu tidak terisi.
+    const skippedSavedAnswers: NonNullable<PlanExtensionResult['skippedSavedAnswers']> = []
+    const logSavedAnswerSkipped = (c: SanitizedExtControl, reason: SavedAnswerRejection, detail: string): void => {
+      const label = cleanLine(controlQuestionLabel(c), 120)
+      if (!skippedSavedAnswers.some((s) => s.controlId === c.controlId)) skippedSavedAnswers.push({ controlId: c.controlId, label, reason })
+      console.warn('[extension-planner] jawaban tersimpan dilewati', { controlId: c.controlId, label, reason, detail })
+    }
+
     /** Aksi isian dari satu tahap. Combobox pencarian tanpa pilihan menandai `typeToSearch`: nilainya diketik lalu dicocokkan. */
     const addAction = (c: FillableControl, value: string | boolean, source: ExtFillAction['source']): void => {
       actions.push({
@@ -2055,6 +2072,16 @@ export class ExtensionPlanner {
         else if (isNoLike(saved) && isChecked) addAction(c, false, 'saved')
         continue
       }
+      // STATUS UAT-029/030/031: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
+      // Jawaban tersimpan hanya dipakai bila nilainya muat di kontrol ini: bukan "N/A", bukan kalimat di kolom URL atau kota,
+      // bukan teks motivasi lowongan lain. Yang ditolak jatuh ke fakta, AI, atau pertanyaan; kolom opsional yang jawabannya
+      // "N/A" atau bukan URL dibiarkan kosong (tidak diisi dan tidak ditanyakan).
+      const fit = savedAnswerFits(c, saved)
+      if ('reason' in fit) {
+        logSavedAnswerSkipped(c, fit.reason, fit.detail)
+        if (fit.leaveEmpty) plannedControlIds.add(c.controlId)
+        continue
+      }
       // Jawaban tersimpan dipakai apa adanya. Ras dan etnis adalah fakta pribadi: tidak ada pemetaan nilai (mis. "ASEAN" ke
       // "Asian"), jadi jawaban yang tidak cocok dengan pilihan di formulir menjadi pertanyaan untuk pengguna.
       const matched =
@@ -2087,6 +2114,10 @@ export class ExtensionPlanner {
     promptSaved.forEach((entry, idx) => {
       const tok = `saved_answer_${idx + 1}`
       tokens[tok] = entry.answer
+      // STATUS UAT-029/030/031: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
+      // Jawaban yang tidak pernah boleh dipakai ("N/A", surat minat lowongan lain, headline di label "city") tidak ditawarkan ke model:
+      // model menulis jawaban baru untuk lowongan ini, bukan memilih token jawaban lama. Nomor token tidak bergeser.
+      if (!savedAnswerFits({ kind: 'text', label: entry.label || entry.key, required: true }, entry.answer).ok) return
       const qShort = cleanLine(entry.label || entry.key, 140).replace(/"/g, "'")
       const aShort = cleanLine(entry.answer, 160).replace(/"/g, "'")
       savedPromptLines.push(`${tok}: Q="${qShort}" A="${aShort}"`)
@@ -2301,6 +2332,13 @@ export class ExtensionPlanner {
               // Jawaban tersimpan berkonsep fakta pribadi tidak boleh pindah ke kolom yang konsepnya lain, bahkan kolom bebas.
               if (entryConcept && entryConcept !== sensitiveConcept(fieldLabel)) continue
               if (personal && !savedAnswerMayFillPersonalField({ label: fieldLabel, options: c.options }, entry)) continue
+              // STATUS UAT-029/030/031: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
+              // Token jawaban tersimpan lewat model tunduk pada aturan muat yang sama dengan langkah 1.
+              const tokenFit = c.kind === 'checkbox' ? null : savedAnswerFits(c, entry.answer)
+              if (tokenFit && 'reason' in tokenFit) {
+                logSavedAnswerSkipped(c, tokenFit.reason, tokenFit.detail)
+                continue
+              }
             } else if (personal) {
               // Token ekspektasi gaji tidak boleh mengisi kolom gaji saat ini.
               const currentSalary = personal.category === 'salary' && sensitiveConcept(fieldLabel) === 'salary_current'
@@ -2461,6 +2499,7 @@ export class ExtensionPlanner {
       model: usedModel,
       ...(tokens.country ? { countryHints: [tokens.country.toLowerCase()] } : {}),
       ...(repeatable ? { repeatableSections: repeatable } : {}),
+      ...(skippedSavedAnswers.length > 0 ? { skippedSavedAnswers } : {}),
     }
   }
 }
