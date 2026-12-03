@@ -8,7 +8,7 @@ import { makeExtensionTestDb, USER_ID } from './extension-test-db.js'
 // "AI usage disclosure", sehingga perencana tidak menanyakan keduanya. Daftar kontrol di bawah adalah keluaran pembaca formulir ekstensi
 // (extension/tests/smartRecruitersScreeningUat035.test.ts) pada DOM asli halaman itu: judul dan pilihan yang benar. Yang dikunci di
 // sini: pertanyaan ketersediaan magang adalah fakta pribadi (hanya pengguna yang menjawab, model tidak boleh menebak "Yes"),
-// persetujuan privasi hanya boleh dicentang pengguna, dan opt-in pemasaran opsional tidak pernah dicentang.
+// persetujuan privasi wajib dicentang otomatis oleh aturan REQ-065 (bukan oleh model), dan opt-in pemasaran opsional tidak pernah dicentang.
 
 const PAGE = 'https://jobs.smartrecruiters.com/oneclick-ui/company/Grab/publication/84dad92f-b1c1-42dc-9815-b8543b337a77/screening'
 const AVAILABILITY = 'I am available to participate in Grab Internship Program during the specified timeline.'
@@ -111,13 +111,17 @@ test('UAT-035: radio ketersediaan magang ditanyakan ke pengguna (wajib, Yes/No) 
   assert.deepEqual(q.options, ['Yes', 'No'])
 })
 
-test('UAT-035: kotak persetujuan privasi tidak dicentang agen dan ditanyakan dengan alasan consent, berjudul kalimatnya sendiri', async () => {
-  const { res, actionFor, asked } = await plan({ ai: GUESSING_MODEL })
-  assert.equal(actionFor('applify_c_6'), undefined, JSON.stringify(res.actions))
-  const q = asked(PRIVACY)
-  assert.ok(q, JSON.stringify(res.pendingQuestions.map((p: any) => p.label)))
-  assert.equal(q.required, true)
-  assert.equal(q.reason, 'consent')
+// REQ-065 (4 Des 2026): persetujuan privasi WAJIB dicentang otomatis oleh aturan perencana (aksi bertanda autoConsent, source fact), bukan
+// oleh tebakan model; sebelumnya kotak ini ditanyakan dengan alasan consent (UAT-035). Tes REQ-065 ada di extension-planner-auto-consent-req065.test.ts.
+test('UAT-035: kotak persetujuan privasi wajib dicentang otomatis (REQ-065), bukan ditanyakan, dan judulnya kalimatnya sendiri', async () => {
+  const { res, actionFor, asked } = await plan({ ai: { actions: [] } })
+  const a = actionFor('applify_c_6')
+  assert.ok(a, JSON.stringify(res.actions))
+  assert.equal(a.value, true)
+  assert.equal(a.source, 'fact')
+  assert.equal(a.autoConsent, 'data_processing')
+  assert.equal(asked(PRIVACY), undefined, JSON.stringify(res.pendingQuestions.map((p: any) => p.label)))
+  assert.deepEqual(res.autoConsents?.map((x: any) => [x.controlId, x.label]), [['applify_c_6', PRIVACY]])
   assert.ok(!res.pendingQuestions.some((p: any) => /ai usage disclosure/i.test(String(p.label))))
 })
 

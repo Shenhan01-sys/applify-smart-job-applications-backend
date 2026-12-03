@@ -11,6 +11,7 @@ export interface CompleteJsonRequest {
 import { stripCodeFence, stripReasoning } from './ai-output-guard.js'
 import { positiveSettingNumber } from './form-autofill.service.js'
 import { cityFromLocation, countryFromLocation, isUnconfirmedVisaDefault, searchableCityName } from './applicant-fallbacks.js'
+import { AUTO_CONSENT_KIND, dataProcessingConsentVerdict, type AutoConsentKind } from './consent-auto-check.js'
 import { asksForResidenceCountryText } from './country-question.js'
 import { isNoticePeriodQuestion, noticePeriodDays } from './notice-period.js'
 import { noticeAnswerForControl, settingsFactOverride } from './settings-fact-precedence.js'
@@ -198,6 +199,11 @@ export interface ExtFillAction {
   source: 'saved' | 'fact' | 'ai'
   /** Combobox pencarian tanpa daftar pilihan: ketik `value` ke kotak cari lalu pilih hasil yang cocok. */
   typeToSearch?: true
+  /**
+   * REQ-065: aksi ini mencentang persetujuan pemrosesan data pribadi atau pemberitahuan privasi yang wajib, atas keputusan pemilik
+   * akun, bukan jawaban pengguna untuk kotak ini. Kartu Persetujuan menampilkannya sebagai "dicentang otomatis: persetujuan pemrosesan data".
+   */
+  autoConsent?: AutoConsentKind
 }
 
 export interface ExtPendingQuestion {
@@ -265,6 +271,11 @@ export interface PlanExtensionResult {
    * surat minat lowongan lain). Hanya label dan alasan, tanpa isi jawaban. Tanpa field ini tidak ada yang dilewati.
    */
   skippedSavedAnswers?: Array<{ controlId: string; label: string; reason: SavedAnswerRejection }>
+  /**
+   * REQ-065: persetujuan pemrosesan data pribadi wajib yang dicentang otomatis pada rencana ini (satu entri per aksi bertanda
+   * `autoConsent`). Hanya label (dipotong 300 karakter) dan jenisnya, tanpa nilai. Tanpa field ini tidak ada yang dicentang otomatis.
+   */
+  autoConsents?: Array<{ controlId: string; label: string; kind: AutoConsentKind }>
 }
 
 /** Harus sama persis dengan `worker/src/lib/formQuestions.ts` & `frontend/src/lib/formQuestions.ts`. */
@@ -821,6 +832,23 @@ export const isConsentChoice = (c: SanitizedExtControl): boolean => {
   return CONSENT_RE.test(own) && !MARKETING_OPT_IN_RE.test(own)
 }
 const isGuardedCheckbox = (c: SanitizedExtControl): boolean => isMarketingOptIn(c) || isConsentCheckbox(c) || isConsentChoice(c)
+
+// STATUS REQ-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-auto-consent-req065.test.ts) | E2E BELUM
+/**
+ * Nilai yang mencentang persetujuan pemrosesan data pribadi WAJIB `c` secara otomatis (REQ-065), atau null bila kotak ini tidak boleh
+ * dicentang otomatis. Syaratnya: kotak persetujuan (bukan opt-in pemasaran) yang wajib dan belum terpilih, dengan teks yang jelas
+ * persetujuan pemrosesan data atau pemberitahuan privasi perekrut (`consent-auto-check.ts`). Kotak centang -> true; radio satu pilihan
+ * -> pilihannya; ya/tidak -> pilihan setujunya. Jawaban pengguna untuk kotak ini diperiksa pemanggil.
+ */
+export function autoConsentValue(c: SanitizedExtControl): string | true | null {
+  if (c.required !== true || isMarketingOptIn(c) || !isGuardedCheckbox(c)) return null
+  if (c.checked === true || c.currentValue === 'true' || ((c.kind === 'radio' || c.kind === 'select') && c.currentValue)) return null
+  const text = [c.groupLabel, c.label, c.helperText, c.name, c.kind === 'radio' || c.kind === 'select' ? c.options.join(' ') : ''].filter(Boolean).join(' ')
+  if (!dataProcessingConsentVerdict(text).autoCheck) return null
+  if (c.kind === 'checkbox') return true
+  if (c.kind === 'radio' && c.options.length === 1) return c.options[0]
+  return affirmativeConsentOption(c)
+}
 
 /**
  * Jawaban persetujuan (dari panel ekstensi MAUPUN kartu "Agen butuh jawabanmu" di halaman Persetujuan) disimpan TERPISAH
@@ -2079,6 +2107,19 @@ export class ExtensionPlanner {
       plannedControlIds.add(c.controlId)
     }
 
+    // STATUS REQ-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-auto-consent-req065.test.ts) | E2E BELUM
+    /** Persetujuan pemrosesan data yang dicentang otomatis pada rencana ini; dicatat di hasil (`autoConsents`) dan di aksinya (`autoConsent`). */
+    const autoConsents: NonNullable<PlanExtensionResult['autoConsents']> = []
+    const autoCheckDataConsent = (c: FillableControl): void => {
+      const value = autoConsentValue(c)
+      if (value === null) return
+      addAction(c, value, 'fact')
+      actions[actions.length - 1].autoConsent = AUTO_CONSENT_KIND
+      const label = cleanLine(controlQuestionLabel(c), 300)
+      autoConsents.push({ controlId: c.controlId, label, kind: AUTO_CONSENT_KIND })
+      console.info('[extension-planner] persetujuan pemrosesan data dicentang otomatis (REQ-065)', { controlId: c.controlId, label: label.slice(0, 120) })
+    }
+
     // STATUS UAT-054: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
     /**
      * Ganti jawaban tersimpan `savedAnswer` dengan nilai Pengaturan Otomasi bila pertanyaan ini konsep pengaturan (gaji, masa
@@ -2190,8 +2231,11 @@ export class ExtensionPlanner {
       if (noAiControlIds.has(c.controlId) && (institutionPlan.get(c.controlId)?.repeated ?? true)) continue
       if (isGuardedCheckbox(c)) {
         // Persetujuan: hanya jawaban pengguna (panel atau kartu) untuk persetujuan ini, dan hanya bila tegas setuju.
+        // REQ-065: persetujuan pemrosesan data pribadi yang wajib dan belum dijawab pengguna dicentang otomatis (`autoCheckDataConsent`).
+        let userAnswered = false
         if (!isMarketingOptIn(c) && approvalId) {
           const answer = consentAnswerFor(c)
+          userAnswered = Boolean(answer)
           if (answer) {
             const choice = isConsentChoice(c) ? affirmativeConsentOption(c) : null
             if (choice) {
@@ -2203,6 +2247,7 @@ export class ExtensionPlanner {
             }
           }
         }
+        if (!userAnswered && !otherPersonIds.has(c.controlId)) autoCheckDataConsent(c)
         continue
       }
       const otherPerson = otherPersonIds.has(c.controlId)
@@ -2693,6 +2738,7 @@ export class ExtensionPlanner {
       ...(tokens.country ? { countryHints: [tokens.country.toLowerCase()] } : {}),
       ...(repeatable ? { repeatableSections: repeatable } : {}),
       ...(skippedSavedAnswers.length > 0 ? { skippedSavedAnswers } : {}),
+      ...(autoConsents.length > 0 ? { autoConsents } : {}),
     }
   }
 }
