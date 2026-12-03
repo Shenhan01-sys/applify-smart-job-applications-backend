@@ -77,6 +77,11 @@ const YEAR_UNIT = /^(?:tahun|thn|year|yr)/i
 // "magang 6 bulan" tanpa kata itu adalah hal lain.
 const EXPERIENCE_WORD = /experience|experienced|pengalaman|berpengalaman/i
 const EDUCATION_WORD = /kuliah|studi|study|studying|studied|pendidikan|sarjana|degree|bootcamp|kursus|course|pelatihan|training|semester|sekolah|school/i
+// STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure.test.ts) | E2E BELUM
+// Durasi yang menempel pada satu peran ("6-month internship", "magang 6 bulan", "internship of 6 months") adalah lama
+// peran itu, bukan total pengalaman. Tanpa ini, surat untuk lowongan magang (kasus Artra) ikut ditandai dan kalimatnya dihapus.
+const ROLE_AFTER = /^[\s-]*(?:long\s+|paid\s+|unpaid\s+|full[\s-]time\s+|part[\s-]time\s+)?(?:internships?|interns?\b|contracts?|programs?|programmes?|placements?|projects?|roles?|positions?|assignments?|leave|magang|kontrak|proyek|program|cuti|penempatan)/i
+const ROLE_BEFORE = /(?:internships?|interns?|contracts?|programs?|programmes?|placements?|projects?|roles?|positions?|assignments?|leave|magang|kontrak|proyek|cuti|penempatan)\s+(?:of\s+|for\s+|lasting\s+|selama\s+|sekitar\s+)?(?:about\s+|around\s+)?$/i
 
 interface RawDuration {
   start: number
@@ -138,6 +143,7 @@ export function extractExperienceClaims(text: string): ExperienceClaim[] {
   const out: ExperienceClaim[] = []
   for (const d of mergeYearMonth(rawDurations(source), source)) {
     if (d.months <= 0) continue
+    if (ROLE_AFTER.test(source.slice(d.end, d.end + 40)) || ROLE_BEFORE.test(source.slice(Math.max(0, d.start - 40), d.start))) continue
     const around = sentenceWindow(source, d.start, d.end)
     if (!EXPERIENCE_WORD.test(around) || EDUCATION_WORD.test(around)) continue
     out.push({ text: source.slice(d.start, d.end).trim(), months: d.months, index: d.start })

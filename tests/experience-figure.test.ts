@@ -91,6 +91,12 @@ test('findExperienceMismatches: kata bilangan, Bahasa Indonesia, dan bentuk "3+ 
   assert.deepEqual(findExperienceMismatches('Selama 4 tahun kuliah saya belajar dasar pengalaman pengguna.', 3), [])
   // kata pengalaman di kalimat lain tidak ikut menentukan
   assert.deepEqual(findExperienceMismatches('I volunteered for 2 months. I bring strong experience in QA.', 3), [])
+  // Lama satu peran (lowongan magang seperti Artra) bukan total pengalaman: tidak ditandai, kalimatnya tidak dihapus.
+  assert.deepEqual(findExperienceMismatches('During my 6-month internship at Pintu, I gained hands-on experience in testing.', 3), [])
+  assert.deepEqual(findExperienceMismatches('I am excited about this 3-month internship and the experience it offers.', 3), [])
+  assert.deepEqual(findExperienceMismatches('Magang 6 bulan di Pintu memberi saya pengalaman pengujian.', 3), [])
+  assert.deepEqual(findExperienceMismatches('My internship of 6 months gave me experience in QA.', 3), [])
+  assert.equal(findExperienceMismatches('With 2 years of experience as a QA intern, I am ready.', 3).length, 1)
 })
 
 test('experienceFigureRule dan experienceMismatchNote: angka profil muncul, angka lain dilarang', () => {
