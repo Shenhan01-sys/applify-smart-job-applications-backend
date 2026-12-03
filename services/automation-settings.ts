@@ -15,7 +15,7 @@ const TEXT_COLUMNS = [
   'recent_employer', 'confidence_level', 'search_location', 'ai_provider', 'ai_model',
 ] as const
 
-/** Kolom numerik. Kosong, NaN, 0, negatif, dan nilai tak masuk akal menjadi null (kolom boleh null). */
+/** Kolom numerik. Kosong, NaN, 0, negatif, dan nilai tak masuk akal menjadi null (kolom boleh null). Pengecualian: notice_period menyimpan 0 (coerceNoticePeriod). */
 const NUMERIC_COLUMNS = ['desired_salary', 'current_ctc', 'notice_period'] as const
 
 /** Kolom jsonb berisi daftar string. */
@@ -65,6 +65,17 @@ export function coerceSettingsNumber(v: unknown): number | null {
   return v
 }
 
+// STATUS UAT-051: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/notice-period-zero.test.ts) | E2E BELUM
+/**
+ * Masa pemberitahuan (hari). Beda dengan gaji: 0 disimpan sebagai 0 karena berarti bisa mulai langsung (petunjuk di
+ * Profil: "Isi 0 bila bisa langsung"). Kosong, null, NaN, negatif, teks bukan angka, dan nilai tak masuk akal menjadi null.
+ */
+export function coerceNoticePeriod(v: unknown): number | null {
+  if (v === 0) return 0
+  if (typeof v === 'string' && v.trim() !== '' && Number(v.trim()) === 0) return 0
+  return coerceSettingsNumber(v)
+}
+
 const asList = (v: unknown): string[] | null => {
   const source = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : null
   if (!source) return null
@@ -94,7 +105,7 @@ export function sanitizeSettingsPatch(body: unknown): Record<string, unknown> {
     if (r.keep) patch[k] = r.value
   }
   for (const k of NUMERIC_COLUMNS) {
-    if (has(k)) patch[k] = coerceSettingsNumber(src[k])
+    if (has(k)) patch[k] = k === 'notice_period' ? coerceNoticePeriod(src[k]) : coerceSettingsNumber(src[k])
   }
   for (const k of LIST_COLUMNS) {
     if (!has(k)) continue

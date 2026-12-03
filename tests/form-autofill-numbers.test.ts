@@ -48,9 +48,10 @@ test('gaji: nilai tersimpan dipakai apa adanya dengan keyakinan 0,9; gaji sekara
   assert.deepEqual([current.value, current.confidence], ['6000000', 0.9])
 })
 
-test('masa pemberitahuan tidak diada-adakan 30 hari: kosong, 0, atau tidak ada = kosong berkeyakinan 0', async () => {
+// STATUS UAT-051: 0 bukan lagi "kosong" untuk masa pemberitahuan (0 = bisa langsung, tests/notice-period-zero.test.ts); yang kosong: tidak ada, null, teks kosong, NaN, negatif.
+test('masa pemberitahuan tidak diada-adakan 30 hari: kosong atau tidak ada = kosong berkeyakinan 0', async () => {
   for (const label of ['Notice period', 'Notice period (days)', 'Notice period in months', 'Notice period in weeks', 'Availability to start']) {
-    for (const settings of [{}, { notice_period: null }, { notice_period: 0 }, { notice_period: '' }, { notice_period: Number.NaN }]) {
+    for (const settings of [{}, { notice_period: null }, { notice_period: '' }, { notice_period: Number.NaN }, { notice_period: -5 }]) {
       const res = await fill(label, settings)
       assert.equal(res.value, '', `${label} ${JSON.stringify(settings)}`)
       assert.equal(res.confidence, 0, `${label} ${JSON.stringify(settings)}`)
@@ -70,13 +71,14 @@ test('masa pemberitahuan: nilai tersimpan dipakai dalam hari, minggu, atau bulan
   assert.deepEqual([shortMonths.value, shortMonths.confidence], ['', 0])
 })
 
-test('jawaban persetujuan: gaji dan notice period bernilai 0 dikosongkan dan wajib dicek; nilai positif tetap dijawab', async () => {
+test('jawaban persetujuan: gaji bernilai 0 dan notice period kosong dikosongkan dan wajib dicek; nilai positif tetap dijawab', async () => {
   const job = { title: 'Backend Engineer', company: 'Contoh PT', description: 'Bangun API.' }
   const base = { first_name: 'Budi', last_name: 'Uji', phone_number: '+628111111111', current_city: 'Yogyakarta', years_of_experience: '3', require_visa: 'no', linkedin_url: 'https://linkedin.example/in/budi' }
   const find = (rows: any[], part: string) => rows.find((r) => r.question.includes(part))
 
   ;(aiPipelineService as any).generateAnswer = async () => 'x'
-  const zero = await buildApprovalAnswers({ settings: { ...base, desired_salary: 0, notice_period: 0 }, profile: { email: 'a@b.test' }, job })
+  // STATUS UAT-051: notice_period 0 sekarang jawaban sah ("Immediately"); yang kosong adalah null.
+  const zero = await buildApprovalAnswers({ settings: { ...base, desired_salary: 0, notice_period: null }, profile: { email: 'a@b.test' }, job })
   for (const part of ['Ekspektasi gaji', 'notice period']) {
     const r = find(zero, part)
     assert.equal(r.answer, '', part)
