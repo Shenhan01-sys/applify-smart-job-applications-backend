@@ -12,6 +12,10 @@ import type { GuardDb } from './queue-guard.js'
  *   2. Lowongan sama = `job_id` sama. Perusahaan sama = nama yang dinormalkan sama (`normalizeCompanyName`).
  *   3. Baris `ai_applications` milik persetujuan yang sedang diperiksa dikecualikan.
  *   4. Galat database menolak kirim (fail closed), seperti pemeriksaan kuota.
+ *
+ * Pembacaan data dan pencocokan dipisah menjadi `loadSentApplications`, `loadSentJobInfo`, `matchSentSameJob`, dan
+ * `matchSentSameCompany`, supaya penanda "sudah dilamar" di /jobs (`services/applied-status.ts`) memakai aturan dan data yang
+ * sama persis, untuk banyak lowongan sekaligus, tanpa aturan kedua.
  */
 
 /** Status yang pasti berarti lamaran sudah terkirim. `closed` dihitung hanya bila `submitted_at` terisi. */
@@ -79,7 +83,9 @@ export class DuplicateCheckError extends Error {
   }
 }
 
-interface SentRow {
+// STATUS UAT-023: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/duplicate-application-guard.test.ts, tests/applied-status.test.ts) | E2E BELUM
+// Refactor tanpa perubahan perilaku findSubmittedDuplicate: pembacaan dan pencocokan dipecah agar dipakai bersama penanda /jobs.
+export interface SentRow {
   id: string
   job_id: string
   status: string
@@ -89,6 +95,84 @@ interface SentRow {
 
 const isSent = (r: SentRow): boolean =>
   r.status === 'closed' ? typeof r.submitted_at === 'string' && r.submitted_at.trim() !== '' : r.status !== 'draft' && r.status !== 'ready'
+
+/** Waktu kirim yang dipakai pesan dan penanda: `submitted_at`, cadangannya `updated_at`. */
+const whenOf = (r: SentRow): string | null => r.submitted_at || r.updated_at || null
+
+/** Perusahaan (dan judul) lowongan yang sudah dilamar, per `job_id`. */
+export type SentJobInfo = Map<string, { company: string; title: string | null }>
+
+/**
+ * Baca lamaran terkirim milik pengguna, terbaru dulu. Satu kueri `ai_applications` yang disaring `user_id`. Dipakai bersama
+ * oleh `findSubmittedDuplicate` (penjaga kirim) dan `appliedStatusForJobs` (penanda di /jobs), supaya keduanya membaca data
+ * dan aturan "terkirim" yang sama. Melempar `DuplicateCheckError` bila database gagal dibaca.
+ */
+export async function loadSentApplications(db: GuardDb, userId: string, excludeApplicationId?: string | null): Promise<SentRow[]> {
+  const { data, error } = await db
+    .from('ai_applications')
+    .select('id, job_id, status, submitted_at, updated_at')
+    .eq('user_id', userId)
+    .in('status', [...SENT_APPLICATION_STATUSES])
+    .order('updated_at', { ascending: false })
+    .limit(MAX_SENT_ROWS)
+  if (error) throw new DuplicateCheckError(`ai_applications lookup failed: ${error.message ?? error.code ?? 'unknown'}`)
+
+  const exclude = excludeApplicationId ? String(excludeApplicationId) : ''
+  return ((data ?? []) as SentRow[]).filter((r) => r && isSent(r) && String(r.id) !== exclude)
+}
+
+/** Nama perusahaan dan judul untuk lowongan-lowongan yang sudah dilamar (kueri `jobs` per 100 id, bukan per baris). */
+export async function loadSentJobInfo(db: GuardDb, rows: readonly SentRow[]): Promise<SentJobInfo> {
+  const jobIds = [...new Set(rows.map((r) => String(r.job_id)))]
+  const info: SentJobInfo = new Map()
+  for (let i = 0; i < jobIds.length; i += JOB_ID_CHUNK) {
+    const chunk = jobIds.slice(i, i + JOB_ID_CHUNK)
+    const { data: jobs, error: jobsErr } = await db.from('jobs').select('id, company, title').in('id', chunk)
+    if (jobsErr) throw new DuplicateCheckError(`jobs lookup failed: ${jobsErr.message ?? jobsErr.code ?? 'unknown'}`)
+    for (const j of (jobs ?? []) as Array<{ id: string; company: string | null; title?: string | null }>) {
+      if (j?.id && typeof j.company === 'string') {
+        info.set(String(j.id), { company: j.company, title: typeof j.title === 'string' ? j.title : null })
+      }
+    }
+  }
+  return info
+}
+
+/** Lowongan sama didahulukan: baris terkirim dengan `job_id` yang sama. Murni, tanpa database. */
+export function matchSentSameJob(rows: readonly SentRow[], jobId: string | null | undefined): DuplicateApplicationMatch | null {
+  const id = jobId ? String(jobId) : ''
+  if (!id) return null
+  const sameJob = rows.find((r) => String(r.job_id) === id)
+  if (!sameJob) return null
+  return { kind: 'same_job', applicationId: String(sameJob.id), jobId: String(sameJob.job_id), company: null, submittedAt: whenOf(sameJob) }
+}
+
+/**
+ * Perusahaan sama: nama yang dinormalkan (`normalizeCompanyName`) sama dengan nama lowongan yang sudah dilamar. `rows` sudah
+ * terurut dari yang terbaru, jadi kecocokan pertama = lamaran terakhir ke perusahaan itu. Murni, tanpa database.
+ */
+export function matchSentSameCompany(
+  rows: readonly SentRow[],
+  info: SentJobInfo,
+  company: string | null | undefined
+): (DuplicateApplicationMatch & { jobTitle: string | null }) | null {
+  const wanted = normalizeCompanyName(company)
+  if (!wanted) return null
+  for (const r of rows) {
+    const known = info.get(String(r.job_id))
+    if (known && normalizeCompanyName(known.company) === wanted) {
+      return {
+        kind: 'same_company',
+        applicationId: String(r.id),
+        jobId: String(r.job_id),
+        company: known.company,
+        submittedAt: whenOf(r),
+        jobTitle: known.title,
+      }
+    }
+  }
+  return null
+}
 
 /**
  * Cari lamaran terkirim milik pengguna untuk lowongan atau perusahaan yang sama. Lowongan sama didahulukan.
@@ -103,52 +187,14 @@ export async function findSubmittedDuplicate(
   const wanted = normalizeCompanyName(input.company)
   if (!jobId && !wanted) return null
 
-  const { data, error } = await db
-    .from('ai_applications')
-    .select('id, job_id, status, submitted_at, updated_at')
-    .eq('user_id', userId)
-    .in('status', [...SENT_APPLICATION_STATUSES])
-    .order('updated_at', { ascending: false })
-    .limit(MAX_SENT_ROWS)
-  if (error) throw new DuplicateCheckError(`ai_applications lookup failed: ${error.message ?? error.code ?? 'unknown'}`)
-
-  const exclude = input.excludeApplicationId ? String(input.excludeApplicationId) : ''
-  const rows: SentRow[] = ((data ?? []) as SentRow[]).filter((r) => r && isSent(r) && String(r.id) !== exclude)
+  const rows = await loadSentApplications(db, userId, input.excludeApplicationId)
   if (rows.length === 0) return null
 
-  const whenOf = (r: SentRow): string | null => r.submitted_at || r.updated_at || null
-
-  const sameJob = jobId ? rows.find((r) => String(r.job_id) === jobId) : undefined
-  if (sameJob) {
-    return {
-      kind: 'same_job',
-      applicationId: String(sameJob.id),
-      jobId: String(sameJob.job_id),
-      company: input.company ?? null,
-      submittedAt: whenOf(sameJob),
-    }
-  }
+  const sameJob = matchSentSameJob(rows, jobId)
+  if (sameJob) return { ...sameJob, company: input.company ?? null }
   if (!wanted) return null
 
-  const jobIds = [...new Set(rows.map((r) => String(r.job_id)))]
-  const companyByJob = new Map<string, string>()
-  for (let i = 0; i < jobIds.length; i += JOB_ID_CHUNK) {
-    const chunk = jobIds.slice(i, i + JOB_ID_CHUNK)
-    const { data: jobs, error: jobsErr } = await db.from('jobs').select('id, company').in('id', chunk)
-    if (jobsErr) throw new DuplicateCheckError(`jobs lookup failed: ${jobsErr.message ?? jobsErr.code ?? 'unknown'}`)
-    for (const j of (jobs ?? []) as Array<{ id: string; company: string | null }>) {
-      if (j?.id && typeof j.company === 'string') companyByJob.set(String(j.id), j.company)
-    }
-  }
-
-  // `rows` sudah terurut dari yang terbaru, jadi kecocokan pertama = lamaran terakhir ke perusahaan itu.
-  for (const r of rows) {
-    const company = companyByJob.get(String(r.job_id))
-    if (company && normalizeCompanyName(company) === wanted) {
-      return { kind: 'same_company', applicationId: String(r.id), jobId: String(r.job_id), company, submittedAt: whenOf(r) }
-    }
-  }
-  return null
+  return matchSentSameCompany(rows, await loadSentJobInfo(db, rows), input.company)
 }
 
 const MONTHS_ID = [
