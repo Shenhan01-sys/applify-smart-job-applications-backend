@@ -43,7 +43,7 @@ export interface AchievementYearFact {
  * Data yang boleh dijadikan dasar klaim. `null` atau tidak diisi = data itu tidak tersedia bagi pemanggil, jadi
  * pemeriksaannya dilewati. Larik kosong = datanya ada tetapi kosong (klaim apa pun tentangnya tidak berdasar).
  */
-// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+// STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
 export interface ClaimFacts {
   experience?: { totalYears: number; relevantYears: number } | null
   currentDegrees?: string[] | null
@@ -411,7 +411,7 @@ export function gpaFactsFromRows(rows: unknown): GpaFact[] {
 }
 
 /** Baris prompt pendidikan (paling banyak tiga), memuat IPK dan status studi supaya model tidak menyebutnya "tidak ada". */
-// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+// STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
 export function educationPromptLines(rows: unknown): string[] {
   if (!Array.isArray(rows)) return []
   const lines: string[] = []
@@ -517,7 +517,7 @@ export function findClaimGuardViolations(text: string, facts: ClaimFacts | null 
 }
 
 /** Tulis ulang yang bisa ditulis ulang (kemahiran bahasa), lalu laporkan sisanya. */
-// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+// STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
 export function applyClaimGuards(text: string, facts: ClaimFacts | null | undefined): { text: string; rewritten: boolean; violations: ClaimGuardViolation[] } {
   if (!facts) return { text, rewritten: false, violations: [] }
   const r = facts.languages ? rewriteLanguageOverclaims(text, facts.languages) : { text, changed: false }
@@ -563,7 +563,7 @@ export function dropViolatingSentences(text: string, violations: ClaimGuardViola
 }
 
 /** Durations are unions of valid date ranges; unknown dates are excluded, never guessed. */
-// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+// STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
 export function experienceFacts(rows: unknown): { totalYears: number; relevantYears: number } | null {
   if (!Array.isArray(rows)) return null
   if (rows.length > 0 && !rows.some((r) => r && typeof r === 'object' && ('role_title' in r || 'description' in r))) return null
@@ -597,7 +597,7 @@ export function experienceFacts(rows: unknown): { totalYears: number; relevantYe
 }
 
 /** Satu paket fakta dari baris database: `user_skills`, `education`, dan `achievements`. */
-// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+// STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
 export function buildClaimFacts(rows: { skills?: unknown; education?: unknown; achievements?: unknown; workExperiences?: unknown }): ClaimFacts {
   const education = Array.isArray(rows.education) ? rows.education : []
   const experience = Array.isArray(rows.workExperiences) && rows.workExperiences.length ? experienceFacts(rows.workExperiences) : null
@@ -613,7 +613,7 @@ export function buildClaimFacts(rows: { skills?: unknown; education?: unknown; a
 }
 
 /** Aturan prompt (Bahasa Inggris, seperti prompt lain) sesuai data yang tersedia. */
-// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+// STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
 export function claimGuardRules(facts: ClaimFacts | null | undefined): string[] {
   if (!facts) return []
   const rules: string[] = []

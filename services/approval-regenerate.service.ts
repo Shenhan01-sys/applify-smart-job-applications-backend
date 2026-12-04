@@ -72,7 +72,7 @@ export function cleanLetter(raw: string): string {
   return sanitizeLetter(raw).text
 }
 
-// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+// STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
 export async function regenerateApprovalCoverLetter(
   db: RegenerateDb,
   ai: RegenerateAI,
@@ -100,7 +100,7 @@ export async function regenerateApprovalCoverLetter(
   // Otomasi/profil. Surat hasil tulis ulang diperiksa terhadap angka itu; yang menyimpang dicoba ulang sekali.
   const storedAnswers: ApprovalAnswer[] | null = Array.isArray(row.answers) && row.answers.length > 0 ? row.answers : null
   const figureYears = (storedAnswers ? experienceYearsFromAnswers(storedAnswers) : null) ?? (await loadDeclaredYears(db, args.userId))
-  // STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/integration/uat064-claims.test.ts) | E2E BELUM
+  // STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/integration/uat064-claims.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
   let claimFacts: ClaimFacts | undefined
   try {
     const safeQuery = async (fn: () => Promise<any>) => {

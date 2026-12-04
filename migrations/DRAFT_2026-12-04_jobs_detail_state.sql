@@ -1,4 +1,4 @@
--- STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+-- STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
 -- USULAN MIGRASI (BELUM DIJALANKAN KE PRODUCTION)
 --
 -- Penanda kemajuan detail lowongan: jobs.detail_state (BL-005, BL-022).

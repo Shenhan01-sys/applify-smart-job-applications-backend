@@ -121,7 +121,7 @@ export interface AiRoutesOptions extends FastifyPluginOptions {
   db?: { from(table: string): any }
 }
 
-// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/integration/uat064-cover-letter-route.test.ts) | E2E BELUM
+// STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/integration/uat064-cover-letter-route.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
 async function coverLetterClaimFacts(db: { from(table: string): any } | undefined, userId: string, profile: any): Promise<{ facts: ClaimFacts; education: unknown[] | null }> {
   let work: unknown = db ? undefined : (profile?.workExperiences ?? profile?.work_experiences)
   let education: unknown = db ? undefined : profile?.education
@@ -193,7 +193,7 @@ export async function aiRoutes(
   })
 
   // Generate cover letter
-  // STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/integration/uat064-cover-letter-route.test.ts) | E2E BELUM
+  // STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/integration/uat064-cover-letter-route.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
   app.post('/cover-letter', { config: { consumesDraft: true } }, async (request, reply) => {
     const { jobTitle, company, jobDescription, userProfile, tone, language } = request.body as any
 

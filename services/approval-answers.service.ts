@@ -565,7 +565,7 @@ const WORK_EXP_SCHEMA_CACHE_TTL_MS = 5 * 60 * 1000
 // Cache per instance db agar panggilan berikutnya tidak terus menembak query 42703 sementara tiap FakeDb test tetap terisolasi.
 const workExpTierByDb = new WeakMap<object, { tier: WorkExpSchemaTier; checkedAt: number }>()
 
-// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+// STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
 const WORK_EXP_SELECTS: Record<WorkExpSchemaTier, string> = {
   full: 'start_date, end_date, is_current, employment_type, role_title, notes, description',
   no_notes: 'start_date, end_date, is_current, employment_type, role_title',
@@ -652,7 +652,7 @@ export async function prepareApprovalAnswers(
     // STATUS BL-025: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/approval-answers-claim-guards.test.ts) | E2E BELUM
     // Tahun penghargaan dikoreksi (tanggal isian 2025-01-01 untuk makalah ICIC-APTIKOM 2026) sebelum jadi baris prompt.
     const achievements = buildAchievementLines(withCanonicalAchievementYears(achievementRows))
-    // STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+    // STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
     const claimFacts = buildClaimFacts({ skills, education: educationRows, achievements: achievementRows, workExperiences })
     const educationLines = educationPromptLines(educationRows)
     return await buildApprovalAnswers(

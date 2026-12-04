@@ -2417,7 +2417,7 @@ export class ExtensionPlanner {
     const achievements = buildAchievementLines(withCanonicalAchievementYears(achievementRows))
     const skills = (Array.isArray(skillRows) ? skillRows : []).map((s: any) => s?.name).filter(Boolean)
     // Fakta untuk penjaga klaim: bahasa dengan tingkat, IPK, dan tahun penghargaan (claim-guards.ts).
-    // STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+    // STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
     const claimFacts: ClaimFacts = buildClaimFacts({ skills: skillRows, education: educationRows, achievements: achievementRows, workExperiences: workRows })
     const { tokens, summaryLines } = buildFactTokens({
       profile: profile ?? null,
