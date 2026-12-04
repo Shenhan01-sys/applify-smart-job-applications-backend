@@ -2417,7 +2417,8 @@ export class ExtensionPlanner {
     const achievements = buildAchievementLines(withCanonicalAchievementYears(achievementRows))
     const skills = (Array.isArray(skillRows) ? skillRows : []).map((s: any) => s?.name).filter(Boolean)
     // Fakta untuk penjaga klaim: bahasa dengan tingkat, IPK, dan tahun penghargaan (claim-guards.ts).
-    const claimFacts: ClaimFacts = buildClaimFacts({ skills: skillRows, education: educationRows, achievements: achievementRows })
+    // STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+    const claimFacts: ClaimFacts = buildClaimFacts({ skills: skillRows, education: educationRows, achievements: achievementRows, workExperiences: workRows })
     const { tokens, summaryLines } = buildFactTokens({
       profile: profile ?? null,
       settings: settings ?? null,
