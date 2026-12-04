@@ -640,7 +640,7 @@ export function sanitizeFilledFields(raw: unknown): FilledField[] {
   return out
 }
 
-// STATUS REQ-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-auto-consent-report-req065.test.ts) | E2E BELUM
+// STATUS REQ-065: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (SmartRecruiters Cermati.com Software Engineer In Test Automation Testing, persetujuan fe7a8dd2 terkirim, bukti vault 51) | BEKU: jangan ubah
 export interface AutoConsentRecord {
   label: string
   kind: 'data_processing'

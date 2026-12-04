@@ -1,4 +1,4 @@
-// STATUS REQ-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/consent-auto-check-req065.test.ts) | E2E BELUM
+// STATUS REQ-065: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (SmartRecruiters Cermati.com Software Engineer In Test Automation Testing, persetujuan fe7a8dd2 terkirim, bukti vault 51) | BEKU: jangan ubah
 /**
  * REQ-065: persetujuan pemrosesan data pribadi yang WAJIB untuk mengirim lamaran dicentang otomatis, karena kotak ini menahan otomasi
  * dan tidak punya isi selain izin teknis agar perusahaan perekrut atau ATS-nya memproses lamaran. Keputusan Hans, 4 Desember 2026.
@@ -78,7 +78,7 @@ export function dataProcessingConsentVerdict(text: unknown): DataConsentVerdict 
 export const AUTO_CONSENT_KIND = 'data_processing' as const
 export type AutoConsentKind = typeof AUTO_CONSENT_KIND
 
-// STATUS UAT-058: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/consent-auto-check-uat058.test.ts) | E2E BELUM
+// STATUS UAT-058: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (SmartRecruiters Cermati.com Software Engineer In Test Automation Testing, persetujuan fe7a8dd2 terkirim, bukti vault 51) | BEKU: jangan ubah
 /**
  * UAT-058: pertanyaan persetujuan yang SUDAH tercatat di `application_logs.details.questions` oleh percobaan lama (sebelum REQ-065) tetap
  * menahan kartu Persetujuan ("Lengkapi semua jawaban dulu"), padahal perencana kini mencentangnya sendiri pada isi ulang berikutnya.

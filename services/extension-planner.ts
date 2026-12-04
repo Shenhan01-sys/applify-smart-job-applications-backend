@@ -833,7 +833,7 @@ export const isConsentChoice = (c: SanitizedExtControl): boolean => {
 }
 const isGuardedCheckbox = (c: SanitizedExtControl): boolean => isMarketingOptIn(c) || isConsentCheckbox(c) || isConsentChoice(c)
 
-// STATUS REQ-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-auto-consent-req065.test.ts) | E2E BELUM
+// STATUS REQ-065: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (SmartRecruiters Cermati.com Software Engineer In Test Automation Testing, persetujuan fe7a8dd2 terkirim, bukti vault 51) | BEKU: jangan ubah
 /**
  * Nilai yang mencentang persetujuan pemrosesan data pribadi WAJIB `c` secara otomatis (REQ-065), atau null bila kotak ini tidak boleh
  * dicentang otomatis. Syaratnya: kotak persetujuan (bukan opt-in pemasaran) yang wajib dan belum terpilih, dengan teks yang jelas
@@ -2113,7 +2113,7 @@ export class ExtensionPlanner {
       plannedControlIds.add(c.controlId)
     }
 
-    // STATUS REQ-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-auto-consent-req065.test.ts) | E2E BELUM
+    // STATUS REQ-065: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (SmartRecruiters Cermati.com Software Engineer In Test Automation Testing, persetujuan fe7a8dd2 terkirim, bukti vault 51) | BEKU: jangan ubah
     /** Persetujuan pemrosesan data yang dicentang otomatis pada rencana ini; dicatat di hasil (`autoConsents`) dan di aksinya (`autoConsent`). */
     const autoConsents: NonNullable<PlanExtensionResult['autoConsents']> = []
     const autoCheckDataConsent = (c: FillableControl): void => {
