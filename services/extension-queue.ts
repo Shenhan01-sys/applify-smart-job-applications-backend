@@ -1,7 +1,12 @@
 import { classifyJobChannel } from './apply-channel.js'
 import { ExtensionRunnerError, isUuid, verifyExtensionApproval } from './extension-runner.js'
 import type { GuardDb } from './queue-guard.js'
-import { sweepExtensionJobs } from './extension-sweep.js'
+import {
+  failExtensionQueueRow,
+  isStalePendingExtensionJob,
+  stalePendingExtensionMessage,
+  sweepExtensionJobs,
+} from './extension-sweep.js'
 import { leaseHolds, newLeaseId, parseLeaseId, readQueueRow, warnMissingLease } from './extension-lease.js'
 import { describeExtensionWait, sanitizeReleaseError, type ExtensionWait } from './extension-wait-reason.js'
 
@@ -55,8 +60,9 @@ function validQueueId(id: unknown): id is string {
   return isUuid(id)
 }
 
+// STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-queue.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
 function lastHeartbeatMs(row: Record<string, any>): number {
-  for (const col of ['heartbeat_at', 'processed_at', 'updated_at', 'created_at']) {
+  for (const col of ['heartbeat_at', 'processed_at', 'created_at']) {
     const raw = row?.[col]
     if (typeof raw === 'string' && raw) {
       const t = Date.parse(raw)
@@ -207,20 +213,27 @@ export async function claimNextExtensionJob(
 
       // Pilih pending yang jatuh tempo; bila tidak ada, cari processing dengan heartbeat > 5 menit.
       let target: Record<string, any> | null = null
-      const pendingReady = list
+      const pendingCandidates = list
         .filter((r) => r.status === 'pending' && (!r.scheduled_at || Date.parse(r.scheduled_at) <= nowMs))
         .sort((a, b) => (Number(b.priority ?? 0) - Number(a.priority ?? 0)) || (Date.parse(a.scheduled_at ?? '') - Date.parse(b.scheduled_at ?? '')))
 
-      if (pendingReady.length > 0) {
-        target = pendingReady[0]
-      } else {
+      // STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-queue.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
+      for (const row of pendingCandidates) {
+        if (isStalePendingExtensionJob(row, nowMs, staleMs)) {
+          await failExtensionQueueRow(db, row, stalePendingExtensionMessage(row), now.toISOString())
+          continue
+        }
+        target = row
+        break
+      }
+      if (!target) {
         for (const row of list) {
           if (row.status !== 'processing') continue
           if (lastHeartbeatMs(row) >= cutoffMs) continue
           const retries = Number(row.retry_count ?? 0)
           const maxRetries = Number(row.max_retries ?? 3)
           if (retries >= maxRetries) {
-            await markQueueFailedSafe(db, userId, String(row.id), 'extension heartbeat timeout after max retries', now)
+            await failExtensionQueueRow(db, row, 'extension heartbeat timeout after max retries', now.toISOString())
             continue
           }
           target = row
@@ -378,8 +391,9 @@ export async function releaseExtensionJob(
   if (lease.kind === 'absent') warnMissingLease('release')
 
   let lookup: Awaited<ReturnType<typeof readQueueRow>>
+  // STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-queue.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
   try {
-    lookup = await readQueueRow(db, userId, queueJobId)
+    lookup = await readQueueRow(db, userId, queueJobId, 'id, job_type, status, retry_count, max_retries, error_message, payload')
   } catch (err: any) {
     throw new ExtensionRunnerError(500, 'queue_lookup_failed', String(err?.message ?? 'queue lookup failed'))
   }
@@ -395,7 +409,10 @@ export async function releaseExtensionJob(
     throw new ExtensionRunnerError(409, 'lease_lost', 'Tugas ini sudah direklaim ekstensi lain')
   }
 
-  const countRetry = opts.countRetry !== false
+  // STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-queue.test.ts, tests/extension-sweep.test.ts) | E2E BELUM
+  // Gagal membuka tab berulang tetap dihitung meski penyimpanan lokal ekstensi direset.
+  const tabOpenFailed = (text: string | null | undefined) => /^Gagal membuka tab(?: latar belakang)?\.$/.test(text?.trim() ?? '')
+  const countRetry = opts.countRetry !== false || (tabOpenFailed(existing.error_message) && tabOpenFailed(opts.error))
   const nextRetry = countRetry ? Number(existing.retry_count ?? 0) + 1 : Number(existing.retry_count ?? 0)
   const maxRetries = Number(existing.max_retries ?? 3)
   const nextStatus: 'pending' | 'failed' = opts.terminal || nextRetry >= maxRetries ? 'failed' : 'pending'

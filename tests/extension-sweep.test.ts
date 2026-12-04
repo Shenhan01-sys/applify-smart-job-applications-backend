@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { EXHAUSTED_MESSAGE, EXPIRED_MESSAGE, sweepExtensionJobs, sweepExtensionJobsNode } from '../services/extension-sweep.js'
+import {
+  EXHAUSTED_MESSAGE,
+  EXPIRED_MESSAGE,
+  failExtensionQueueRow,
+  MISSING_APPROVAL_MESSAGE,
+  RESOLVED_MESSAGE,
+  sweepExtensionJobs,
+  sweepExtensionJobsNode,
+} from '../services/extension-sweep.js'
 import { claimNextExtensionJob } from '../services/extension-queue.js'
 import { makeExtensionTestDb, OTHER_USER_ID, USER_ID } from './extension-test-db.js'
 
@@ -106,20 +114,27 @@ test('sapuan: baris completed/failed tidak disentuh dan sapuan kedua tidak mengh
   assert.equal((await sweepExtensionJobsNode(store.db as any, { userId: USER_ID, now: NOW })), 0)
 })
 
-test('sapuan memakai RPC bila sudah dimigrasi dan tidak mengulang lewat Node', async () => {
-  const store = seed([row('q1', A_EXPIRED)])
+test('BL-008: Node melengkapi RPC lama dan tidak menghitung ulang baris yang sudah disapu', async () => {
+  const store = seed([
+    row('q-expired', A_EXPIRED),
+    row('q-old', A_OK, { scheduled_at: '2026-11-24T11:50:00Z', error_message: 'Gagal membuka tab.' }),
+    row('q-fresh', A_OK),
+  ])
   const calls: Array<{ name: string; args: any }> = []
   const db: any = {
     from: (t: string) => store.db.from(t),
     rpc: async (name: string, args: any) => {
       calls.push({ name, args })
-      return { data: 4, error: null }
+      byId(store, 'q-expired').status = 'failed'
+      return { data: 1, error: null }
     },
   }
   const res = await sweepExtensionJobs(db, { userId: USER_ID, now: NOW, staleAfterMs: 300_000 })
-  assert.deepEqual(res, { failed: 4, via: 'rpc' })
+  assert.deepEqual(res, { failed: 2, via: 'rpc' })
   assert.deepEqual(calls, [{ name: 'sweep_extension_apply_jobs', args: { p_user_id: USER_ID, p_stale_after_seconds: 300 } }])
-  assert.equal(byId(store, 'q1').status, 'pending', 'RPC yang menyapu; Node tidak dijalankan')
+  assert.equal(byId(store, 'q-expired').status, 'failed')
+  assert.match(byId(store, 'q-old').error_message, /Gagal membuka tab\./)
+  assert.equal(byId(store, 'q-fresh').status, 'pending')
 })
 
 test('sapuan: galat RPC selain "fungsi belum ada" dilempar, bukan ditelan', async () => {
@@ -144,4 +159,193 @@ test('klaim: baris processing basi dengan jatah habis menjadi failed (tidak dikl
   assert.equal(job, null)
   assert.equal(byId(store, 'q-stuck').status, 'failed')
   assert.equal(byId(store, 'q-stuck').error_message, EXHAUSTED_MESSAGE)
+})
+
+// ---- BL-008: tugas extension_apply berstatus pending yang nyasar & skema production tanpa updated_at ----
+
+test('BL-008 sapuan: skema production tanpa kolom updated_at di automation_queue tetap menyapu baris basi', async () => {
+  const store = makeExtensionTestDb(
+    {
+      jobs: [{ id: JOB_ID, title: 'Backend', company: 'Acme', platform_source: 'jobstreet', external_url: 'https://id.jobstreet.com/id/job/1', description: '' }],
+      approval_requests: approvals.map((a) => ({ ...a })),
+      automation_queue: [
+        row('q-prod-stuck', A_OK, {
+          status: 'pending',
+          retry_count: 0,
+          max_retries: 3,
+          error_message: 'Gagal membuka tab.',
+          created_at: '2026-11-24T11:40:00Z',
+          scheduled_at: '2026-11-24T11:40:30Z',
+          processed_at: null,
+          heartbeat_at: null,
+          claimed_by: null,
+        }),
+        row('q-prod-expired', A_EXPIRED, {
+          status: 'pending',
+          retry_count: 0,
+          max_retries: 3,
+          created_at: '2026-11-24T11:40:00Z',
+          scheduled_at: '2026-11-24T11:40:30Z',
+        }),
+      ],
+    },
+    { missingColumns: { automation_queue: ['updated_at'] } }
+  )
+  const res = await sweepExtensionJobs(store.db as any, { userId: USER_ID, now: NOW })
+  assert.equal(res.via, 'node')
+  assert.equal(res.failed, 2)
+  assert.equal(byId(store, 'q-prod-stuck').status, 'failed')
+  assert.match(byId(store, 'q-prod-stuck').error_message, /Gagal membuka tab\./)
+  assert.equal('updated_at' in byId(store, 'q-prod-stuck'), false)
+  assert.equal(byId(store, 'q-prod-expired').status, 'failed')
+  assert.equal(byId(store, 'q-prod-expired').error_message, EXPIRED_MESSAGE)
+})
+
+test('BL-008 sapuan: pending nyasar dengan galat > 5 menit & pending jatah habis disapu; pending segar/izin/user_stopped dibiarkan', async () => {
+  const store = seed([
+    // Bentuk nyata produksi (Vault 51 BL-008): pending lama sejak 12.50 dengan "Gagal membuka tab."
+    row('q-stray-tab', A_OK, {
+      status: 'pending',
+      retry_count: 0,
+      max_retries: 3,
+      error_message: 'Gagal membuka tab.',
+      created_at: '2026-11-24T11:50:00Z',
+      scheduled_at: '2026-11-24T11:50:30Z',
+      processed_at: null,
+      heartbeat_at: null,
+      claimed_by: null,
+    }),
+    // Pending yang sudah mencapai batas percobaan (retry_count >= max_retries)
+    row('q-pending-exhausted', A_OK, {
+      status: 'pending',
+      retry_count: 3,
+      max_retries: 3,
+      error_message: null,
+      scheduled_at: '2026-11-24T11:59:50Z',
+    }),
+    // Pending baru saja dilepas untuk coba lagi 30 detik lagi -> TIDAK boleh disapu
+    row('q-fresh-retry', A_OK, {
+      status: 'pending',
+      retry_count: 1,
+      max_retries: 3,
+      error_message: 'Gagal membuka tab.',
+      created_at: '2026-11-24T11:59:00Z',
+      scheduled_at: '2026-11-24T11:59:30Z',
+    }),
+    // Pending segar tanpa galat (UAT-048: ekstensi putus lalu disambung lagi 10 menit kemudian) -> TIDAK boleh disapu
+    row('q-fresh-no-err', A_OK, {
+      status: 'pending',
+      retry_count: 0,
+      max_retries: 3,
+      error_message: null,
+      created_at: '2026-11-24T11:50:00Z',
+      scheduled_at: '2026-11-24T11:50:00Z',
+    }),
+    // Pending menunggu izin situs -> TIDAK boleh disapu meski jadwal lewat 10 menit
+    row('q-perm-wait', A_OK, {
+      status: 'pending',
+      retry_count: 0,
+      max_retries: 3,
+      error_message: 'permission_required:dealls.com — Izin situs ATS belum diberikan di ekstensi.',
+      scheduled_at: '2026-11-24T11:50:00Z',
+    }),
+    // Pending dijeda pengguna (15 menit ke depan) -> TIDAK boleh disapu
+    row('q-user-stopped', A_OK, {
+      status: 'pending',
+      retry_count: 0,
+      max_retries: 3,
+      error_message: 'user_stopped',
+      scheduled_at: '2026-11-24T12:15:00Z',
+    }),
+  ])
+
+  const res = await sweepExtensionJobs(store.db as any, { userId: USER_ID, now: NOW })
+  assert.equal(res.failed, 2)
+  assert.equal(byId(store, 'q-stray-tab').status, 'failed')
+  assert.match(byId(store, 'q-stray-tab').error_message, /Gagal membuka tab\./)
+  assert.equal(byId(store, 'q-pending-exhausted').status, 'failed')
+  assert.equal(byId(store, 'q-pending-exhausted').error_message, EXHAUSTED_MESSAGE)
+
+  for (const id of ['q-fresh-retry', 'q-fresh-no-err', 'q-perm-wait', 'q-user-stopped']) {
+    assert.equal(byId(store, id).status, 'pending', `${id} tidak boleh disapu`)
+  }
+})
+
+test('BL-008 sapuan: tugas pending untuk persetujuan yang sudah terkirim/ditutup/diklaim atau tanpa approval_id ikut disapu', async () => {
+  const A_SENT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa11'
+  const A_CLOSED = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa12'
+  const A_CLAIMED = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa13'
+  const A_ACTIVE_PROC = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa14'
+  const store = makeExtensionTestDb(
+    {
+      approval_requests: [
+        { id: A_SENT, user_id: USER_ID, job_id: JOB_ID, status: 'approved', expires_at: FUTURE },
+        { id: A_CLOSED, user_id: USER_ID, job_id: JOB_ID, status: 'approved', expires_at: FUTURE },
+        { id: A_CLAIMED, user_id: USER_ID, job_id: JOB_ID, status: 'approved', expires_at: FUTURE },
+        { id: A_ACTIVE_PROC, user_id: USER_ID, job_id: JOB_ID, status: 'approved', expires_at: FUTURE },
+      ],
+      application_logs: [
+        { id: 'l-sent', user_id: USER_ID, action: 'apply', status: 'success', details: { approval_request_id: A_SENT } },
+        { id: 'l-closed', user_id: USER_ID, action: 'apply', status: 'incomplete', details: { approval_request_id: A_CLOSED, reason: 'user_closed' } },
+      ],
+      approval_submit_claims: [
+        { approval_request_id: A_CLAIMED, user_id: USER_ID, channel: 'extension', created_at: '2026-11-24T11:59:30Z' },
+        { approval_request_id: A_ACTIVE_PROC, user_id: USER_ID, channel: 'extension', created_at: '2026-11-24T11:59:30Z' },
+      ],
+      automation_queue: [
+        row('q-sent', A_SENT),
+        row('q-closed', A_CLOSED),
+        row('q-claimed-pending', A_CLAIMED),
+        row('q-no-approval', '', { payload: { job_id: JOB_ID } }),
+        // Baris processing yang sedang aktif dengan klaimnya sendiri tidak boleh disapu hanya karena ada klaim
+        row('q-active-proc', A_ACTIVE_PROC, { status: 'processing', heartbeat_at: '2026-11-24T11:59:45Z' }),
+      ],
+    },
+    { missingColumns: { automation_queue: ['updated_at'] } }
+  )
+
+  const res = await sweepExtensionJobs(store.db as any, { userId: USER_ID, now: NOW })
+  assert.equal(res.failed, 4)
+  assert.equal(byId(store, 'q-sent').status, 'failed')
+  assert.equal(byId(store, 'q-sent').error_message, RESOLVED_MESSAGE)
+  assert.equal(byId(store, 'q-closed').status, 'failed')
+  assert.equal(byId(store, 'q-closed').error_message, RESOLVED_MESSAGE)
+  assert.equal(byId(store, 'q-claimed-pending').status, 'failed')
+  assert.equal(byId(store, 'q-claimed-pending').error_message, RESOLVED_MESSAGE)
+  assert.equal(byId(store, 'q-no-approval').status, 'failed')
+  assert.equal(byId(store, 'q-no-approval').error_message, MISSING_APPROVAL_MESSAGE)
+  assert.equal(byId(store, 'q-active-proc').status, 'processing', 'ekstensi yang sedang mengirim tidak boleh diputus')
+})
+
+// STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-sweep.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
+test('BL-008: tugas yang telah berubah sejak dibaca tidak ditimpa oleh sapuan', async () => {
+  const pending = row('q-wait', A_OK, { error_message: 'Gagal membuka tab.', scheduled_at: '2026-11-24T11:50:00Z' })
+  const processing = row('q-live', A_OK, { status: 'processing', retry_count: 3, heartbeat_at: '2026-11-24T11:50:00Z' })
+  const store = seed([{ ...pending }, { ...processing }])
+  byId(store, pending.id).error_message = 'user_stopped'
+  byId(store, processing.id).heartbeat_at = NOW.toISOString()
+
+  assert.equal(await failExtensionQueueRow(store.db, pending, 'basi', NOW.toISOString()), false)
+  assert.equal(await failExtensionQueueRow(store.db, processing, 'basi', NOW.toISOString()), false)
+  assert.equal(byId(store, pending.id).status, 'pending')
+  assert.equal(byId(store, processing.id).status, 'processing')
+})
+
+test('BL-008: ID persetujuan rusak atau lintas pengguna dipisahkan dari persetujuan yang sah', async () => {
+  const store = seed([
+    row('q-healthy', A_OK),
+    row('q-invalid', 'not-a-uuid'),
+    row('q-foreign', A_OK, { user_id: OTHER_USER_ID }),
+  ])
+  store.tables.application_logs.push({
+    action: 'apply',
+    status: 'success',
+    user_id: OTHER_USER_ID,
+    details: { approval_request_id: A_OK },
+  })
+
+  assert.equal(await sweepExtensionJobsNode(store.db, { now: NOW }), 2)
+  assert.equal(byId(store, 'q-healthy').status, 'pending')
+  assert.equal(byId(store, 'q-invalid').error_message, MISSING_APPROVAL_MESSAGE)
+  assert.equal(byId(store, 'q-foreign').status, 'failed')
 })

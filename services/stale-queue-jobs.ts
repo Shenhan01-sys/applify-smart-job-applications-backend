@@ -19,7 +19,7 @@
  * pengaman satu-persetujuan-satu-kiriman tetap utuh: ekstensi yang sempat menekan Submit tetap meninggalkan klaim.
  */
 import type { GuardDb } from './queue-guard.js'
-import { EXTENSION_STALE_MS } from './extension-sweep.js'
+import { EXTENSION_STALE_MS, isStalePendingExtensionJob, matchPendingExtensionSnapshot, stalePendingExtensionMessage } from './extension-sweep.js'
 
 /** Sama dengan EXTENSION_STALE_MS dan `claim_extension_apply_job`: heartbeat lebih tua dari ini = tugas ekstensi tidak aktif. */
 export const EXTENSION_PROCESSING_STALE_MS = EXTENSION_STALE_MS
@@ -38,6 +38,10 @@ export interface ProcessingJobRow {
   processed_at?: string | null
   heartbeat_at?: string | null
   created_at?: string | null
+  error_message?: string | null
+  scheduled_at?: string | null
+  retry_count?: number | null
+  max_retries?: number | null
 }
 
 function parseMs(raw: unknown): number | null {
@@ -66,8 +70,11 @@ export function isStaleProcessingJob(row: ProcessingJobRow, nowMs: number): bool
 const isMissingHeartbeatColumn = (err: { code?: string; message?: string } | null | undefined): boolean =>
   !!err && (err.code === '42703' || err.code === 'PGRST204' || /heartbeat_at/i.test(String(err.message ?? '')))
 
+// STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/stale-queue-jobs.test.ts, tests/approval-rerun.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
 /**
- * Tandai `failed` semua tugas apply/extension_apply `processing` milik pengguna untuk persetujuan ini yang sudah mati.
+ * Tandai `failed` semua tugas apply/extension_apply milik pengguna untuk persetujuan ini yang sudah mati:
+ *   - `processing` dengan tanda hidup basi (`isStaleProcessingJob`), atau
+ *   - `extension_apply` `pending` yang usang karena galat/jatah habis (`isStalePendingExtensionJob`, mis. "Gagal membuka tab.").
  * Mengembalikan jumlah baris yang benar-benar ditutup. Melempar galat database; pemanggil memakai
  * `retireStaleApprovalJobsSafe` bila galat tidak boleh menggagalkan permintaan.
  */
@@ -83,37 +90,51 @@ export async function retireStaleApprovalJobs(
       .select(columns)
       .eq('user_id', userId)
       .in('job_type', ['apply', 'extension_apply'])
-      .eq('status', 'processing')
+      .in('status', ['pending', 'processing'])
       .eq('payload->>approval_request_id', approvalId)
   let hasHeartbeatColumn = true
-  let res = await read('id, job_type, status, processed_at, heartbeat_at, created_at')
+  let res = await read('id, job_type, status, processed_at, heartbeat_at, created_at, error_message, scheduled_at, retry_count, max_retries')
   if (res.error && isMissingHeartbeatColumn(res.error)) {
     hasHeartbeatColumn = false
-    res = await read('id, job_type, status, processed_at, created_at')
+    res = await read('id, job_type, status, processed_at, created_at, error_message, scheduled_at, retry_count, max_retries')
   }
   if (res.error) throw new Error(`stale job lookup failed: ${res.error.message}`)
   const rows: ProcessingJobRow[] = Array.isArray(res.data) ? res.data : []
-  const stale = rows.filter((r) => r.id && isStaleProcessingJob(r, now.getTime()))
+  const nowMs = now.getTime()
+  const stale = rows.filter(
+    (r) =>
+      r.id &&
+      (isStaleProcessingJob(r, nowMs) || (r.job_type === 'extension_apply' && isStalePendingExtensionJob(r, nowMs)))
+  )
   if (stale.length === 0) return 0
 
   const iso = now.toISOString()
   let retired = 0
   for (const row of stale) {
+    const isPendingExt = row.status === 'pending' && row.job_type === 'extension_apply'
     // Tanpa updated_at: kolom itu tidak ada di automation_queue production (dicek 2 Des 2026).
     const patch = {
       status: 'failed',
       completed_at: iso,
-      error_message: row.job_type === 'extension_apply' ? STALE_EXTENSION_MESSAGE : STALE_WORKER_MESSAGE,
+      error_message: isPendingExt
+        ? stalePendingExtensionMessage(row).slice(0, 240)
+        : row.job_type === 'extension_apply'
+          ? STALE_EXTENSION_MESSAGE
+          : STALE_WORKER_MESSAGE,
     }
     let q = db
       .from('automation_queue')
       .update(patch)
       .eq('id', row.id)
       .eq('user_id', userId)
-      .eq('status', 'processing')
-    // Tanda waktu yang berubah sejak dibaca berarti tugasnya hidup lagi (heartbeat) atau direklaim: jangan dimatikan.
-    q = row.processed_at ? q.eq('processed_at', row.processed_at) : q.is('processed_at', null)
-    if (hasHeartbeatColumn) q = row.heartbeat_at ? q.eq('heartbeat_at', row.heartbeat_at) : q.is('heartbeat_at', null)
+      .eq('status', row.status)
+    if (isPendingExt) {
+      q = matchPendingExtensionSnapshot(q, row)
+    } else {
+      // Tanda waktu yang berubah sejak dibaca berarti tugasnya hidup lagi (heartbeat) atau direklaim: jangan dimatikan.
+      q = row.processed_at ? q.eq('processed_at', row.processed_at) : q.is('processed_at', null)
+      if (hasHeartbeatColumn) q = row.heartbeat_at ? q.eq('heartbeat_at', row.heartbeat_at) : q.is('heartbeat_at', null)
+    }
     const done = await q.select('id')
     if (done.error) throw new Error(`stale job update failed: ${done.error.message}`)
     if (Array.isArray(done.data) && done.data.length > 0) retired++

@@ -349,3 +349,99 @@ test('mark-sent memakai persetujuan: rerun sesudahnya ditolak 409 (satu persetuj
   assert.match(rerun.body.error, /already sent/)
   assert.equal(queueRows().length, 0)
 })
+
+// ───────────────────────────────────────────────────────────────── BL-008: sweep extension_apply pending nyasar
+
+test('BL-008 integrasi: tugas extension_apply pending nyasar ("Gagal membuka tab.") ditutup saat rerun, close, dan extension claim', async () => {
+  // 1. Tugas extension_apply pending sejak 20 menit lalu dengan galat "Gagal membuka tab." -> Coba lagi & Tutup berhasil.
+  const stray = seedApproval({
+    job: { platform_source: 'jobstreet', external_url: 'https://id.jobstreet.com/id/job/96011760' },
+    approval: { platform: 'jobstreet', expires_at: future() },
+  })
+  const strayQueueId = uuid('c001')
+  fake.seed('automation_queue', {
+    id: strayQueueId,
+    user_id: USER_A.id,
+    job_type: 'extension_apply',
+    status: 'pending',
+    priority: 5,
+    retry_count: 0,
+    max_retries: 3,
+    error_message: 'Gagal membuka tab.',
+    created_at: past(20 * 60_000),
+    scheduled_at: past(19 * 60_000),
+    payload: { job_id: stray.jobId, approval_request_id: stray.approvalId, approved: true },
+  })
+
+  const rerun = await api('POST', `/api/approvals/${stray.approvalId}/rerun`)
+  assert.equal(rerun.status, 200, rerun.text)
+  const oldRow = queueRows().find((r) => r.id === strayQueueId)!
+  assert.equal(oldRow.status, 'failed')
+  assert.match(oldRow.error_message, /Gagal membuka tab\./)
+  const freshRow = queueRows().find((r) => r.id === rerun.body.queue_job_id)!
+  assert.equal(freshRow.job_type, 'extension_apply')
+  assert.equal(freshRow.status, 'pending')
+
+  // 2. Tugas extension_apply pending segar tanpa galat (baru dibuat rerun) + tugas lain yang nyasar ->
+  //    ekstensi mengklaim tugas sehat sambil menyapu tugas nyasar via sweepExtensionJobs.
+  const closed = seedApproval({
+    job: { platform_source: 'dealls', external_url: 'https://dealls.com/loker/backend~acme' },
+    approval: { platform: 'dealls', expires_at: future() },
+  })
+  const staleOtherId = uuid('c002')
+  fake.seed('automation_queue', {
+    id: staleOtherId,
+    user_id: USER_A.id,
+    job_type: 'extension_apply',
+    status: 'pending',
+    priority: 5,
+    retry_count: 0,
+    max_retries: 3,
+    error_message: 'Gagal membuka tab.',
+    created_at: past(30 * 60_000),
+    scheduled_at: past(29 * 60_000),
+    payload: { job_id: closed.jobId, approval_request_id: closed.approvalId, approved: true },
+  })
+
+  const prevSessionKey = process.env.SESSION_ENCRYPTION_KEY
+  process.env.SESSION_ENCRYPTION_KEY = 'integration-test-session-encryption-key-32ch'
+  try {
+    const tok = await api('POST', '/api/extension/token')
+    assert.equal(tok.status, 200, tok.text)
+    const claimRes = await fetch(`${h.BASE}/api/extension/jobs/claim`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${tok.body.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    assert.equal(claimRes.status, 200)
+    const claimed = await claimRes.json()
+    assert.equal(claimed.job.queueJobId, freshRow.id)
+    assert.equal(queueRows().find((r) => r.id === staleOtherId)!.status, 'failed')
+  } finally {
+    if (prevSessionKey === undefined) delete process.env.SESSION_ENCRYPTION_KEY
+    else process.env.SESSION_ENCRYPTION_KEY = prevSessionKey
+  }
+
+  // 3. Tugas pending nyasar lainnya tidak lagi memblokir tombol Tutup.
+  const closeMe = seedApproval({
+    job: { platform_source: 'kalibrr', external_url: 'https://www.kalibrr.id/c/acme/jobs/1/be' },
+    approval: { platform: 'kalibrr', expires_at: future() },
+  })
+  const closeQueueId = uuid('c003')
+  fake.seed('automation_queue', {
+    id: closeQueueId,
+    user_id: USER_A.id,
+    job_type: 'extension_apply',
+    status: 'pending',
+    priority: 5,
+    retry_count: 0,
+    max_retries: 3,
+    error_message: 'Gagal membuka tab.',
+    created_at: past(15 * 60_000),
+    scheduled_at: past(14 * 60_000),
+    payload: { job_id: closeMe.jobId, approval_request_id: closeMe.approvalId, approved: true },
+  })
+  const closeRes = await api('POST', `/api/approvals/${closeMe.approvalId}/close`)
+  assert.equal(closeRes.status, 200, closeRes.text)
+  assert.equal(queueRows().find((r) => r.id === closeQueueId)!.status, 'failed')
+})

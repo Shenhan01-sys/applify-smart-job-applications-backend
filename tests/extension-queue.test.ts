@@ -435,3 +435,95 @@ test('POST /api/approvals/:id/approve merutekan kalibrr.id & jobstreet.com ke ex
   assert.equal(atsRes.json().apply_channel, 'worker')
   assert.equal(store.tables.approval_requests.find((r) => r.id === atsApprovalId)?.apply_channel, 'worker')
 })
+
+test('BL-008 release: gagal berulang ("Gagal membuka tab.") dengan countRetry=false hanya gratis sekali lalu dihitung sampai failed', async () => {
+  const store = seedStore({
+    automation_queue: [
+      {
+        id: QUEUE_ID_1,
+        user_id: USER_ID,
+        job_type: 'extension_apply',
+        status: 'pending',
+        priority: 0,
+        retry_count: 0,
+        max_retries: 3,
+        scheduled_at: '2026-11-24T11:59:00Z',
+        payload: { job_id: JOB_ID, approval_request_id: APPROVAL_ID, approved: true },
+      },
+    ],
+  })
+  let nowMs = NOW.getTime()
+
+  // Pelepasan pertama karena gagal buka tab: gratis (retry_count tetap 0), status kembali pending.
+  const c1 = await claimNextExtensionJob(store.db as any, USER_ID, { now: new Date(nowMs) })
+  assert.ok(c1)
+  const r1 = await releaseExtensionJob(
+    store.db as any,
+    USER_ID,
+    QUEUE_ID_1,
+    { countRetry: false, delaySeconds: 30, error: 'Gagal membuka tab.', leaseId: c1.lease_id },
+    new Date(nowMs)
+  )
+  assert.equal(r1.status, 'pending')
+  assert.equal(r1.retryCount, 0)
+
+  // Pelepasan berulang akibat galat yang sama (walau ekstensi mengirim countRetry=false karena storage lokal hilang):
+  // jatah tetap dihitung hingga mencapai max_retries = 3 -> failed.
+  for (const expectedRetry of [1, 2, 3]) {
+    nowMs += 31_000
+    const claimed = await claimNextExtensionJob(store.db as any, USER_ID, { now: new Date(nowMs) })
+    assert.ok(claimed, `claim sebelum retry ${expectedRetry}`)
+    const rel = await releaseExtensionJob(
+      store.db as any,
+      USER_ID,
+      QUEUE_ID_1,
+      { countRetry: false, delaySeconds: 30, error: 'Gagal membuka tab.', leaseId: claimed.lease_id },
+      new Date(nowMs)
+    )
+    assert.equal(rel.retryCount, expectedRetry)
+    assert.equal(rel.status, expectedRetry >= 3 ? 'failed' : 'pending')
+  }
+  assert.equal(store.tables.automation_queue[0].status, 'failed')
+})
+
+test('BL-008 claim: baris pending yang jatah percobaannya sudah habis tidak diklaim (ditandai failed)', async () => {
+  const store = seedStore({
+    automation_queue: [
+      {
+        id: QUEUE_ID_1,
+        user_id: USER_ID,
+        job_type: 'extension_apply',
+        status: 'pending',
+        priority: 0,
+        retry_count: 3,
+        max_retries: 3,
+        scheduled_at: '2026-11-24T11:59:00Z',
+        payload: { job_id: JOB_ID, approval_request_id: APPROVAL_ID, approved: true },
+      },
+    ],
+  })
+  const got = await claimNextExtensionJob(store.db as any, USER_ID, { now: NOW })
+  assert.equal(got, null)
+  assert.equal(store.tables.automation_queue[0].status, 'failed')
+})
+
+test('BL-008: dua pelepasan pemulihan service worker tetap mengikuti countRetry dari ekstensi', async () => {
+  const store = seedStore({
+    automation_queue: [{
+      id: QUEUE_ID_1,
+      user_id: USER_ID,
+      job_type: 'extension_apply',
+      status: 'processing',
+      retry_count: 0,
+      max_retries: 3,
+      error_message: 'service_worker_restarted',
+      payload: { job_id: JOB_ID, approval_request_id: APPROVAL_ID },
+    }],
+  })
+  const release = await releaseExtensionJob(store.db, USER_ID, QUEUE_ID_1, {
+    countRetry: false,
+    error: 'service_worker_restarted',
+  }, NOW)
+  assert.equal(release.retryCount, 0)
+  assert.equal(release.status, 'pending')
+})
