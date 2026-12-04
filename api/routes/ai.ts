@@ -3,6 +3,7 @@ import { aiPipelineService } from '../../services/ai-pipeline.service.js'
 import { formAutofillService, type FormField } from '../../services/form-autofill.service.js'
 import { AiAccessError, aiGuardService, type AiGuardService } from '../../services/ai-guard.service.js'
 import { classifyPersonalFact } from '../../services/personal-fact-extras.js'
+import { applyClaimGuards, buildClaimFacts, educationPromptLines, type ClaimFacts } from '../../services/claim-guards.js'
 
 /** Batas pengamanan POST /api/ai/fill-form (BS-02): cegah amplifikasi ratusan panggilan LLM per permintaan. */
 export const MAX_FILL_FORM_FIELDS = 40
@@ -117,6 +118,34 @@ function sendAiError(reply: any, error: any) {
 export interface AiRoutesOptions extends FastifyPluginOptions {
   /** Hanya tes yang mengisi ini (penjaga dengan database tiruan). */
   guard?: Pick<AiGuardService, 'check' | 'recordDraft'>
+  db?: { from(table: string): any }
+}
+
+// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/integration/uat064-cover-letter-route.test.ts) | E2E BELUM
+async function coverLetterClaimFacts(db: { from(table: string): any } | undefined, userId: string, profile: any): Promise<{ facts: ClaimFacts; education: unknown[] | null }> {
+  let work: unknown = db ? undefined : (profile?.workExperiences ?? profile?.work_experiences)
+  let education: unknown = db ? undefined : profile?.education
+  if (db) {
+    try {
+      const [w, e] = await Promise.all([
+        db.from('work_experiences').select('role_title, description, start_date, end_date, is_current').eq('user_id', userId).limit(100),
+        db.from('education').select('degree, field_of_study, institution, start_year, end_year, is_current, gpa, max_gpa').eq('user_id', userId).limit(20),
+      ])
+      if (!w.error && Array.isArray(w.data)) work = w.data
+      if (!e.error && Array.isArray(e.data)) education = e.data
+    } catch { /* Unknown data is handled conservatively when the database cannot be reached. */ }
+  }
+  const rows = Array.isArray(education) ? education : null
+  const facts = buildClaimFacts({ workExperiences: work, education: rows })
+  facts.languages = null
+  facts.achievements = null
+  if (!rows) facts.gpa = null
+  // No usable dated roles means a technical duration cannot be established.
+  if (!facts.experience) {
+    const total = Number(profile?.yearsOfExperience)
+    facts.experience = { totalYears: Number.isFinite(total) && total >= 0 ? total : 0, relevantYears: 0 }
+  }
+  return { facts, education: rows }
 }
 
 export async function aiRoutes(
@@ -164,26 +193,35 @@ export async function aiRoutes(
   })
 
   // Generate cover letter
+  // STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/integration/uat064-cover-letter-route.test.ts) | E2E BELUM
   app.post('/cover-letter', { config: { consumesDraft: true } }, async (request, reply) => {
     const { jobTitle, company, jobDescription, userProfile, tone, language } = request.body as any
 
     try {
+      // A supplied test guard keeps legacy unit tests isolated; the production route uses the server DB.
+      const db = opts.db ?? (!opts.guard ? (await import('../index.js')).supabase : undefined)
+      const { facts, education } = await coverLetterClaimFacts(db, (request as any).user.id, userProfile)
       const doc = await aiPipelineService.generateCoverLetter({
         jobTitle,
         company,
         jobDescription,
-        userProfile,
+        userProfile: { ...userProfile, claimFacts: facts, educationLines: educationPromptLines(education) },
         tone,
         language,
         userId: (request as any).user?.id,
       })
 
+      const guarded = applyClaimGuards(doc.text, facts)
+      if (guarded.violations.length) return reply.status(502).send({ success: false, error: 'Generated letter contains unsupported claims', code: 'unsupported_claims' })
+      if ((!education || education.length === 0) && /\b(?:I\s+(?:hold|have\s+earned|earned|graduated\s+with)\s+(?:a|an|my)\s+(?:b\.?sc\.?|b\.?a\.?|m\.?sc\.?|m\.?a\.?|bachelor(?:'s)?|master(?:'s)?|doctoral|degree|diploma)|saya\s+(?:memiliki|meraih|telah\s+meraih|lulus\s+dengan)\s+gelar)\b/i.test(guarded.text)) {
+        return reply.status(502).send({ success: false, error: 'Education status is unavailable', code: 'unsupported_claims' })
+      }
       // Satu surat lamaran yang berhasil = satu draf pada kuota bulanan (sama dengan satuan Edge Function).
       await guard.recordDraft((request as any).user.id, '/cover-letter')
 
       // `language`: bahasa yang dipakai (bawaan Indonesia; Inggris bila lowongan berbahasa Inggris atau diminta).
       // `warnings`: angka atau klaim yang tidak ada di profil; tampilkan sebelum pengguna menyetujui.
-      return { success: true, coverLetter: doc.text, model: doc.model, language: doc.language, warnings: doc.warnings }
+      return { success: true, coverLetter: guarded.text, model: doc.model, language: doc.language, warnings: doc.warnings }
     } catch (error: any) {
       return sendAiError(reply, error)
     } finally {

@@ -6,6 +6,7 @@
 
 import { checkGrounding, sanitizeLetter, type OutputWarning } from './ai-output-guard.js'
 import { experienceMismatchNote, findExperienceMismatches } from './experience-figure.js'
+import { applyClaimGuards, buildClaimFacts, type ClaimFacts } from './claim-guards.js'
 import {
   experienceYearsFromAnswers,
   loadDeclaredYears,
@@ -48,6 +49,7 @@ export interface RegenerateAI {
     userId?: string
     /** Angka lama pengalaman dari profil/pengaturan (BL-017); surat hasil tulis ulang hanya boleh memuat angka ini. */
     experienceYears?: number
+    claimFacts?: ClaimFacts
     /** Durasi pengalaman yang masih salah pada percobaan sebelumnya, dilarang diulang. */
     avoidClaims?: string[]
     /** Batas waktu bersama (epoch ms) untuk draf pertama dan percobaan ulang. */
@@ -70,6 +72,7 @@ export function cleanLetter(raw: string): string {
   return sanitizeLetter(raw).text
 }
 
+// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
 export async function regenerateApprovalCoverLetter(
   db: RegenerateDb,
   ai: RegenerateAI,
@@ -97,6 +100,14 @@ export async function regenerateApprovalCoverLetter(
   // Otomasi/profil. Surat hasil tulis ulang diperiksa terhadap angka itu; yang menyimpang dicoba ulang sekali.
   const storedAnswers: ApprovalAnswer[] | null = Array.isArray(row.answers) && row.answers.length > 0 ? row.answers : null
   const figureYears = (storedAnswers ? experienceYearsFromAnswers(storedAnswers) : null) ?? (await loadDeclaredYears(db, args.userId))
+  let claimFacts: ClaimFacts | undefined
+  try {
+    const [work, education] = await Promise.all([
+      db.from('work_experiences').select('role_title, description, start_date, end_date, is_current').eq('user_id', args.userId).limit(100),
+      db.from('education').select('degree, end_year, is_current').eq('user_id', args.userId).limit(20),
+    ])
+    if (!work.error && !education.error && (Array.isArray(work.data) || Array.isArray(education.data))) claimFacts = buildClaimFacts({ workExperiences: work.data, education: education.data })
+  } catch { /* Legacy callers without profile access keep their existing behavior. */ }
 
   // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure-regenerate.test.ts) | E2E BELUM
   // Satu batas waktu untuk draf pertama dan percobaan ulang, supaya tulis ulang tidak bisa memakan dua kali anggaran rantai AI.
@@ -113,6 +124,7 @@ export async function regenerateApprovalCoverLetter(
         jobDescription,
         userId: args.userId,
         ...(figureYears !== null ? { experienceYears: figureYears } : {}),
+        ...(claimFacts ? { claimFacts } : {}),
         ...(avoidClaims && avoidClaims.length > 0 ? { avoidClaims } : {}),
       })
     } catch (e: any) {
@@ -120,13 +132,13 @@ export async function regenerateApprovalCoverLetter(
       console.warn('[regenerate] AI gagal menulis ulang:', String(e?.message ?? e).slice(0, 200))
       throw new AiFailedError('AI tidak bisa menulis ulang saat ini. Coba lagi nanti.')
     }
-    return cleanLetter(drafted ?? '')
+    return applyClaimGuards(cleanLetter(drafted ?? ''), claimFacts).text
   }
 
   let coverLetter = await draftOnce()
   if (!coverLetter) throw new EmptyDraftError('AI returned an empty cover letter')
 
-  let mismatches = figureYears !== null ? findExperienceMismatches(coverLetter, figureYears) : []
+  let mismatches = figureYears !== null && !claimFacts?.experience ? findExperienceMismatches(coverLetter, figureYears) : []
   // Percobaan ulang hanya bila sisa anggaran masih cukup untuk satu panggilan model.
   if (figureYears !== null && mismatches.length > 0 && deadlineAt - Date.now() > REGENERATE_RETRY_MIN_MS) {
     // Satu percobaan ulang, dengan durasi yang salah disebut di prompt. Bila percobaan ulang gagal atau kosong, draf
@@ -149,7 +161,7 @@ export async function regenerateApprovalCoverLetter(
   // baru muncul. Disimpan bersama suratnya. Tanpa jawaban tersimpan, hanya suratnya yang ditulis.
   let nextAnswers: ApprovalAnswer[] | null = null
   if (storedAnswers) {
-    const reflagged = reflagExperienceMismatch(storedAnswers, coverLetter, figureYears)
+    const reflagged = reflagExperienceMismatch(storedAnswers, coverLetter, claimFacts?.experience ? null : figureYears)
     if (JSON.stringify(reflagged) !== JSON.stringify(storedAnswers)) nextAnswers = reflagged
   }
 

@@ -282,6 +282,17 @@ interface CallState {
   numesBudget: NumesBudget
 }
 
+// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+function experienceMismatchesForProfile(text: string, years: number, facts: ClaimFacts | null | undefined) {
+  const mismatches = findExperienceMismatches(text, years)
+  if (!facts?.experience) return mismatches
+  const relevantMonths = Math.floor(facts.experience.relevantYears + 1 / 365) * 12
+  return mismatches.filter((claim) => {
+    const tail = text.slice(claim.index, claim.index + 160).split(/[.!?\n]/)[0]
+    return !(claim.months === relevantMonths && /\b(?:software|development|developer|full[- ]?stack|blockchain|AI|QA|SDET|testing|engineering|Python|JavaScript|teknologi|perangkat lunak)\b/i.test(tail))
+  })
+}
+
 export class AIPipelineService {
   /** Provider/model that answered the most recent call (diagnostics and test metrics). */
   lastModelUsed: string | null = null
@@ -628,7 +639,8 @@ export class AIPipelineService {
     // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure.test.ts) | E2E BELUM
     // Satu angka lama pengalaman (profil/pengaturan) untuk surat: prompt melarang angka lain, dan hasilnya diperiksa di bawah.
     const figureYears = parseDeclaredYears(userProfile.yearsOfExperience)
-    const experienceRule = figureYears !== null ? `\n- ${experienceFigureRule(figureYears)}` : ''
+    // STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+    const experienceRule = figureYears !== null ? `\n- ${userProfile.claimFacts?.experience ? `Total work experience is ${yearsLabelEn(figureYears)}; technical experience is separate and must use the technical figure below.` : experienceFigureRule(figureYears)}` : ''
     // STATUS UAT-060: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/ai-pipeline-claim-guards.test.ts) | E2E BELUM
     // Bahasa dengan tingkat, pendidikan (IPK), dan aturan klaim ikut prompt bila pemanggil memberi faktanya.
     const claimFacts = userProfile.claimFacts ?? null
@@ -709,7 +721,7 @@ Write the cover letter now (just the body, no header/footer):`
     const warnings = [...check.warnings, ...checkGrounding(result.text, groundingSource, { sections: false })]
     // Lama pengalaman di surat harus sama dengan angka profil; yang berbeda ditandai supaya pengguna memeriksanya.
     if (figureYears !== null) {
-      const mismatches = findExperienceMismatches(result.text, figureYears)
+      const mismatches = experienceMismatchesForProfile(result.text, figureYears, claimFacts)
       if (mismatches.length > 0) {
         warnings.push({
           kind: 'unsupported_number',
@@ -736,6 +748,7 @@ Write the cover letter now (just the body, no header/footer):`
     deadlineAt?: number
     /** Angka lama pengalaman dari profil/pengaturan (BL-017). Bila ada, surat hasil tulis ulang hanya boleh memuat angka ini. */
     experienceYears?: number | null
+    claimFacts?: ClaimFacts
     /** Durasi pengalaman yang masih salah pada percobaan sebelumnya (mis. "16 months"); dilarang diulang. */
     avoidClaims?: string[]
   }): Promise<string> {
@@ -752,7 +765,9 @@ Write the cover letter now (just the body, no header/footer):`
     const figureYears = parseDeclaredYears(params.experienceYears)
     const avoid = (params.avoidClaims ?? []).map((c) => inlineUntrusted(c)).filter(Boolean).slice(0, 4)
     const experienceRules =
-      figureYears !== null
+      params.claimFacts?.experience || params.claimFacts?.currentDegrees?.length
+        ? `\n- ${claimGuardRules(params.claimFacts).join('\n- ')}`
+        : figureYears !== null
         ? `\n- ${experienceFigureRule(figureYears)}\n- Exception to the "keep every fact" rule above: if the original letter states any other length of work experience (for example in months, or a different number of years), replace it with "${yearsLabelEn(figureYears)}". This is the only fact you may change.${
             avoid.length ? `\n- A previous rewrite still wrote ${avoid.map((c) => `"${c}"`).join(', ')} as the candidate's experience. That is wrong; do not write it.` : ''
           }`
@@ -789,7 +804,12 @@ ${escapeUntrusted(original)}
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.7,
       max_tokens: 1500,
-      accept: (raw) => acceptCoverLetter(raw, { language, allowedContext }),
+      accept: (raw) => {
+        const accepted = acceptCoverLetter(raw, { language, allowedContext })
+        if (!accepted.ok || !params.claimFacts) return accepted
+        const guarded = applyClaimGuards(accepted.text, params.claimFacts)
+        return guarded.violations.length ? { ok: false, reasons: violationCodes(guarded.violations) } : { ...accepted, text: guarded.text }
+      },
       deadlineAt: params.deadlineAt ?? defaultChainDeadline(),
     })
 
@@ -859,7 +879,7 @@ Candidate Info: ${JSON.stringify(candidateInfo, null, 2)}
         ? parseDeclaredYears(userProfile?.experience ?? userProfile?.yearsOfExperience)
         : null
     if (figureYears !== null) {
-      prompt += `\n${experienceFigureRule(figureYears)}\n`
+      prompt += `\n${claimFacts?.experience ? `Total work experience is ${yearsLabelEn(figureYears)}; use the separately listed technical experience for technical claims.` : experienceFigureRule(figureYears)}\n`
     }
 
     if (options && options.length > 0) {
@@ -903,12 +923,13 @@ Candidate Info: ${JSON.stringify(candidateInfo, null, 2)}
       if (looksLikeReasoning(s.text)) return { ok: false, reasons: ['reasoning_leak'] }
       // Angka pengalaman profil adalah angka sah: prompt menyuruh model menulisnya, jadi pemeriksa angka karangan tidak boleh menolaknya.
       const grounding = buildGroundingSource({ ...(userProfile ?? {}), ...(figureYears !== null ? { yearsOfExperience: figureYears } : {}) })
+      if (claimFacts?.experience) grounding.text += `\n${Math.floor(claimFacts.experience.relevantYears + 1 / 365)} years technical experience`
       // IPK dan tahun studi dari baris pendidikan adalah angka sah (UAT-025): jawaban yang menyebut IPK profil tidak ditolak sebagai angka karangan.
       if (educationLines.length > 0) grounding.text += `\n${educationLines.join('\n')}`
       const warnings = checkGrounding(s.text, grounding, { sections: false })
       const fabricated = warnings.filter((w) => w.kind === 'unsupported_number' || w.kind === 'unsupported_percentage')
       if (fabricated.length > 0) return { ok: false, reasons: fabricated.map((w) => w.kind) }
-      if (figureYears !== null && findExperienceMismatches(s.text, figureYears).length > 0) return { ok: false, reasons: ['experience_mismatch'] }
+      if (figureYears !== null && experienceMismatchesForProfile(s.text, figureYears, claimFacts).length > 0) return { ok: false, reasons: ['experience_mismatch'] }
       // Kemahiran bahasa berlebih ditulis ulang sesuai tingkat profil; IPK, tahun penghargaan, atau klaim "tidak ada di profil" yang salah ditolak.
       if (freeText && claimFacts) {
         const guarded = applyClaimGuards(s.text, claimFacts)

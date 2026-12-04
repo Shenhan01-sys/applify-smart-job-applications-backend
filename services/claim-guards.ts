@@ -43,7 +43,10 @@ export interface AchievementYearFact {
  * Data yang boleh dijadikan dasar klaim. `null` atau tidak diisi = data itu tidak tersedia bagi pemanggil, jadi
  * pemeriksaannya dilewati. Larik kosong = datanya ada tetapi kosong (klaim apa pun tentangnya tidak berdasar).
  */
+// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
 export interface ClaimFacts {
+  experience?: { totalYears: number; relevantYears: number } | null
+  currentDegrees?: string[] | null
   languages?: LanguageFact[] | null
   gpa?: GpaFact[] | null
   achievements?: AchievementYearFact[] | null
@@ -408,6 +411,7 @@ export function gpaFactsFromRows(rows: unknown): GpaFact[] {
 }
 
 /** Baris prompt pendidikan (paling banyak tiga), memuat IPK dan status studi supaya model tidak menyebutnya "tidak ada". */
+// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
 export function educationPromptLines(rows: unknown): string[] {
   if (!Array.isArray(rows)) return []
   const lines: string[] = []
@@ -426,7 +430,7 @@ export function educationPromptLines(rows: unknown): string[] {
       [degree, field && `in ${field}`].filter(Boolean).join(' '),
       school,
       start || end ? `${start || '?'} to ${end || '?'}` : '',
-      r.is_current === true ? 'currently studying' : '',
+      r.is_current === true || r.end_year == null ? 'currently studying' : '',
       gpa ? `GPA ${gpa.value.toFixed(2)}/${gpa.scale.toFixed(2)}` : '',
     ].filter(Boolean)
     lines.push(`- ${parts.join(', ')}`)
@@ -513,10 +517,32 @@ export function findClaimGuardViolations(text: string, facts: ClaimFacts | null 
 }
 
 /** Tulis ulang yang bisa ditulis ulang (kemahiran bahasa), lalu laporkan sisanya. */
+// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
 export function applyClaimGuards(text: string, facts: ClaimFacts | null | undefined): { text: string; rewritten: boolean; violations: ClaimGuardViolation[] } {
   if (!facts) return { text, rewritten: false, violations: [] }
   const r = facts.languages ? rewriteLanguageOverclaims(text, facts.languages) : { text, changed: false }
-  return { text: r.text, rewritten: r.changed, violations: findClaimGuardViolations(r.text, facts) }
+  let guarded = r.text
+  if (facts.experience) {
+    const tech = /\b(?:software|develop(?:er|ment)?|full[- ]?stack|front[- ]?end|back[- ]?end|web\s?3|blockchain|AI|machine learning|QA|SDET|testing|engineer(?:ing)?|Python|JavaScript|programming|ERP|teknologi|perangkat lunak|pemrograman)\b/i
+    guarded = guarded.split(/(\n|(?<=[.!?])\s+)/).map((part) => {
+      if (!tech.test(part)) return part
+      return part.replace(/\b(\d+(?:\.\d+)?)\s+(years?|tahun)(\s+(?:of\s+)?(?:work\s+)?(?:experience|pengalaman)|\s+pengalaman)/gi, (match, n: string, unit: string, suffix: string, offset: number) => {
+        const following = part.slice(offset + match.length)
+        if (!/^\s*,?\s*(?:across|in|with|mostly\s+in|and\s+I\s+work\s+in|di\s+bidang|dalam|sebagai)\b/i.test(following) || !tech.test(following)) return match
+        if (Number(n) <= facts.experience!.relevantYears) return match
+        const years = Math.floor(facts.experience!.relevantYears + 1 / 365)
+        return years < 1 ? (unit.toLowerCase().startsWith('tahun') ? 'pengalaman' : 'experience') : (unit.toLowerCase().startsWith('tahun') ? `sekitar ${years} tahun${suffix}` : `about ${years} ${years === 1 ? 'year' : 'years'}${suffix}`)
+      })
+    }).join('')
+  }
+  for (const degree of facts.currentDegrees ?? []) {
+    const pattern = new RegExp(`\\bI\\s+(?:hold|have\\s+earned|earned|graduated\\s+with)\\s+(a|an|my)\\s+(${esc(degree)})(?![\\p{L}])`, 'giu')
+    guarded = guarded.replace(pattern, 'I am currently pursuing $1 $2')
+    const indonesian = new RegExp(`\\bSaya\\s+(?:memiliki|meraih|telah\\s+meraih|lulus\\s+dengan)\\s+gelar\\s+(${esc(degree)})(?![\\p{L}])`, 'giu')
+    guarded = guarded.replace(indonesian, 'Saya sedang menempuh gelar $1')
+  }
+  guarded = guarded.replace(/,?\s+and I am still studying\b/gi, (m) => /currently pursuing/i.test(guarded) ? '' : m)
+  return { text: guarded, rewritten: r.changed || guarded !== r.text, violations: findClaimGuardViolations(guarded, facts) }
 }
 
 /** Buang kalimat yang melanggar dari teks pendek seperti strategi (`aiNotes`). Paragraf dan jeda baris lain tidak berubah. */
@@ -536,21 +562,63 @@ export function dropViolatingSentences(text: string, violations: ClaimGuardViola
     .trim()
 }
 
+/** Durations are unions of valid date ranges; unknown dates are excluded, never guessed. */
+// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+export function experienceFacts(rows: unknown): { totalYears: number; relevantYears: number } | null {
+  if (!Array.isArray(rows)) return null
+  if (rows.length > 0 && !rows.some((r) => r && typeof r === 'object' && ('role_title' in r || 'description' in r))) return null
+  const all: Array<[number, number]> = []
+  const technical: Array<[number, number]> = []
+  const tech = /\b(?:software|developer|development|engineer|programmer|programming|full[- ]?stack|front[- ]?end|back[- ]?end|web\s?3|blockchain|AI|ML|QA|SDET|tester|testing|data|IT|informatics|information systems|teaching assistant IS|ERP|tech|system|lead dev)\b/i
+  const nonTech = /\b(?:fitness coach|student staff|marketing office)\b/i
+  const now = Date.now()
+  for (const raw of rows) {
+    if (!raw || typeof raw !== 'object') continue
+    const row = raw as Record<string, unknown>
+    const start = Date.parse(String(row.start_date ?? ''))
+    const end = row.is_current === true ? now : Date.parse(String(row.end_date ?? ''))
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue
+    const interval: [number, number] = [start, Math.min(end, now)]
+    if (interval[1] <= start) continue
+    all.push(interval)
+    const title = String(row.role_title ?? '')
+    if (!nonTech.test(title) && tech.test(title + ' ' + String(row.description ?? ''))) technical.push(interval)
+  }
+  if (!all.length) return null
+  const years = (intervals: Array<[number, number]>) => {
+    intervals.sort((a, b) => a[0] - b[0])
+    let total = 0, start = 0, end = 0
+    for (const [a, b] of intervals) {
+      if (a > end) { total += end - start; start = a; end = b } else end = Math.max(end, b)
+    }
+    return (total + end - start) / (365.2425 * 86400000)
+  }
+  return { totalYears: years(all), relevantYears: years(technical) }
+}
+
 /** Satu paket fakta dari baris database: `user_skills`, `education`, dan `achievements`. */
-export function buildClaimFacts(rows: { skills?: unknown; education?: unknown; achievements?: unknown }): ClaimFacts {
+// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+export function buildClaimFacts(rows: { skills?: unknown; education?: unknown; achievements?: unknown; workExperiences?: unknown }): ClaimFacts {
   const education = Array.isArray(rows.education) ? rows.education : []
+  const experience = Array.isArray(rows.workExperiences) && rows.workExperiences.length ? experienceFacts(rows.workExperiences) : null
+  const currentDegrees = education.filter((e: any) => e && (e.is_current === true || e.end_year == null)).map((e: any) => typeof e.degree === 'string' ? e.degree.trim() : '').filter(Boolean)
   return {
     languages: languageFactsFromRows(rows.skills),
     gpa: gpaFactsFromRows(education),
     achievements: achievementYearFacts(rows.achievements),
     hasEducation: education.length > 0,
+    ...(experience ? { experience } : {}),
+    ...(currentDegrees.length ? { currentDegrees } : {}),
   }
 }
 
 /** Aturan prompt (Bahasa Inggris, seperti prompt lain) sesuai data yang tersedia. */
+// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
 export function claimGuardRules(facts: ClaimFacts | null | undefined): string[] {
   if (!facts) return []
   const rules: string[] = []
+  if (facts.experience) rules.push(`Total work experience: ${facts.experience.totalYears.toFixed(1)} years; technical experience: ${facts.experience.relevantYears.toFixed(1)} years. Never attribute total work experience to a technical field; use only technical experience for technical claims.`)
+  if (facts.currentDegrees?.length) rules.push('Currently studying (expected graduation unknown when no end year is provided). For degrees currently being studied, say currently pursuing; never claim to hold, have earned or have graduated with them.')
   if (facts.languages) {
     rules.push(
       facts.languages.length > 0
