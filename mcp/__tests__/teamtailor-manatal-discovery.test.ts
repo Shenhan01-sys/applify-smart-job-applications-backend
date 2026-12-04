@@ -204,6 +204,8 @@ test('Teamtailor: bobobox (Indonesia) lolos filter lokasi bawaan; sdg (remote te
 
   const sdg = await client.searchJobs({ company: 'sdg', location: 'Indonesia, Remote' })
   assert.equal(sdg.data.total, 0, 'remote yang terikat Siprus, Serbia, atau Polandia tidak disajikan sebagai cocok untuk Indonesia')
+  assert.equal(sdg.data.droppedByLocation, 5, 'REQ-071: kelima lowongan dilaporkan sebagai cocok kata kunci tetapi di luar lokasi')
+  assert.equal(bobo.data.droppedByLocation, 1, 'lowongan tanpa lokasi (Unknown) ikut dilaporkan')
   const sdgAny = await client.searchJobs({ company: 'sdg', location: '' })
   assert.equal(sdgAny.data.total, 5)
 })

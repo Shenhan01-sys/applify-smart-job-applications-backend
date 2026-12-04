@@ -187,6 +187,10 @@ test('Ashby searchJobs: lokasi dan judul disaring sebelum normalisasi; lokasi ko
   assert.ok(all.data.jobs.length > sg.data.jobs.length && sg.data.jobs.length >= 10, `${all.data.jobs.length} / ${sg.data.jobs.length}`)
   assert.ok(sg.data.jobs.every((j: JobPosting) => /singapore/i.test(j.location)))
   assert.equal(id.data.jobs.length, 0)
+  // REQ-071: lowongan yang cocok judul tetapi dibuang lokasi dilaporkan, jadi 0 hasil di Indonesia bisa dijelaskan kepada pengguna.
+  assert.equal(id.data.droppedByLocation, all.data.jobs.length, 'semua lowongan "software engineer" Airwallex berlokasi di luar Indonesia')
+  assert.ok(id.data.droppedLocationSamples.length > 0 && id.data.droppedLocationSamples.length <= 4)
+  assert.equal(all.data.droppedByLocation, 0)
   assert.equal(all.data.totalOnBoard, boardJobs('airwallex').length)
   for (const j of all.data.jobs as JobPosting[]) {
     assert.match(j.title, /software|engineer|developer/i)

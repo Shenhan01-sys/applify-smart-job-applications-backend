@@ -1,4 +1,4 @@
-import { hasTerm, matchesLocation, normalizeText, tokenize } from '../mcp/shared/utils.js'
+import { hasTerm, isRemoteFriendlyLocation, matchesLocation, normalizeText, tokenize } from '../mcp/shared/utils.js'
 import type { JobPosting } from '../mcp/shared/types.js'
 
 /**
@@ -38,7 +38,7 @@ export const ID_EN_SYNONYM_GROUPS: readonly (readonly string[])[] = [
   ['data scientist', 'ilmuwan data', 'machine learning engineer'],
   ['data engineer', 'data pipeline', 'etl engineer'],
   ['devops', 'sre', 'site reliability', 'platform engineer', 'cloud engineer', 'infrastruktur'],
-  ['qa', 'quality assurance', 'sdet', 'test engineer', 'automation tester', 'penguji'],
+  ['qa', 'quality assurance', 'sdet', 'test engineer', 'automation tester', 'penguji', 'tester', 'software tester', 'software quality engineer', 'engineer in test', 'penguji perangkat lunak'],
   ['mobile developer', 'android developer', 'ios developer', 'flutter', 'react native'],
   ['ui/ux', 'ui ux', 'product designer', 'ux designer', 'ui designer', 'desainer produk'],
   ['product manager', 'manajer produk', 'product owner'],
@@ -74,6 +74,11 @@ export interface RankContext {
   desiredSalary?: number | null
   yearsOfExperience?: number | string | null
   nowMs?: number
+  /**
+   * True bila `location` hanya preferensi lunak (pengguna memilih "any", lalu dipakai Indonesia dan remote terbuka): lowongan di
+   * luar target diturunkan sedikit, bukan dibuang atau dihukum penuh.
+   */
+  softLocation?: boolean
 }
 
 export interface RankBreakdown {
@@ -331,16 +336,26 @@ export function rankJobC1(job: JobPosting, ctx: RankContext): JobRankResult {
   const anyLoc = !prefLoc || /^(any|all|semua)$/i.test(prefLoc)
   let locationFactor = 1.0
   let locationReason: string | null = null
-  if (!anyLoc && normalizeText(job.work_type) !== 'remote') {
-    if (!job.location || !job.location.trim()) {
+  // STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ranking-location-g6.test.ts) | E2E BELUM
+  // work_type 'remote' hanya membebaskan lowongan dari penilaian lokasi bila teks lokasinya memang tidak membatasi negara
+  // lain ("Remote", "APAC - Remote"). Dulu "Remote - USA" (work_type remote karena memuat kata remote) dinilai cocok untuk
+  // pelamar di Indonesia dan naik ke atas hasil.
+  const locationText = (job.location ?? '').trim()
+  const openRemote = normalizeText(job.work_type) === 'remote' && (!locationText || isRemoteFriendlyLocation(locationText))
+  if (!anyLoc && !openRemote) {
+    if (!locationText) {
       locationFactor = 0.85
       locationReason = 'Lokasi belum tercantum'
-    } else if (matchesLocation(job.location, prefLoc)) {
+    } else if (matchesLocation(locationText, prefLoc)) {
       locationFactor = 1.0
-      locationReason = `Lokasi cocok (${job.location})`
+      locationReason = `Lokasi cocok (${locationText})`
+    } else if (ctx.softLocation) {
+      // "any" dari pengguna: tidak ada lokasi yang ditolak, tetapi pelamar di Indonesia melihat lowongan yang bisa diambilnya lebih dulu.
+      locationFactor = 0.8
+      locationReason = `Di luar Indonesia dan remote terbuka (${locationText})`
     } else {
       locationFactor = 0.55
-      locationReason = `Lokasi di luar target (${job.location})`
+      locationReason = `Lokasi di luar target (${locationText})`
     }
   }
 

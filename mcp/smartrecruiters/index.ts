@@ -1,5 +1,5 @@
 import { BaseMCPClient, JobPosting, MCPResponse, SearchParams } from '../shared/types.js'
-import { compareKeywordScore, experienceFields, htmlToText, keywordScore, mapWithConcurrency, matchesKeywords, matchesLocation, normalizeJobType, workTypeFields } from '../shared/utils.js'
+import { compareKeywordScore, experienceFields, htmlToText, keywordScore, mapWithConcurrency, matchesKeywords, normalizeJobType, partitionByLocation, workTypeFields } from '../shared/utils.js'
 
 /**
  * SmartRecruiters — ATS global dengan Posting API publik resmi (tanpa API key).
@@ -91,10 +91,12 @@ export class SmartRecruitersMCPClient extends BaseMCPClient {
       // Saring lokasi dan kata kunci (judul/departemen) dulu, urutkan menurut keywordScore, baru potong ke N teratas
       // lalu lengkapi deskripsi hanya untuk kandidat itu (hemat request). Memotong sebelum filter lokasi atau tanpa
       // urutan membuang lowongan yang justru paling cocok. sort() stabil: skor sama tetap berurutan seperti dari API.
-      const candidates = all
-        .filter((j) => matchesLocation(j.location, params.location))
-        // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
-        .filter((j) => matchesKeywords({ title: j.title, description: j.description }, params.keywords, params.keywordMode))
+      // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
+      const keywordMatched = all.filter((j) => matchesKeywords({ title: j.title, description: j.description }, params.keywords, params.keywordMode))
+      // STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+      // Lowongan yang cocok kata kunci tetapi dibuang lokasi dihitung dan dilaporkan (data.droppedByLocation) untuk petunjuk pencarian.
+      const byLocation = partitionByLocation(keywordMatched, (j) => j.location, params.location)
+      const candidates = byLocation.kept
         .map((job) => ({ job, k: keywordScore({ title: job.title, description: job.description }, params.keywords) }))
         .sort((a, b) => compareKeywordScore(a.k, b.k))
         .map((c) => c.job)
@@ -108,7 +110,7 @@ export class SmartRecruitersMCPClient extends BaseMCPClient {
           /* deskripsi opsional — biarkan ringkasan judul */
         }
       })
-      return { success: true, data: { jobs: top, total: top.length, totalOnBoard: all.length } }
+      return { success: true, data: { jobs: top, total: top.length, totalOnBoard: all.length, droppedByLocation: byLocation.dropped, droppedLocationSamples: byLocation.samples } }
     } catch (error: any) {
       return { success: false, error: `smartrecruiters(${board}): ${error.message}` }
     }

@@ -8,8 +8,8 @@ import {
   keywordScore,
   mapWithConcurrency,
   matchesKeywords,
-  matchesLocation,
   matchesTitleKeywords,
+  partitionByLocation,
   normalizeJobType,
   workTypeFields,
 } from '../shared/utils.js'
@@ -160,9 +160,11 @@ export class BreezyMCPClient extends BaseMCPClient {
     const slug = company.toLowerCase()
     try {
       const listing = await this.listing(slug)
-      const candidates = listing
-        .filter((j) => matchesTitleKeywords(j.name, keywords, keywordMode))
-        .filter((j) => matchesLocation(breezyLocationText(j), location))
+      const titleMatched = listing.filter((j) => matchesTitleKeywords(j.name, keywords, keywordMode))
+      // STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+      // Lowongan yang cocok kata kunci tetapi dibuang lokasi dihitung dan dilaporkan (data.droppedByLocation) untuk petunjuk pencarian.
+      const byLocation = partitionByLocation(titleMatched, (j) => breezyLocationText(j), location)
+      const candidates = byLocation.kept
         .map((j) => ({ j, k: keywordScore({ title: j.name }, keywords) }))
         .sort((a, b) => compareKeywordScore(a.k, b.k) || publishedMs(b.j) - publishedMs(a.j))
         .slice(0, BREEZY_DETAILS_PER_BOARD)
@@ -174,7 +176,7 @@ export class BreezyMCPClient extends BaseMCPClient {
           normalizeBreezyJob(j, slug, await this.description(slug, j).catch(() => '')),
         )
       ).filter((j: JobPosting | null): j is JobPosting => !!j && matchesKeywords(j, keywords, keywordMode))
-      return { success: true, data: { jobs, total: jobs.length, totalOnBoard: listing.length } }
+      return { success: true, data: { jobs, total: jobs.length, totalOnBoard: listing.length, droppedByLocation: byLocation.dropped, droppedLocationSamples: byLocation.samples } }
     } catch (error: any) {
       return { success: false, error: `breezy(${slug}): ${error.message}` }
     }

@@ -89,13 +89,43 @@ const WORD_SUFFIXES = new Set(['s', 'es', 'ed', 'er', 'ers', 'ing', 'ings', 'shi
  *  - Sengaja tidak ada ai ~ machine learning: di job-ranking keduanya kelompok terpisah.
  * Bentuk berakhiran ikut lewat sameWord ("developers", "internship").
  */
+// STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+// Keluarga QA: judul nyata memakai "QA", "Quality Assurance" (sudah disamakan jadi qa oleh canonicalKeywordText), "Tester",
+// "SDET", "Test Engineer", "Software Quality Engineer", "Software Engineer in Test", dan "Penguji Perangkat Lunak". Sengaja TIDAK memuat
+// "quality control" dan "quality engineer" tanpa kata software: di portal Indonesia itu hampir selalu QC produksi/manufaktur atau
+// penagihan bank, dan "Manufacturing Quality Engineer" (data nyata Axon dan Anthropic) bukan pengujian perangkat lunak.
 const WORD_ALIASES: Readonly<Record<string, readonly string[]>> = {
   engineer: ['developer', 'programmer'],
   developer: ['programmer', 'software engineer'],
   programmer: ['developer', 'software engineer'],
   intern: ['magang'],
   magang: ['intern'],
-  qa: ['sdet', 'tester'],
+  qa: ['sdet', 'tester', 'test engineer', 'test automation', 'software quality engineer', 'engineer in test', 'penguji perangkat lunak'],
+  tester: ['qa', 'sdet', 'test engineer', 'software quality engineer', 'engineer in test'],
+  sdet: ['qa', 'tester', 'test engineer', 'engineer in test'],
+  testing: ['qa', 'tester', 'test engineer'],
+  // Padanan Indonesia untuk kata jabatan yang paling sering diketik: pengguna menulis "Staf Admin" atau "Data Analyst",
+  // lowongan Indonesia menulis "Admin Staff" atau "Analis Data".
+  analyst: ['analis'],
+  analis: ['analyst'],
+  accountant: ['akuntan'],
+  akuntan: ['accountant'],
+  designer: ['desainer'],
+  desainer: ['designer'],
+  manager: ['manajer'],
+  manajer: ['manager'],
+  staff: ['staf'],
+  staf: ['staff'],
+}
+
+/**
+ * Sinonim yang dibatalkan oleh konteks judul. "Penetration Tester" dan "Security Tester" adalah peran keamanan, bukan QA;
+ * "Manufacturing/RF/Hardware Test Engineer" menguji perangkat keras (data nyata Axon). Hanya berlaku untuk pencocokan lewat
+ * sinonim; kata yang diketik pengguna sendiri tetap cocok apa adanya.
+ */
+const ALIAS_VETO: Readonly<Record<string, RegExp>> = {
+  tester: /\b(penetration|pen|security|red team|ethical|vulnerability)\s+test(er|ers|ing)\b/,
+  'test engineer': /\b(manufacturing|electrical|rf|hardware|mechanical|field operations|production|environmental|calibration|wafer|chip|silicon)\b/,
 }
 
 /** Samakan penulisan majemuk yang lazim di judul lowongan (sudah dinormalisasi): back-end, full stack, quality assurance. */
@@ -124,11 +154,20 @@ function aliasesOf(term: string): readonly string[] {
 
 /** Teks (sudah dinormalisasi dan dipecah per kata) memuat `term` atau salah satu sinonimnya. */
 function wordsHaveTerm(words: readonly string[], term: string): boolean {
+  let joined: string | null = null
   for (const alt of aliasesOf(term)) {
     const parts = matchWords(alt)
     if (parts.length === 0) continue
+    const isAlias = alt !== term
     for (let i = 0; i + parts.length <= words.length; i++) {
-      if (parts.every((p, k) => sameWord(words[i + k], p))) return true
+      // Sinonim hanya cocok dengan kata yang sama panjang atau lebih panjang: alias "tester" tidak boleh cocok dengan kata "test"
+      // lewat aturan akhiran (judul "Manufacturing Test Engineer" dulu lolos untuk kueri "QA").
+      if (!parts.every((p, k) => (isAlias ? words[i + k] === p || (words[i + k].length > p.length && sameWord(words[i + k], p)) : sameWord(words[i + k], p)))) continue
+      if (isAlias && ALIAS_VETO[alt]) {
+        joined ??= words.join(' ')
+        if (ALIAS_VETO[alt].test(joined)) break
+      }
+      return true
     }
   }
   return false
@@ -201,6 +240,24 @@ export function compareKeywordScore(a: Pick<KeywordScore, 'all' | 'score'>, b: P
 /** Kueri sependek ini dianggap jabatan yang diketik pengguna: SEMUA katanya harus ada di judul. */
 export const MAX_TITLE_ONLY_TOKENS = 3
 
+// STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+/**
+ * Kata penentu jenjang atau jenis kerja yang menyertai jabatan ("QA intern", "Senior Backend", "Data Analyst remote").
+ * Kata ini mengurutkan hasil (lowongan yang memuatnya naik, lihat keywordScore) tetapi tidak menggugurkan lowongan: pencari
+ * "QA intern" tetap perlu melihat "QA Tester" dan "Junior QA" saat tidak ada magang QA. Sengaja TIDAK memuat "entry" ("Data Entry"
+ * adalah jabatan lain) atau "graduate".
+ */
+const MODIFIER_TOKENS: ReadonlySet<string> = new Set(['intern', 'internship', 'magang', 'trainee', 'junior', 'jr', 'senior', 'sr', 'fresh', 'fresher', 'remote'])
+
+/**
+ * Token yang wajib cocok di judul: kata jabatan tanpa penentu jenjang. Bila kueri HANYA berisi penentu ("Intern"), semuanya
+ * wajib, supaya pencarian "Intern" tetap hanya menemukan magang.
+ */
+export function requiredKeywordTokens(tokens: readonly string[]): string[] {
+  const role = tokens.filter((t) => !MODIFIER_TOKENS.has(t))
+  return role.length > 0 ? role : [...tokens]
+}
+
 /**
  * Prasaring judul untuk sumber yang daftar lowongannya hanya memuat judul (Greenhouse): lolos bila judul sudah
  * memenuhi bagian syarat matchesKeywords yang bisa dinilai tanpa deskripsi. Mode 'title' tidak pernah lebih ketat
@@ -210,20 +267,24 @@ export const MAX_TITLE_ONLY_TOKENS = 3
 export function matchesTitleKeywords(title: string | undefined, keywords?: string, mode: KeywordMode = 'title'): boolean {
   const tokens = keywordTokens(keywords)
   if (tokens.length === 0) return true
-  const { title: hits } = keywordHits({ title }, tokens, false)
-  if (mode === 'relevance' || tokens.length > MAX_TITLE_ONLY_TOKENS) return hits >= 1
-  return hits === tokens.length
+  if (mode === 'relevance') return keywordHits({ title }, tokens, false).title >= 1
+  const required = requiredKeywordTokens(tokens)
+  const { title: hits } = keywordHits({ title }, required, false)
+  if (required.length > MAX_TITLE_ONLY_TOKENS) return hits >= 1
+  return hits === required.length
 }
 
 /**
  * Filter kata kunci untuk lowongan sumber ATS (seluruh isi papan diunduh, jadi disaring di sini).
  *
- * Mode 'title' (bawaan, kata kunci yang diketik pengguna):
- *  - sampai MAX_TITLE_ONLY_TOKENS token bermakna: semua token harus cocok di JUDUL. Kata umum seperti "software"
+ * Mode 'title' (bawaan, kata kunci yang diketik pengguna). Token penentu jenjang (intern, junior, senior, remote; lihat
+ * requiredKeywordTokens) tidak digugurkan, hanya mengurutkan:
+ *  - sampai MAX_TITLE_ONLY_TOKENS kata jabatan: semuanya harus cocok di JUDUL. Kata umum seperti "software"
  *    atau "engineer" ada di hampir semua deskripsi perusahaan teknologi, jadi deskripsi tidak dihitung;
- *  - kueri lebih panjang: sedikitnya satu token di judul dan setengah dari semua token di judul atau deskripsi.
+ *  - kueri lebih panjang: sedikitnya satu kata jabatan di judul dan setengah dari kata jabatan di judul atau deskripsi.
  * Mode 'relevance' (kueri turunan profil dan Pengaturan Otomasi, mis. "Web Developer MySQL Supabase"): satu token
- * bermakna di judul atau deskripsi sudah cukup. Urutan hasil ditentukan keywordScore, bukan filter ini.
+ * bermakna di judul atau deskripsi sudah cukup. Urutan hasil ditentukan keywordScore, bukan filter ini. Kata umum yang
+ * dulu ikut kueri ("flow", "layout", "team") kini disingkirkan sejak kueri disusun (profile-search-terms.ts), bukan di sini.
  * Kueri kosong (atau hanya stopword) selalu lolos.
  *
  * Riwayat: semula semua token wajib cocok sehingga kueri profil menghasilkan 0 lowongan. Perbaikan 1 Des 2026
@@ -231,14 +292,30 @@ export function matchesTitleKeywords(title: string | undefined, keywords?: strin
  * Engineer" meloloskan Key Account Manager yang deskripsinya menyebut software dan engineer (UAT-038, 3 Des 2026).
  */
 // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
+// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
 export function matchesKeywords(job: { title?: string; description?: string }, keywords?: string, mode: KeywordMode = 'title'): boolean {
   const tokens = keywordTokens(keywords)
   if (tokens.length === 0) return true
   if (mode === 'relevance') return keywordHits(job, tokens).any > 0
-  const titleOnly = keywordHits(job, tokens, false)
-  if (tokens.length <= MAX_TITLE_ONLY_TOKENS) return titleOnly.title === tokens.length
+  const required = requiredKeywordTokens(tokens)
+  const titleOnly = keywordHits(job, required, false)
+  if (required.length <= MAX_TITLE_ONLY_TOKENS) return titleOnly.title === required.length
   if (titleOnly.title < 1) return false
-  return keywordHits(job, tokens).any >= Math.ceil(tokens.length / 2)
+  return keywordHits(job, required).any >= Math.ceil(required.length / 2)
+}
+
+// STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+/**
+ * Saringan kata kunci untuk portal lowongan (Dealls, Kalibrr, JobStreet, LinkedIn). Portal mencocokkan kueri di server secara
+ * longgar, termasuk di isi deskripsi: uji langsung 4 Des 2026 untuk "QA intern" di Kalibrr membawa "Campaign Operations Intern"
+ * dan "Fullstack Developer Project" (deskripsinya menyebut QA) di samping "Internal Audit Manager" dan "Accounting Intern".
+ * Aturannya sama dengan ATS: kata jabatan yang diketik harus ada di JUDUL (lihat matchesKeywords dan requiredKeywordTokens).
+ * Bedanya hanya lowongan tanpa judul dan deskripsi, yang dibiarkan lewat karena tidak ada dasar menilainya (GAP-11); skornya null
+ * sehingga jatuh ke bawah. Mode 'relevance' (kueri turunan profil): satu token di mana saja cukup.
+ */
+export function matchesPortalKeywords(job: { title?: string; description?: string }, keywords?: string, mode: KeywordMode = 'title'): boolean {
+  if (!normalizeText(job.title) && !normalizeText(job.description)) return true
+  return matchesKeywords(job, keywords, mode)
 }
 
 /** Sinonim lokasi Indonesia yang umum dipakai portal. */
@@ -366,6 +443,33 @@ export function matchesLocation(jobLocation: string | undefined, wanted?: string
   const loc = normalizeText(jobLocation)
   if (places.some((p) => matchesPlace(loc, p))) return true
   return places.length > 1 && places.some((p) => INDONESIAN_PLACES.has(p)) && isCountryLevelLocation(loc)
+}
+
+// STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+/**
+ * Pisahkan lowongan yang sudah lolos kata kunci menjadi yang cocok lokasi dan yang tidak. Klien ATS memakainya supaya
+ * jumlah lowongan "cocok kata kunci tetapi di luar lokasi" ikut dilaporkan (data.droppedByLocation) dan pengguna yang mendapat
+ * 0 hasil tahu apa yang terbuang (lihat buildSearchHints). Contoh lokasi paling banyak 4, tanpa duplikat.
+ */
+export function partitionByLocation<T>(
+  items: readonly T[],
+  locationOf: (item: T) => string | undefined,
+  wanted?: string,
+): { kept: T[]; dropped: number; samples: string[] } {
+  const kept: T[] = []
+  const samples = new Set<string>()
+  let dropped = 0
+  for (const item of items) {
+    const loc = locationOf(item)
+    if (matchesLocation(loc, wanted)) {
+      kept.push(item)
+      continue
+    }
+    dropped++
+    const text = (loc ?? '').trim()
+    if (text && samples.size < 4) samples.add(text)
+  }
+  return { kept, dropped, samples: [...samples] }
 }
 
 /**
