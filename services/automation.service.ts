@@ -3,6 +3,7 @@ import { aggregateJobs, AggregateResult, buildSearchHints } from './job-aggregat
 import { DEFAULT_SEARCH_LOCATION } from '../mcp/shared/utils.js'
 import { ingestJobs, IngestSummary } from './job-ingest.service.js'
 import { isSearchableSkill, searchableSkillName } from './profile-search-terms.js'
+import { titleSkillPriority, type ProfileSearchTerms } from './profile-relevance.js'
 
 export interface SearchParams {
   keywords?: string
@@ -48,6 +49,36 @@ export function cleanDerivedTitle(raw: unknown): string {
   return head.length > 0 && head.length <= MAX_DERIVED_TITLE_LENGTH && head.split(' ').filter((w) => /[\p{L}\p{N}]/u.test(w)).length <= MAX_DERIVED_TITLE_WORDS ? head : ''
 }
 
+// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+/**
+ * Skill profil yang bisa dicari, berurutan menurut prioritas: tingkat kemahiran tertinggi dulu, lalu nama teknologi atau perkakas
+ * yang dikenal, lalu urutan asli. Hiasan dibersihkan ("SQL Dasar" jadi "SQL"); kemampuan umum, bahasa, dan skill terlalu panjang dibuang.
+ * Tingkat tetap yang utama; di data production tingkat 3, 4, dan 5 terpakai, jadi bukan seri semua. Satu kata umum ("flow", "layout",
+ * "team") cukup untuk meloloskan ribuan lowongan, sehingga kueri "Staf Admin User-Centered Flow Canva Responsive Layout" dulu
+ * memberi hasil yang tidak nyambung dengan profil.
+ */
+interface CleanSkill {
+  name: string
+  level: number
+  known: boolean
+  index: number
+}
+
+function cleanSkillRows(skillRows: Array<{ name?: unknown; proficiency_level?: unknown }> | null | undefined): CleanSkill[] {
+  return (skillRows ?? [])
+    .map((r, index) => {
+      const name = searchableSkillName(r?.name)
+      return { name, level: Number(r?.proficiency_level ?? 0) || 0, known: name ? isSearchableSkill(name) : false, index }
+    })
+    .filter((r) => r.name)
+}
+
+function rankedProfileSkills(skillRows: Array<{ name?: unknown; proficiency_level?: unknown }> | null | undefined): string[] {
+  return cleanSkillRows(skillRows)
+    .sort((a, b) => b.level - a.level || Number(b.known) - Number(a.known) || a.index - b.index)
+    .map((r) => r.name)
+}
+
 /**
  * Kata kunci cadangan dari profil untuk pengguna yang belum mengisi kata kunci: jabatan sekarang (`profiles.current_title`),
  * atau jabatan pengalaman kerja terbaru bila kosong, lalu tiga skill dengan tingkat kemahiran tertinggi (nama teknologi atau
@@ -60,21 +91,7 @@ export function deriveKeywordsFromProfile(
   latestRoleTitle?: unknown
 ): string {
   const title = cleanDerivedTitle(profile?.current_title) || cleanDerivedTitle(latestRoleTitle)
-  // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
-  // Skill dibersihkan dari hiasan ("SQL Dasar" jadi "SQL"), kemampuan umum dan bahasa dibuang, dan skill yang dikenal sebagai
-  // teknologi atau perkakas didahulukan di antara skill dengan tingkat kemahiran yang sama (tingkat tetap yang utama; di data
-  // production tingkat 3, 4, dan 5 terpakai, jadi bukan seri semua). Satu kata umum ("flow", "layout",
-  // "team") cukup untuk meloloskan ribuan lowongan, sehingga kueri "Staf Admin User-Centered Flow Canva Responsive Layout" dulu
-  // memberi hasil yang tidak nyambung dengan profil.
-  const topSkills = (skillRows ?? [])
-    .map((r, index) => {
-      const name = searchableSkillName(r?.name)
-      return { name, level: Number(r?.proficiency_level ?? 0) || 0, known: name ? isSearchableSkill(name) : false, index }
-    })
-    .filter((r) => r.name)
-    .sort((a, b) => b.level - a.level || Number(b.known) - Number(a.known) || a.index - b.index)
-    .slice(0, DERIVED_SKILL_COUNT)
-    .map((r) => r.name)
+  const topSkills = rankedProfileSkills(skillRows).slice(0, DERIVED_SKILL_COUNT)
   const seen = new Set<string>()
   const parts: string[] = []
   for (const part of [title, ...topSkills]) {
@@ -84,6 +101,35 @@ export function deriveKeywordsFromProfile(
     parts.push(part)
   }
   return parts.join(' ')
+}
+
+// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+/**
+ * Jabatan dan skill profil yang sama dengan yang membentuk deriveKeywordsFromProfile, tetapi terpisah dan lengkap (semua skill yang bisa
+ * dicari, tanpa duplikat). Dipakai pencarian turunan profil: portal dicari per jabatan dan per skill, dan lowongan disaring dengan
+ * skill lengkap (lihat services/profile-relevance.ts).
+ */
+export function deriveProfileSearchTerms(
+  profile: { current_title?: unknown } | null | undefined,
+  skillRows: Array<{ name?: unknown; proficiency_level?: unknown }> | null | undefined,
+  latestRoleTitle?: unknown
+): ProfileSearchTerms {
+  const title = cleanDerivedTitle(profile?.current_title) || cleanDerivedTitle(latestRoleTitle)
+  const seen = new Set<string>()
+  const skills: string[] = []
+  // Tingkat kemahiran tetap yang utama. Sesama tingkat, skill yang lazim ada di judul lowongan (Java, PHP, Golang) didahulukan
+  // karena portal mencari di judul; baru nama teknologi yang dikenal, lalu urutan asli. Kata kunci cadangan (deriveKeywordsFromProfile)
+  // tidak memakai urutan ini.
+  const ranked = cleanSkillRows(skillRows)
+    .map((r) => ({ ...r, priority: titleSkillPriority(r.name) }))
+    .sort((a, b) => b.level - a.level || a.priority - b.priority || Number(b.known) - Number(a.known) || a.index - b.index)
+  for (const { name } of ranked) {
+    const key = name.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    skills.push(name)
+  }
+  return { title, skills }
 }
 
 export class AutomationService {
@@ -121,6 +167,8 @@ export class AutomationService {
       : ''
     let keywords = fromRequest || fromSettings
     let keywordsSource: 'request' | 'settings' | 'profile' = fromRequest ? 'request' : 'settings'
+    // Hanya terisi untuk kueri turunan profil: portal dicari per jabatan dan skill, hasil disaring dengan bidang profil.
+    let profileQuery: ProfileSearchTerms | undefined
     if (!keywords) {
       // Hanya kolom yang ada: `profiles` tidak punya `headline`. Memilihnya membuat kueri gagal, `data` null, dan jabatan
       // tidak pernah ikut kata kunci (log scan production sampai 1 Des 2026 hanya memuat skill).
@@ -138,6 +186,8 @@ export class AutomationService {
       const latestRole = (roleRows.find((r) => r.is_current === true) ?? roleRows[0])?.role_title
       keywords = deriveKeywordsFromProfile(profile, skillRows, latestRole)
       keywordsSource = 'profile'
+      // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+      profileQuery = deriveProfileSearchTerms(profile, skillRows, latestRole)
     }
     if (!keywords) throw new SearchInputError(KEYWORDS_REQUIRED_MESSAGE, 'keywords_required')
     // STATUS UAT-040: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/location-default-remote.test.ts, tests/location-default-service.test.ts) | E2E BELUM
@@ -161,6 +211,7 @@ export class AutomationService {
     const result = await aggregateJobs({
       keywords,
       keywordMode,
+      profileQuery,
       location,
       platforms: params.platforms,
       companies: params.companies,
@@ -191,6 +242,7 @@ export class AutomationService {
       locFilter: result.query.location === 'any' ? '' : result.query.location,
       jobsKept: result.jobs.length,
       stats: result.stats,
+      profileTitle: profileQuery?.title,
     })
 
     const ingest = params.persist === false ? null : await ingestJobs(supabase, result.jobs)
@@ -207,7 +259,7 @@ export class AutomationService {
       token_fallback: result.stats.filter((s) => s.tokenFallback).map((s) => s.platform),
       results_count: result.total,
       hints: result.hints.map((h) => h.code),
-      stats: result.stats.map((s) => ({ platform: s.platform, fetched: s.fetched, kept: s.afterFilter, errors: s.errors.length })),
+      stats: result.stats.map((s) => ({ platform: s.platform, fetched: s.fetched, kept: s.afterFilter, errors: s.errors.length, ...(s.queries ? { queries: s.queries } : {}), ...(s.droppedByProfile ? { dropped_profile: s.droppedByProfile } : {}) })),
       ingest: ingest
         ? { inserted: ingest.inserted, duplicates: ingest.duplicates, failed: ingest.failed, backfilled: ingest.backfilled, enriched: ingest.enriched }
         : null,

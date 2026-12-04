@@ -1,7 +1,9 @@
 import { mcpRegistry, BoardEntry } from './mcp-registry.js'
-import { JobPosting } from '../mcp/shared/types.js'
+import { JobPosting, MCPResponse, type BaseMCPClient, type SearchParams as ClientSearchParams } from '../mcp/shared/types.js'
 import { DEFAULT_SEARCH_LOCATION, compareKeywordScore, keywordScore, keywordTokens, mapWithConcurrency, matchScoreOf, matchesKeywords, matchesLocation, matchesPortalKeywords, relevanceScore, requiredKeywordTokens, splitLocations, type KeywordMode } from '../mcp/shared/utils.js'
 import { rankJobC1, type RankBreakdown } from './job-ranking.service.js'
+// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+import { MAX_PROFILE_QUERIES, buildProfileFilter, buildProfileQueryPlan, type ProfileSearchTerms } from './profile-relevance.js'
 
 /**
  * Job Aggregation Service — mengagregasi lowongan lintas sumber (klien MCP),
@@ -48,6 +50,13 @@ export interface AggregateParams {
   sourceDeadlineMs?: number
   /** Jumlah halaman hasil per sumber portal (default 1, maksimum MAX_PAGES). Sumber ATS tidak memakainya. */
   pages?: number
+  // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+  /**
+   * Diisi hanya bila `keywords` diturunkan dari profil (bukan diketik pengguna): jabatan dan skill profil. Portal dicari dengan
+   * beberapa kueri (jabatan, padanannya, tiap skill teratas) dan lowongan yang hanya cocok lewat kata jabatan umum ('Developer')
+   * dibuang (lihat services/profile-relevance.ts). Kosong = perilaku lama.
+   */
+  profileQuery?: ProfileSearchTerms
 }
 
 export const MAX_PAGES = 5
@@ -92,6 +101,8 @@ export interface RankedJob extends JobPosting {
    * sesudah yang lain (lihat byKeywordThenRelevance); tidak ada yang dibuang.
    */
   location_eligible?: boolean | null
+  /** Hanya pada pencarian turunan profil: skor kecocokan dengan jabatan dan skill profil (lihat ProfileFit). Dasar urutan utama. */
+  profile_fit?: number
   matchedKeywords: string[]
   matchedSkills: string[]
 }
@@ -113,6 +124,13 @@ export interface SourceStat {
   droppedLocationSamples?: string[]
   /** Lowongan yang dibuang saringan kata kunci lokal (judul tidak memuat kata jabatan yang diketik). */
   droppedByKeywords?: number
+  // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+  /** Pencarian turunan profil: banyak kueri portal per halaman (satu permintaan per kueri). */
+  queries?: number
+  /** Pencarian turunan profil: lowongan yang lolos kata kunci tetapi tanpa penanda bidang profil (hanya kata jabatan umum). */
+  droppedByProfile?: number
+  /** Contoh judul lowongan yang dibuang saringan profil (paling banyak 3). */
+  droppedProfileSamples?: string[]
 }
 
 /**
@@ -120,9 +138,10 @@ export interface SourceStat {
  * Indonesia dan siap ditampilkan; `code` untuk logika tampilan.
  *  - location_filtered: ada lowongan yang cocok dengan kata kunci tetapi lokasinya di luar saringan.
  *  - keywords_no_title_match: sumber mengirim lowongan, tetapi tidak satu pun memuat kata jabatan di judulnya.
+ *  - profile_no_fit: pencarian dari profil membuang lowongan yang hanya cocok lewat kata jabatan umum ("Developer"); sarannya mengetik nama jabatan.
  */
 export interface SearchHint {
-  code: 'location_filtered' | 'keywords_no_title_match'
+  code: 'location_filtered' | 'keywords_no_title_match' | 'profile_no_fit'
   message: string
   /** Jumlah lowongan yang terdampak (dibuang saringan lokasi atau kata kunci). */
   count: number
@@ -171,6 +190,16 @@ export const byKeywordThenRelevance = (a: RankedJob, b: RankedJob) =>
     { all: b.keyword_all_matched ?? true, score: b.keyword_score ?? 0 },
   ) || byRelevanceThenDate(a, b)
 
+// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+/**
+ * Urutan hasil pencarian turunan profil: lowongan yang bisa diambil dari Indonesia lebih dulu, lalu kecocokan dengan skill dan jabatan
+ * profil (profile_fit, makin besar makin atas), baru urutan kata kunci biasa sebagai penentu.
+ */
+export const byProfileFitThenKeyword = (a: RankedJob, b: RankedJob) =>
+  Number(a.location_eligible === false) - Number(b.location_eligible === false) ||
+  (b.profile_fit ?? 0) - (a.profile_fit ?? 0) ||
+  byKeywordThenRelevance(a, b)
+
 /**
  * Batas lowongan satu papan pada hasil satu sumber ATS: seperlima batas sumber, paling sedikit 3. Tanpa batas ini
  * satu papan besar mengisi seluruh 25 slot dan perusahaan lain tidak pernah muncul (UAT-047: bjakcareer 157 judul
@@ -211,8 +240,15 @@ export const FEW_RESULTS = 5
  * Susun petunjuk dari statistik penyaringan per sumber (murni, bisa diuji tanpa jaringan). Hanya muncul bila hasil sedikit:
  * pengguna yang sudah mendapat banyak lowongan tidak perlu diberi tahu tentang yang dibuang.
  */
-export function buildSearchHints(input: { keywords: string; locFilter: string; jobsKept: number; stats: readonly SourceStat[] }): SearchHint[] {
-  const { keywords, locFilter, jobsKept, stats } = input
+export function buildSearchHints(input: {
+  keywords: string
+  locFilter: string
+  jobsKept: number
+  stats: readonly SourceStat[]
+  /** Jabatan profil, hanya pada pencarian turunan profil; dipakai sebagai contoh kata kunci pada petunjuk profile_no_fit. */
+  profileTitle?: string
+}): SearchHint[] {
+  const { keywords, locFilter, jobsKept, stats, profileTitle } = input
   const hints: SearchHint[] = []
   if (jobsKept >= FEW_RESULTS) return hints
 
@@ -237,7 +273,20 @@ export function buildSearchHints(input: { keywords: string; locFilter: string; j
   const fetched = stats.reduce((n, s) => n + s.fetched, 0)
   const droppedByKeywords = stats.reduce((n, s) => n + (s.droppedByKeywords ?? 0), 0)
   const role = requiredKeywordTokens(keywordTokens(keywords))
-  if (jobsKept === 0 && dropped === 0 && fetched > 0 && droppedByKeywords > 0 && role.length > 0) {
+  // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+  // Pencarian turunan profil yang membuang lowongan tanpa penanda bidang: bila hasil sedikit, pengguna perlu tahu dan diberi jalan keluar.
+  const droppedByProfile = stats.reduce((n, s) => n + (s.droppedByProfile ?? 0), 0)
+  if (droppedByProfile > 0) {
+    const samples = [...new Set(stats.flatMap((s) => s.droppedProfileSamples ?? []))].slice(0, 3)
+    const example = profileTitle && profileTitle.trim() ? ` (misalnya "${profileTitle.trim()}")` : ''
+    hints.push({
+      code: 'profile_no_fit',
+      count: droppedByProfile,
+      samples,
+      message: `${droppedByProfile} lowongan dari pencarian berdasarkan profil dibuang karena hanya cocok lewat kata jabatan umum seperti "Developer" dan tidak memuat bidang atau skill Anda${samples.length ? ` (contoh: ${samples.join(' / ')})` : ''}. Ketik nama jabatan yang Anda cari di kolom kata kunci${example} untuk hasil yang lebih luas.`,
+    })
+  }
+  if (jobsKept === 0 && dropped === 0 && droppedByProfile === 0 && fetched > 0 && droppedByKeywords > 0 && role.length > 0) {
     hints.push({
       code: 'keywords_no_title_match',
       count: droppedByKeywords,
@@ -245,6 +294,42 @@ export function buildSearchHints(input: { keywords: string; locFilter: string; j
     })
   }
   return hints
+}
+
+// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+/**
+ * Satu halaman pencarian sumber portal. Tanpa rencana (pencarian biasa) atau dengan satu kueri: satu panggilan klien apa adanya,
+ * termasuk pencarian ulang per kata milik klien. Dengan beberapa kueri (pencarian turunan profil: jabatan, padanannya, tiap
+ * skill): satu panggilan per kueri secara berurutan, pencarian ulang per kata dimatikan (tokenFallback=false), hasilnya digabung
+ * tanpa duplikat menurut URL (cadangan: id). Kueri yang gagal diabaikan selama ada kueri lain yang berhasil; bila semua gagal,
+ * galat pertama dikembalikan supaya tampil di statistik sumber.
+ */
+export async function searchPortalPage(
+  client: Pick<BaseMCPClient, 'searchJobs'>,
+  base: ClientSearchParams,
+  plan: readonly string[],
+): Promise<MCPResponse> {
+  if (plan.length <= 1) return client.searchJobs(plan.length === 1 ? { ...base, keywords: plan[0] } : base)
+  const merged: JobPosting[] = []
+  const seen = new Set<string>()
+  let failures = 0
+  let firstError: string | undefined
+  for (const keywords of plan) {
+    const res = await client.searchJobs({ ...base, keywords, tokenFallback: false })
+    if (!res.success) {
+      failures++
+      firstError ??= res.error || 'gagal'
+      continue
+    }
+    for (const job of (res.data?.jobs ?? []) as JobPosting[]) {
+      const key = String(job.url || job.id || '').toLowerCase()
+      if (key && seen.has(key)) continue
+      if (key) seen.add(key)
+      merged.push(job)
+    }
+  }
+  if (failures === plan.length) return { success: false, error: firstError }
+  return { success: true, data: { jobs: merged, total: merged.length, keywordMode: 'full', queries: plan.length } }
 }
 
 export async function aggregateJobs(params: AggregateParams): Promise<AggregateResult> {
@@ -263,6 +348,11 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
   const keywordMode: KeywordMode = params.keywordMode ?? 'title'
   const sourceDeadlineMs = params.sourceDeadlineMs ?? ATS_SOURCE_DEADLINE_MS
   const pages = Math.min(Math.max(Math.floor(params.pages ?? 1), 1), MAX_PAGES)
+  // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+  // Pencarian turunan profil: saringan bidang (dipakai semua sumber) dan rencana kueri portal. Tanpa profileQuery keduanya kosong.
+  const profileFilter = params.profileQuery ? buildProfileFilter(params.profileQuery) : null
+  const profileScope = profileFilter?.active ? profileFilter : null
+  const rankOrder = profileScope ? byProfileFitThenKeyword : byKeywordThenRelevance
 
   const available = mcpRegistry.describe()
   const requested = params.platforms?.length
@@ -314,10 +404,13 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
         for (const sample of (res.data?.droppedLocationSamples ?? []) as string[]) clientLocationSamples.add(sample)
       })
     } else {
+      // Jalur browser (Glints, LinkedIn) mahal: satu kueri saja (jabatan profil), bukan satu permintaan per skill.
+      const portalPlan = profileScope && params.profileQuery ? buildProfileQueryPlan(params.profileQuery, client.kind === 'board' && client.name !== 'glints' ? MAX_PROFILE_QUERIES : 1) : []
+      if (portalPlan.length > 1) stat.queries = portalPlan.length
       // Halaman 1..pages; berhenti bila halaman kosong atau gagal. Jeda antarhalaman supaya tidak membanjiri portal.
       for (let page = 1; page <= pages; page++) {
         if (page > 1) await sleep(PAGE_DELAY_MS)
-        const res = await client.searchJobs({ keywords, location: portalLocation, limit: Math.max(limit, 30), page })
+        const res = await searchPortalPage(client, { keywords, location: portalLocation, limit: Math.max(limit, 30), page }, portalPlan)
         if (!res.success) {
           stat.errors.push(res.error || 'gagal')
           break
@@ -343,11 +436,19 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
     const matchKeywords = client.kind === 'ats' || platform === 'glints' ? matchesKeywords : matchesPortalKeywords
     const keywordKept = filterKeywordsLocally ? raw.filter((j) => matchKeywords(j, keywords, keywordMode)) : raw
     stat.droppedByKeywords = raw.length - keywordKept.length
-    const located = keywordKept.filter((j) => matchesLocation(j.location, locFilter))
-    stat.droppedByLocation = clientDroppedByLocation + (keywordKept.length - located.length)
+    // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+    // Pencarian turunan profil: kata jabatan umum ("Developer") tidak cukup. Saringan ini sebelum lokasi supaya petunjuk lokasi
+    // hanya menghitung lowongan yang memang cocok dengan profil.
+    const profileKept = profileScope ? keywordKept.filter((j) => profileScope.fit(j).pass) : keywordKept
+    if (profileScope) {
+      stat.droppedByProfile = keywordKept.length - profileKept.length
+      stat.droppedProfileSamples = keywordKept.filter((j) => !profileScope.fit(j).pass).slice(0, 3).map((j) => j.title)
+    }
+    const located = profileKept.filter((j) => matchesLocation(j.location, locFilter))
+    stat.droppedByLocation = clientDroppedByLocation + (profileKept.length - located.length)
     if (stat.droppedByLocation > 0) {
       const samples = new Set<string>(clientLocationSamples)
-      for (const j of keywordKept) {
+      for (const j of profileKept) {
         if (samples.size >= 4) break
         const loc = (j.location ?? '').trim()
         if (loc && !matchesLocation(loc, locFilter)) samples.add(loc)
@@ -381,13 +482,14 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
           match_score: matchScoreOf(legacy),
           keyword_score: kw.score,
           keyword_all_matched: kw.all,
+          ...(profileScope ? { profile_fit: profileScope.fit(j).score } : {}),
           ...(locFilter ? {} : { location_eligible: (j.location ?? '').trim() ? matchesLocation(j.location, DEFAULT_SEARCH_LOCATION) : null }),
           matchedKeywords: c1.matchedKeywords,
           matchedSkills: c1.matchedSkills,
         }
       })
       // Peringkat dulu, baru dipotong, supaya yang tersisa adalah lowongan paling relevan per sumber.
-      .sort(byKeywordThenRelevance)
+      .sort(rankOrder)
     // STATUS UAT-047: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/ashby-discovery.test.ts) | E2E BELUM
     // Sumber ATS: satu papan besar (bjakcareer, 157 judul "software engineer") tidak boleh mengisi seluruh batas per sumber.
     const kept = client.requiresCompany ? capPerBoard(ranked, limit, perBoardCap(limit)) : ranked.slice(0, limit * pages)
@@ -406,7 +508,7 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
       seen.add(key)
       return true
     })
-    .sort(byKeywordThenRelevance)
+    .sort(rankOrder)
 
   stats.sort((a, b) => platforms.indexOf(a.platform) - platforms.indexOf(b.platform))
   return {
@@ -414,7 +516,7 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
     jobs,
     total: jobs.length,
     stats,
-    hints: buildSearchHints({ keywords, locFilter, jobsKept: jobs.length, stats }),
+    hints: buildSearchHints({ keywords, locFilter, jobsKept: jobs.length, stats, profileTitle: params.profileQuery?.title }),
     startedAt: new Date(t0).toISOString(),
     durationMs: Date.now() - t0,
   }

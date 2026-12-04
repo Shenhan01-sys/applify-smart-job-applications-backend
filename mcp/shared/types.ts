@@ -63,6 +63,12 @@ export interface SearchParams {
   company?: string
   page?: number
   limit?: number
+  // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts) | E2E BELUM
+  /**
+   * False = jangan ulangi kueri yang kosong per kata (searchWithTokenFallback). Dipakai pencarian turunan profil, yang sudah
+   * mengirim beberapa kueri sendiri (lihat buildProfileQueryPlan); mengulang per kata hanya membawa kata umum seperti "developer".
+   */
+  tokenFallback?: boolean
 }
 
 /**
