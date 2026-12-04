@@ -258,3 +258,65 @@ test('tugas ekstensi yang masih berdetak tetap menahan semua tindakan kartu deng
     assert.equal(store.tables.automation_queue[0].status, 'processing', action)
   }
 })
+
+// ---- BL-008: tugas extension_apply pending nyasar ("Gagal membuka tab.") tidak menahan kartu /approvals ----
+
+test('BL-008 retireStaleApprovalJobs: tugas extension_apply pending nyasar > 5 menit dengan "Gagal membuka tab." ditutup tanpa updated_at', async () => {
+  const strayPending = extJob({
+    id: 'stray-pending',
+    status: 'pending',
+    retry_count: 0,
+    max_retries: 3,
+    error_message: 'Gagal membuka tab.',
+    created_at: minutesAgo(20),
+    scheduled_at: minutesAgo(19),
+    processed_at: null,
+    heartbeat_at: null,
+    claimed_by: null,
+  })
+  const freshRetry = extJob({
+    id: 'fresh-retry',
+    status: 'pending',
+    retry_count: 0,
+    max_retries: 3,
+    error_message: 'Gagal membuka tab.',
+    created_at: minutesAgo(1),
+    scheduled_at: minutesAgo(0.5),
+    processed_at: null,
+    heartbeat_at: null,
+    claimed_by: null,
+  })
+  const db = new FakeDb({ automation_queue: [strayPending, freshRetry] })
+  assert.equal(await retireStaleApprovalJobs(db, USER, APPROVAL, NOW), 1)
+  assert.equal(db.rows('automation_queue').find((r) => r.id === 'stray-pending')?.status, 'failed')
+  assert.match(db.rows('automation_queue').find((r) => r.id === 'stray-pending')?.error_message, /Gagal membuka tab\./)
+  assert.equal('updated_at' in db.rows('automation_queue').find((r) => r.id === 'stray-pending')!, false)
+  assert.equal(db.rows('automation_queue').find((r) => r.id === 'fresh-retry')?.status, 'pending')
+})
+
+test('BL-008 POST /rerun & /close: tugas pending nyasar ("Gagal membuka tab.") ditutup sehingga kartu tidak macet 409', async () => {
+  const stray = () =>
+    extJob({
+      id: 'stray',
+      status: 'pending',
+      retry_count: 0,
+      max_retries: 3,
+      error_message: 'Gagal membuka tab.',
+      created_at: realAgo(20),
+      scheduled_at: realAgo(19),
+      processed_at: null,
+      heartbeat_at: null,
+      claimed_by: null,
+    })
+
+  const rerunCase = await routeApp({ automation_queue: [stray()] })
+  const rerunRes = await rerunCase.app.inject({ method: 'POST', url: `/api/approvals/${APPROVAL}/rerun` })
+  assert.equal(rerunRes.statusCode, 200, rerunRes.body)
+  assert.equal(rerunCase.store.tables.automation_queue.find((r: any) => r.id === 'stray').status, 'failed')
+  assert.equal(rerunCase.store.tables.automation_queue.filter((r: any) => r.status === 'pending').length, 1)
+
+  const closeCase = await routeApp({ automation_queue: [stray()] })
+  const closeRes = await closeCase.app.inject({ method: 'POST', url: `/api/approvals/${APPROVAL}/close` })
+  assert.equal(closeRes.statusCode, 200, closeRes.body)
+  assert.equal(closeCase.store.tables.automation_queue[0].status, 'failed')
+})

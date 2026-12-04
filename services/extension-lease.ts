@@ -57,6 +57,8 @@ export interface LeaseRow {
   status?: string | null
   retry_count?: number | null
   max_retries?: number | null
+  // STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-queue.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
+  error_message?: string | null
   payload?: Record<string, any> | null
   claimed_by?: string | null
 }
