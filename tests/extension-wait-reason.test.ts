@@ -49,7 +49,7 @@ test('sanitizeReleaseError: awalan sah dipertahankan, awalan dengan host rusak d
   assert.equal(sanitizeReleaseError('x'.repeat(500))!.length, 240)
 })
 
-test('describeExtensionWait: permission_required dengan host, no_extension_seen bila jatuh tempo terlewat >= 5 menit, selain itu kosong', () => {
+test('describeExtensionWait: permission_required dengan host, no_extension_seen bila jatuh tempo terlewat >= 1 menit, selain itu kosong', () => {
   const now = NOW.getTime()
   const base = { job_type: 'extension_apply', status: 'pending', scheduled_at: new Date(now + 30_000).toISOString() }
 
@@ -66,7 +66,7 @@ test('describeExtensionWait: permission_required dengan host, no_extension_seen 
   assert.deepEqual(describeExtensionWait({ ...base, error_message: null }, now), { extension_wait_reason: null, extension_wait_host: null })
   assert.deepEqual(describeExtensionWait({ ...base, error_message: 'Tab ditutup.' }, now), { extension_wait_reason: null, extension_wait_host: null })
 
-  // Jatuh tempo terlewat 5 menit: tidak ada ekstensi aktif, dan itu menang atas pesan izin yang sudah basi.
+  // Jatuh tempo terlewat NO_EXTENSION_SEEN_AFTER_MS (1 menit, REQ-056): tidak ada ekstensi aktif, dan itu menang atas pesan izin yang sudah basi.
   const overdue = new Date(now - NO_EXTENSION_SEEN_AFTER_MS).toISOString()
   assert.deepEqual(describeExtensionWait({ ...base, scheduled_at: overdue, error_message: null }, now), {
     extension_wait_reason: 'no_extension_seen',

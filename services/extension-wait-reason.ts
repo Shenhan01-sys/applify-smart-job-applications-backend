@@ -14,8 +14,13 @@
 export const PERMISSION_REQUIRED_CODE = 'permission_required'
 export const LEGACY_PERMISSION_TEXT = 'Izin situs ATS belum diberikan di ekstensi.'
 
-/** Tugas pending yang jatuh temponya terlewat sejauh ini belum pernah disentuh ekstensi mana pun (ekstensi poll tiap menit). */
-export const NO_EXTENSION_SEEN_AFTER_MS = 5 * 60 * 1000
+// STATUS REQ-056: DIPERBAIKI 2026-12-05 | unit+integrasi LOLOS (tests/extension-wait-reason.test.ts) | E2E BELUM
+/**
+ * Tugas pending yang jatuh temponya terlewat sejauh ini belum pernah disentuh ekstensi mana pun (ekstensi poll tiap menit).
+ * Dulu 5 menit di backend dan 1 menit di frontend; disamakan ke 1 menit (UAT-048, REQ-056) sesuai
+ * `applify-smart-job-applications/src/lib/extensionWaitReason.ts`. Jaga keduanya tetap sama.
+ */
+export const NO_EXTENSION_SEEN_AFTER_MS = 60 * 1000
 
 export type ExtensionWaitReason = 'permission_required' | 'no_extension_seen'
 
@@ -82,7 +87,7 @@ export interface WaitRow {
 
 /**
  * Alasan satu baris antrean ekstensi menunggu.
- *  - `no_extension_seen`: pending dan jatuh temponya terlewat >= 5 menit. Tidak ada ekstensi aktif yang mengambilnya
+ *  - `no_extension_seen`: pending dan jatuh temponya terlewat >= 1 menit (NO_EXTENSION_SEEN_AFTER_MS). Tidak ada ekstensi aktif yang mengambilnya
  *    (belum terpasang, belum terhubung, token habis, peramban tertutup, atau saklar "Isi otomatis di latar" mati).
  *    Ini menang atas alasan lama: pesan "butuh izin" dari sebelum ekstensi berhenti tidak lagi benar.
  *  - `permission_required`: pending dan pelepasan terakhir membawa kode itu (ekstensi aktif tetapi izin situs belum ada).
