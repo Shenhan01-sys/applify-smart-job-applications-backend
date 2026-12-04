@@ -20,6 +20,7 @@ import { AiAccessError, aiGuardService, type AiGuardService } from '../../servic
 import { regenerateApprovalCoverLetter } from '../../services/approval-regenerate.service.js'
 import { currentResumeUrlForApproval, resumeUrlForUser } from '../../services/resume-file.service.js'
 import { rerunApproval } from '../../services/rerun-guard.js'
+import { retireStaleApprovalJobsSafe } from '../../services/stale-queue-jobs.js'
 import { closeApproval, markApprovalSent, reportNotSent } from '../../services/manual-submit-guard.js'
 import { APPROVAL_TTL_MS } from '../../services/approval-shared.js'
 import { notifyApplicationStatus } from '../../services/application-status.service.js'
@@ -776,6 +777,9 @@ export async function approvalRoutes(
 
     const { id } = request.params as { id: string }
     const body = (request.body ?? {}) as { always?: unknown }
+    // STATUS BL-001: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/stale-queue-jobs.test.ts) | E2E BELUM
+    // Tugas mati tidak boleh menahan "Lanjutkan di ekstensi" (aturan: services/stale-queue-jobs.ts).
+    await retireStaleApprovalJobsSafe(await getDb(), userId, id)
     const result = await grantExtensionConsent(await getDb(), getQueue(), userId, id, { always: body.always === true })
     return reply.status(result.status).send(result.body)
   })
@@ -792,6 +796,9 @@ export async function approvalRoutes(
 
     const { id } = request.params as { id: string }
     const supabase = await getDb()
+    // STATUS BL-001: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/stale-queue-jobs.test.ts) | E2E BELUM
+    // Tugas mati tidak boleh menahan "Sudah terkirim" (aturan: services/stale-queue-jobs.ts).
+    await retireStaleApprovalJobsSafe(supabase, userId, id)
     // Notifikasi jalan sesudah balasan terkirim (hook onResponse), tidak menahan jawaban ke pengguna.
     const afterReply = afterReplyFor(request)
     const result = await markApprovalSent(supabase as any, userId, id, new Date(), async (applicationId) => {
@@ -810,6 +817,9 @@ export async function approvalRoutes(
     }
 
     const { id } = request.params as { id: string }
+    // STATUS BL-001: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/stale-queue-jobs.test.ts) | E2E BELUM
+    // Tugas mati tidak boleh menahan "Belum terkirim, ulangi" (aturan: services/stale-queue-jobs.ts).
+    await retireStaleApprovalJobsSafe((await getDb()) as any, userId, id)
     const result = await reportNotSent((await getDb()) as any, userId, id)
     return reply.status(result.status).send(result.body)
   })
@@ -823,6 +833,9 @@ export async function approvalRoutes(
     }
 
     const { id } = request.params as { id: string }
+    // STATUS BL-001: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/stale-queue-jobs.test.ts) | E2E BELUM
+    // Tugas mati tidak boleh menahan "Tutup" (aturan: services/stale-queue-jobs.ts).
+    await retireStaleApprovalJobsSafe((await getDb()) as any, userId, id)
     const result = await closeApproval((await getDb()) as any, userId, id)
     return reply.status(result.status).send(result.body)
   })

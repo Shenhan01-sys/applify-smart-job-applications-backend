@@ -132,6 +132,54 @@ test('rerun: ditolak selama ada pekerjaan aktif, diterima sesudah selesai, memua
   assert.equal(queueRows().length, 2)
 })
 
+// BL-001: pekerjaan `processing` yang sudah mati (worker berhenti di tengah, tanpa tanda hidup > 30 menit) tidak menahan tindakan kartu.
+// Skema Supabase tiruan strik (database/schema.sql) belum punya kolom heartbeat_at, jadi ini juga menguji jalur database tanpa kolom itu.
+test('rerun, Sudah terkirim, Tutup, Belum terkirim ulangi: pekerjaan processing yang mati ditutup dan tidak menahan; yang hidup tetap 409', async () => {
+  const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString()
+  const seedJob = (processedMinutesAgo: number) => {
+    const s = seedApproval()
+    fake.seed('automation_queue', {
+      user_id: USER_A.id, job_type: 'apply', status: 'processing', payload: { job_id: s.jobId, application_id: s.appId, approval_request_id: s.approvalId, approved: true },
+      processed_at: minutesAgo(processedMinutesAgo),
+    })
+    return s
+  }
+
+  // hidup (10 menit): semua tindakan ditolak seperti sebelumnya
+  const live = seedJob(10)
+  for (const action of ['rerun', 'close', 'mark-sent', 'not-sent']) {
+    const res = await api('POST', `/api/approvals/${live.approvalId}/${action}`)
+    assert.equal(res.status, 409, `${action}: ${res.text}`)
+  }
+  assert.equal(queueRows()[0].status, 'processing')
+  assert.equal(queueRows().length, 1)
+
+  // mati (45 menit): rerun menutup barisnya dan mengantre tugas baru
+  fake.reset()
+  const dead = seedJob(45)
+  const rerun = await api('POST', `/api/approvals/${dead.approvalId}/rerun`)
+  assert.equal(rerun.status, 200, rerun.text)
+  assert.equal(queueRows().length, 2)
+  assert.equal(queueRows()[0].status, 'failed')
+  assert.ok(queueRows()[0].completed_at)
+  assert.match(String(queueRows()[0].error_message), /tidak merespons/)
+  assert.equal(queueRows()[1].status, 'pending')
+
+  // mati: Tutup, Sudah terkirim, Belum terkirim ulangi juga jalan
+  for (const [action, check] of [
+    ['close', (r: any) => r.body.success === true],
+    ['mark-sent', (r: any) => r.body.success === true],
+    ['not-sent', (r: any) => typeof r.body.new_approval_id === 'string'],
+  ] as const) {
+    fake.reset()
+    const s = seedJob(45)
+    const res = await api('POST', `/api/approvals/${s.approvalId}/${action}`)
+    assert.equal(res.status, 200, `${action}: ${res.text}`)
+    assert.ok(check(res), `${action}: ${res.text}`)
+    assert.equal(queueRows()[0].status, 'failed', action)
+  }
+})
+
 test('rerun: batas MAX_RUNS_PER_APPROVAL jalan per persetujuan (429)', async () => {
   const { approvalId } = seedApproval()
   for (let i = 0; i < MAX_RUNS_PER_APPROVAL; i++) {
