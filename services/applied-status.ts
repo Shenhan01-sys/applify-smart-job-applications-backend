@@ -7,11 +7,13 @@ import {
   loadSentJobInfo,
   matchSentSameCompany,
   matchSentSameJob,
+  matchSentSamePosition,
   type SentRow,
 } from './duplicate-application-guard.js'
 import { isJobAccessibleToUser, isMissingVisibilityColumnError } from './private-job-access.js'
 
-// STATUS UAT-023: SELESAI | unit+integrasi LOLOS (tests/applied-status.test.ts, tests/applied-status-route.test.ts, tests/integration/applied-status.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs: Dexa Group dan Metrodata bertanda sudah dilamar, 7 kartu Dexa lain bertanda perusahaan sama, bukti vault 51) | BEKU: jangan ubah
+// STATUS UAT-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/applied-status.test.ts, tests/applied-status-route.test.ts, tests/integration/applied-status.test.ts) | E2E BELUM
+// Sebelumnya UAT-023 BEKU; dibuka atas izin Hans 4 Des 2026 (REQ-072): posisi berbeda di perusahaan sama tidak memblokir kirim (`blocks_apply` hanya true untuk `same_job`).
 // Dicatat juga sebagai REQ-038 (celah 1, 2, dan 4: /jobs tidak menandai lowongan atau perusahaan yang sudah dilamar).
 /**
  * Penanda "sudah dilamar" untuk daftar lowongan (/jobs). Satu panggilan untuk banyak lowongan, tanpa kueri per lowongan.
@@ -227,7 +229,7 @@ export async function appliedStatusForJobs(
     const company = typeof job.company === 'string' ? job.company : ''
 
     let sent: AppliedSentMarker | null = null
-    const sameJob = matchSentSameJob(sentRows, jobId)
+    const sameJob = matchSentSameJob(sentRows, jobId) ?? matchSentSamePosition(sentRows, sentInfo, company, job.title)
     if (sameJob) {
       sent = {
         kind: 'same_job',
@@ -282,10 +284,12 @@ export async function appliedStatusForJobs(
   const result: Record<string, JobAppliedStatus> = {}
   for (const { job, jobId, sent, inProgress } of staged) {
     const guardApplies = sent ? guardAppliesTo(job, descriptions.get(jobId) ?? '') : null
+    // STATUS UAT-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/applied-status.test.ts, tests/integration/applied-status.test.ts) | E2E BELUM
+    // Hanya lowongan/posisi yang sama (`same_job`) yang memblokir tombol Lamar; posisi lain di perusahaan sama tampil sebagai info saja.
     result[jobId] = {
       sent,
       in_progress: inProgress,
-      blocks_apply: sent?.kind === 'same_job' || (sent?.kind === 'same_company' && guardApplies === true),
+      blocks_apply: sent?.kind === 'same_job',
       guard_applies: guardApplies,
     }
   }

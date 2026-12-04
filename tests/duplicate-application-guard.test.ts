@@ -10,10 +10,12 @@ import {
   findSubmittedDuplicate,
   formatIndonesianDate,
   normalizeCompanyName,
+  normalizeJobTitle,
 } from '../services/duplicate-application-guard.js'
 
 /**
- * Penjaga lamaran ganda: satu pengguna tidak mengirim dua kali ke lowongan atau perusahaan yang sama.
+ * Penjaga lamaran ganda (UAT-065 / REQ-072): satu pengguna tidak mengirim dua kali ke lowongan/posisi yang sama
+ * (`job_id` sama, atau perusahaan + judul posisi dinormalkan sama). Posisi berbeda di perusahaan yang sama diizinkan.
  * Dipasang di `authorize-submit` ekstensi dan `POST /api/approvals/:id/approve`.
  */
 
@@ -94,78 +96,104 @@ test('duplicateApplicationMessage: kalimat Indonesia sesuai spesifikasi', () => 
 function guardDb() {
   return makeExtensionTestDb({
     jobs: [
-      { id: 'job-a', company: 'GoTo Group' },
-      { id: 'job-b', company: 'Amar Bank' },
-      { id: 'job-c', company: 'Cermati.com' },
+      { id: 'job-a', company: 'GoTo Group', title: 'Backend Engineer' },
+      { id: 'job-b', company: 'Amar Bank', title: 'QA Engineer' },
+      { id: 'job-c', company: 'Cermati.com', title: 'Software Engineer in Test' },
+      { id: '0b1dcd5e-c2a6-4e4e-9aee-65fe5601a8be', company: 'Team Online', title: 'IT Tester (Yogyakarta) - DM division' },
+      { id: 'aff83c46-c8dc-40fc-9a9a-28ee40118a93', company: 'Team Online', title: 'Java Developer' },
     ],
     ai_applications: [
       { id: 'app-a', user_id: USER_ID, job_id: 'job-a', status: 'submitted', submitted_at: '2026-11-20T03:00:00Z', updated_at: '2026-11-20T03:00:00Z' },
       { id: 'app-b', user_id: USER_ID, job_id: 'job-b', status: 'draft', updated_at: '2026-11-21T03:00:00Z' },
       { id: 'app-c', user_id: USER_ID, job_id: 'job-c', status: 'responded', submitted_at: '2026-11-10T03:00:00Z', updated_at: '2026-11-22T03:00:00Z' },
       { id: 'app-o', user_id: OTHER_USER_ID, job_id: 'job-b', status: 'submitted', submitted_at: '2026-11-19T03:00:00Z', updated_at: '2026-11-19T03:00:00Z' },
+      { id: '2ec9d20e-99e8-4e5a-809a-caf1dd202313', user_id: USER_ID, job_id: '0b1dcd5e-c2a6-4e4e-9aee-65fe5601a8be', status: 'submitted', submitted_at: '2026-12-04T01:58:47.427Z', updated_at: '2026-12-04T01:58:47.774Z' },
     ],
   })
 }
 
+test('normalizeJobTitle: samakan huruf besar-kecil, aksen, dan tanda baca', () => {
+  assert.equal(normalizeJobTitle('Software Engineer - Backend'), normalizeJobTitle('software engineer (backend)'))
+  assert.notEqual(normalizeJobTitle('Java Developer'), normalizeJobTitle('IT Tester (Yogyakarta) - DM division'))
+  assert.equal(normalizeJobTitle(''), '')
+  assert.equal(normalizeJobTitle(null), '')
+})
+
 test('findSubmittedDuplicate: lowongan sama yang sudah terkirim = same_job', async () => {
   const { db } = guardDb()
-  const m = await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-a', company: 'Perusahaan Lain' })
+  const m = await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-a', company: 'Perusahaan Lain', jobTitle: 'Judul Lain' })
   assert.equal(m?.kind, 'same_job')
   assert.equal(m?.applicationId, 'app-a')
   assert.equal(m?.submittedAt, '2026-11-20T03:00:00Z')
 })
 
-test('findSubmittedDuplicate: lowongan lain di perusahaan yang sama (nama berbeda penulisan) = same_company', async () => {
+test('findSubmittedDuplicate (UAT-065): posisi sama di perusahaan sama walau job_id berbeda tetap ditolak (same_job)', async () => {
   const { db } = guardDb()
-  const m = await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-z', company: 'GoToGroup' })
-  assert.equal(m?.kind, 'same_company')
+  const m = await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-z', company: 'GoToGroup', jobTitle: 'Backend Engineer' })
+  assert.equal(m?.kind, 'same_job')
   assert.equal(m?.applicationId, 'app-a')
   assert.equal(m?.company, 'GoTo Group')
-  const cermati = await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-z', company: 'Cermati' })
-  assert.equal(cermati?.kind, 'same_company')
+  const cermati = await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-z', company: 'Cermati', jobTitle: 'Software Engineer in Test' })
+  assert.equal(cermati?.kind, 'same_job')
   assert.equal(cermati?.applicationId, 'app-c', 'status responded berarti sudah terkirim')
+})
+
+test('findSubmittedDuplicate (UAT-065 fixture nyata Manatal): posisi berbeda di perusahaan sama (Team Online IT Tester vs Java Developer) diizinkan', async () => {
+  const { db } = guardDb()
+  assert.equal(
+    await findSubmittedDuplicate(db, USER_ID, {
+      jobId: 'aff83c46-c8dc-40fc-9a9a-28ee40118a93',
+      company: 'Team Online',
+      jobTitle: 'Java Developer',
+    }),
+    null
+  )
+  assert.equal(
+    await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-z', company: 'GoToGroup', jobTitle: 'Data Engineer' }),
+    null
+  )
 })
 
 test('findSubmittedDuplicate: draf tidak dihitung, perusahaan lain lolos, pengguna lain tidak dihitung', async () => {
   const { db } = guardDb()
-  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-b', company: 'Amar Bank' }), null, 'app-b masih draf')
-  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-new', company: 'Tokopedia' }), null)
+  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-b', company: 'Amar Bank', jobTitle: 'QA Engineer' }), null, 'app-b masih draf')
+  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-new', company: 'Tokopedia', jobTitle: 'Backend Engineer' }), null)
   // app-o milik pengguna lain ke job-b, tidak boleh memblokir pengguna ini.
-  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-b', company: 'Amar Bank' }), null)
+  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-b', company: 'Amar Bank', jobTitle: 'QA Engineer' }), null)
 })
 
 test('findSubmittedDuplicate: baris milik persetujuan yang diperiksa dikecualikan', async () => {
   const { db } = guardDb()
-  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-a', company: 'GoTo Group', excludeApplicationId: 'app-a' }), null)
+  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-a', company: 'GoTo Group', jobTitle: 'Backend Engineer', excludeApplicationId: 'app-a' }), null)
 })
 
 test('findSubmittedDuplicate: closed hanya dihitung bila punya submitted_at', async () => {
   const { db, tables } = guardDb()
-  tables.jobs.push({ id: 'job-d', company: 'Bukalapak' }, { id: 'job-e', company: 'Tokopedia' })
+  tables.jobs.push({ id: 'job-d', company: 'Bukalapak', title: 'QA' }, { id: 'job-e', company: 'Tokopedia', title: 'QA' })
   tables.ai_applications.push(
     { id: 'app-d', user_id: USER_ID, job_id: 'job-d', status: 'closed', submitted_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-02T00:00:00Z' },
     { id: 'app-e', user_id: USER_ID, job_id: 'job-e', status: 'closed', submitted_at: null, updated_at: '2026-11-02T00:00:00Z' }
   )
-  assert.equal((await findSubmittedDuplicate(db, USER_ID, { jobId: 'x', company: 'Bukalapak' }))?.applicationId, 'app-d')
-  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'x', company: 'Tokopedia' }), null)
+  assert.equal((await findSubmittedDuplicate(db, USER_ID, { jobId: 'x', company: 'Bukalapak', jobTitle: 'QA' }))?.applicationId, 'app-d')
+  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'x', company: 'Tokopedia', jobTitle: 'QA' }), null)
 })
 
 test('findSubmittedDuplicate: nama perusahaan kosong tidak pernah cocok dengan perusahaan lain', async () => {
   const { db, tables } = guardDb()
-  tables.jobs.push({ id: 'job-n', company: '' })
+  tables.jobs.push({ id: 'job-n', company: '', title: 'QA' })
   tables.ai_applications.push({ id: 'app-n', user_id: USER_ID, job_id: 'job-n', status: 'submitted', submitted_at: '2026-11-23T00:00:00Z', updated_at: '2026-11-23T00:00:00Z' })
-  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-x', company: '' }), null)
-  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-x', company: null }), null)
+  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-x', company: '', jobTitle: 'QA' }), null)
+  assert.equal(await findSubmittedDuplicate(db, USER_ID, { jobId: 'job-x', company: null, jobTitle: 'QA' }), null)
 })
 
 test('findSubmittedDuplicate: galat database dilempar sebagai DuplicateCheckError (fail closed)', async () => {
   const { db } = makeExtensionTestDb({}, { failTables: { ai_applications: { code: 'XX000', message: 'boom' } } })
-  await assert.rejects(() => findSubmittedDuplicate(db, USER_ID, { jobId: 'j', company: 'Acme' }), DuplicateCheckError)
+  await assert.rejects(() => findSubmittedDuplicate(db, USER_ID, { jobId: 'j', company: 'Acme', jobTitle: 'Backend' }), DuplicateCheckError)
   const second = makeExtensionTestDb(
     { ai_applications: [{ id: 'a', user_id: USER_ID, job_id: 'j1', status: 'submitted', updated_at: '2026-11-01T00:00:00Z' }] },
     { failTables: { jobs: { code: 'XX000', message: 'boom' } } }
   )
-  await assert.rejects(() => findSubmittedDuplicate(second.db, USER_ID, { jobId: 'j2', company: 'Acme' }), DuplicateCheckError)
+  await assert.rejects(() => findSubmittedDuplicate(second.db, USER_ID, { jobId: 'j2', company: 'Acme', jobTitle: 'Backend' }), DuplicateCheckError)
 })
 
 // ---- authorize-submit ------------------------------------------------------------------------------------
@@ -218,11 +246,28 @@ test('authorize-submit: lowongan yang sama sudah terkirim di baris lain = 409 al
   assert.equal(store.tables.approval_submit_claims.length, 0, 'penolakan terjadi sebelum klaim diambil')
 })
 
-test('authorize-submit: perusahaan yang sama pada lowongan lain (nama beda penulisan) = 409 already_applied', async () => {
+test('authorize-submit (UAT-065): perusahaan yang sama pada posisi berbeda diizinkan, klaim diambil', async () => {
   const { store, authorize } = await authorizeSetup({
     ai_applications: [
       { id: 'app-1', user_id: USER_ID, job_id: 'job-1', status: 'draft' },
       { id: 'app-old', user_id: USER_ID, job_id: 'job-2', status: 'follow_up', submitted_at: '2026-11-18T03:00:00Z', updated_at: '2026-11-22T03:00:00Z' },
+    ],
+  })
+  const res = await authorize()
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().authorized, true)
+  assert.equal(store.tables.approval_submit_claims.length, 1)
+})
+
+test('authorize-submit (UAT-065): posisi sama di perusahaan sama (baris jobs kembar beda id) = 409 already_applied', async () => {
+  const { store, authorize } = await authorizeSetup({
+    jobs: [
+      { id: 'job-1', platform_source: 'kalibrr', title: 'Backend Engineer', company: 'Acme', external_url: 'https://www.kalibrr.com/c/acme/jobs/1' },
+      { id: 'job-2-dup', platform_source: 'kalibrr', title: 'Backend Engineer', company: 'Acme Inc.', external_url: 'https://www.kalibrr.com/c/acme/jobs/2' },
+    ],
+    ai_applications: [
+      { id: 'app-1', user_id: USER_ID, job_id: 'job-1', status: 'draft' },
+      { id: 'app-old', user_id: USER_ID, job_id: 'job-2-dup', status: 'follow_up', submitted_at: '2026-11-18T03:00:00Z', updated_at: '2026-11-22T03:00:00Z' },
     ],
   })
   const res = await authorize()
@@ -296,20 +341,28 @@ const A_APP_OLD = '33333333-3333-4333-8333-333333333334'
 const A_APPROVAL = '44444444-4444-4444-8444-444444444444'
 const A_FUTURE = new Date(Date.now() + 3_600_000).toISOString()
 
-async function approveWith(oldCompany: string, oldStatus: string, jobPlatform = 'greenhouse') {
+async function approveWith(
+  oldCompany: string,
+  oldStatus: string,
+  opts: { jobPlatform?: string; oldTitle?: string; newTitle?: string; newCompany?: string; sameJobId?: boolean } = {}
+) {
+  const jobPlatform = opts.jobPlatform ?? 'greenhouse'
+  const newTitle = opts.newTitle ?? 'Backend Engineer'
+  const newCompany = opts.newCompany ?? 'GoTo Group'
+  const oldTitle = opts.oldTitle ?? 'Data Engineer'
   const db = new FakeDb({
     jobs: [
-      { id: A_JOB, title: 'Backend Engineer', company: 'GoTo Group', platform_source: jobPlatform, external_url: 'https://boards.greenhouse.io/goto/jobs/1', description: 'Apply' },
-      { id: A_JOB_OLD, title: 'Data Engineer', company: oldCompany, platform_source: 'greenhouse', external_url: 'https://boards.greenhouse.io/x/jobs/2', description: 'Apply' },
+      { id: A_JOB, title: newTitle, company: newCompany, platform_source: jobPlatform, external_url: 'https://boards.greenhouse.io/goto/jobs/1', description: 'Apply' },
+      { id: A_JOB_OLD, title: oldTitle, company: oldCompany, platform_source: 'greenhouse', external_url: 'https://boards.greenhouse.io/x/jobs/2', description: 'Apply' },
     ],
     ai_applications: [
       { id: A_APP, user_id: A_USER, job_id: A_JOB, status: 'ready', cover_letter: 'Surat' },
-      { id: A_APP_OLD, user_id: A_USER, job_id: A_JOB_OLD, status: oldStatus, submitted_at: '2026-11-15T03:00:00Z', updated_at: '2026-11-15T03:00:00Z' },
+      { id: A_APP_OLD, user_id: A_USER, job_id: opts.sameJobId ? A_JOB : A_JOB_OLD, status: oldStatus, submitted_at: '2026-11-15T03:00:00Z', updated_at: '2026-11-15T03:00:00Z' },
     ],
     approval_requests: [
       {
-        id: A_APPROVAL, user_id: A_USER, job_id: A_JOB, application_id: A_APP, job_title: 'Backend Engineer',
-        company: 'GoTo Group', platform: jobPlatform, cover_letter: 'Surat', status: 'pending', expires_at: A_FUTURE,
+        id: A_APPROVAL, user_id: A_USER, job_id: A_JOB, application_id: A_APP, job_title: newTitle,
+        company: newCompany, platform: jobPlatform, cover_letter: 'Surat', status: 'pending', expires_at: A_FUTURE,
       },
     ],
   })
@@ -326,13 +379,25 @@ async function approveWith(oldCompany: string, oldStatus: string, jobPlatform = 
   return { res, db, queued }
 }
 
-test('approve: perusahaan yang sama sudah dilamar = 409 already_applied, persetujuan tetap pending dan tidak diantrekan', async () => {
-  const { res, db, queued } = await approveWith('GoToGroup', 'submitted')
+test('approve (UAT-065): posisi sama di perusahaan sama sudah dilamar = 409 already_applied, persetujuan tetap pending dan tidak diantrekan', async () => {
+  const { res, db, queued } = await approveWith('GoToGroup', 'submitted', { oldTitle: 'Backend Engineer' })
   assert.equal(res.statusCode, 409)
   assert.equal(res.json().code, 'already_applied')
   assert.match(res.json().error, /^Kamu sudah mengirim lamaran ke GoTo Group pada 15 November 2026\. Lamaran tidak dikirim lagi agar tidak dobel\.$/)
   assert.equal(db.rows('approval_requests')[0].status, 'pending')
   assert.deepEqual(queued, [])
+})
+
+test('approve (UAT-065 fixture nyata Manatal): posisi berbeda di perusahaan sama (Team Online IT Tester vs Java Developer) disetujui dan masuk antrean', async () => {
+  const { res, db, queued } = await approveWith('Team Online', 'submitted', {
+    jobPlatform: 'manatal',
+    oldTitle: 'IT Tester (Yogyakarta) - DM division',
+    newTitle: 'Java Developer',
+    newCompany: 'Team Online',
+  })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(queued, ['worker'])
+  assert.equal(db.rows('approval_requests')[0].status, 'approved')
 })
 
 test('approve: perusahaan lain atau lamaran lama masih draf = disetujui dan diantrekan seperti biasa', async () => {
@@ -341,7 +406,7 @@ test('approve: perusahaan lain atau lamaran lama masih draf = disetujui dan dian
   assert.deepEqual(other.queued, ['worker'])
   assert.equal(other.db.rows('approval_requests')[0].status, 'approved')
 
-  const draft = await approveWith('GoToGroup', 'draft')
+  const draft = await approveWith('GoToGroup', 'draft', { oldTitle: 'Backend Engineer' })
   assert.equal(draft.res.statusCode, 200)
   assert.deepEqual(draft.queued, ['worker'])
 })

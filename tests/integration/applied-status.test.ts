@@ -100,15 +100,28 @@ test('data per pengguna: pengguna B tidak melihat lamaran, draf, atau persetujua
   assert.equal(b.body.statuses[J('d')].sent.kind, 'same_job')
 })
 
-test('penanda dan penjaga searah: lowongan yang ditandai diblokir memang ditolak Setujui (409 already_applied)', async () => {
-  // amarbank ditandai blocks_apply + pending_approval; Setujui pada persetujuan itu ditolak penjaga dengan pesan Amar Bank.
+test('penanda dan penjaga searah (UAT-065): beda posisi di perusahaan sama (amarbank) tidak diblokir dan Setujui berhasil; posisi sama tetap 409', async () => {
+  // amarbank (Senior Product Owner) berbeda posisi dari Amar Bank yang pernah dilamar -> tidak diblokir, Setujui 200.
   const marked = (await status([J('2')])).body.statuses[J('2')]
-  assert.equal(marked.blocks_apply, true)
-  const approve = await api('POST', `/api/approvals/${marked.in_progress.approval_id}/approve`, { body: {} })
-  assert.equal(approve.status, 409, approve.text)
-  assert.equal(approve.body.code, 'already_applied')
-  assert.match(approve.body.error, /Kamu sudah mengirim lamaran ke amarbank pada 29 November 2026/)
-  assert.equal(fake.rows('automation_queue').length, 0)
+  assert.equal(marked.sent.kind, 'same_company')
+  assert.equal(marked.blocks_apply, false)
+  const approveDiff = await api('POST', `/api/approvals/${marked.in_progress.approval_id}/approve`, { body: {} })
+  assert.equal(approveDiff.status, 200, approveDiff.text)
+  assert.equal(fake.rows('automation_queue').length, 1)
+
+  // Lowongan yang sama (Insider One J('6')) tetap diblokir 409 already_applied saat Setujui.
+  const sameApprovalId = '30000000-0000-4000-8000-000000000066'
+  fake.seed('approval_requests', {
+    id: sameApprovalId, user_id: USER_A.id, job_id: J('6'), application_id: '20000000-0000-4000-8000-000000000066',
+    job_title: 'Software Engineer - (AI Native)', company: 'Insider One', platform: 'lever',
+    cover_letter: 'Surat uji', status: 'pending', expires_at: future(),
+  })
+  const markedSame = (await status([J('6')])).body.statuses[J('6')]
+  assert.equal(markedSame.blocks_apply, true)
+  const approveSame = await api('POST', `/api/approvals/${sameApprovalId}/approve`, { body: {} })
+  assert.equal(approveSame.status, 409, approveSame.text)
+  assert.equal(approveSame.body.code, 'already_applied')
+  assert.equal(fake.rows('automation_queue').length, 1)
 })
 
 test('kueri dibatch di HTTP sungguhan: 200 lowongan tetap hanya segelintir kueri, tanpa satu pun yang ditolak skema', async () => {

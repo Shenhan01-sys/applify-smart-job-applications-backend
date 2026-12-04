@@ -589,12 +589,16 @@ export async function approvalRoutes(
     // Lapisan kedua kepemilikan lowongan privat: baris approval_requests bisa dimasukkan klien langsung lewat RLS
     // ("approval_requests insert pending"), tanpa melewati pemeriksaan di POST /api/approvals. Persetujuan untuk lowongan
     // privat milik orang lain tidak boleh disetujui, jadi tidak pernah masuk antrean worker atau ekstensi.
+    let approvalJobTitle: string | null = typeof requestData.job_title === 'string' ? requestData.job_title : null
+    let approvalCompany: string | null = typeof requestData.company === 'string' ? requestData.company : null
     {
-      const { data: jobRow, error: jobErr } = await selectJobWithVisibility(db, String(requestData.job_id), 'id')
+      const { data: jobRow, error: jobErr } = await selectJobWithVisibility(db, String(requestData.job_id), 'id, title, company')
       if (jobErr) return failServer(request, reply, jobErr)
       if (jobRow && !isJobAccessibleToUser(jobRow, userId)) {
         return reply.status(404).send({ error: 'Job not found' })
       }
+      if (typeof (jobRow as any)?.title === 'string' && (jobRow as any).title.trim()) approvalJobTitle = (jobRow as any).title
+      if (typeof (jobRow as any)?.company === 'string' && (jobRow as any).company.trim()) approvalCompany = (jobRow as any).company
     }
 
     // Cover letter hasil edit pengguna di layar review = versi yang disetujui.
@@ -611,13 +615,15 @@ export async function approvalRoutes(
     // baris approved selalu memakai aturan yang sama.
     const dispatchTarget: ApprovalDispatchTarget = await decideApprovalDispatch(db, userId, String(requestData.job_id))
 
-    // Lamaran ganda: persetujuan yang masuk antrean worker atau ekstensi = izin kirim sungguhan. Bila pengguna sudah
-    // mengirim ke lowongan atau perusahaan yang sama, persetujuan ditolak dan tetap `pending` (bisa ditolak atau ditutup).
+    // STATUS UAT-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/duplicate-application-guard.test.ts) | E2E BELUM
+    // Lamaran ganda: persetujuan yang masuk antrean worker atau ekstensi = izin kirim sungguhan. Hanya memblokir jika
+    // pengguna sudah mengirim ke lowongan/posisi yang sama (posisi berbeda di perusahaan sama diperbolehkan).
     if (dispatchTarget === 'worker' || dispatchTarget === 'extension') {
       try {
         const duplicate = await findSubmittedDuplicate(db, userId, {
           jobId: String(requestData.job_id),
-          company: typeof requestData.company === 'string' ? requestData.company : null,
+          company: approvalCompany,
+          jobTitle: approvalJobTitle,
           excludeApplicationId: requestData.application_id ?? null,
         })
         if (duplicate) {

@@ -1,21 +1,24 @@
 import type { GuardDb } from './queue-guard.js'
 
 /**
- * Penjaga lamaran ganda: satu pengguna tidak boleh mengirim dua lamaran ke lowongan yang sama atau ke perusahaan
- * yang sama. Dipakai di titik backend yang mengizinkan kirim sungguhan (`authorize-submit` ekstensi dan
- * `POST /api/approvals/:id/approve`). Sumber kebenarannya baris `ai_applications` milik pengguna yang sudah berstatus
+ * Penjaga lamaran ganda: satu pengguna tidak boleh mengirim dua lamaran ke lowongan/posisi yang sama
+ * (baik berdasarkan `job_id` yang sama, maupun kombinasi perusahaan + judul posisi yang dinormalkan sama).
+ * Posisi yang berbeda di perusahaan yang sama DIPERBOLEHKAN (REQ-072 / UAT-065, keputusan Hans 4 Des 2026).
+ * Dipakai di titik backend yang mengizinkan kirim sungguhan (`authorize-submit` ekstensi, `POST /api/approvals/:id/approve`,
+ * `rerun`, dan `extension-consent`). Sumber kebenarannya baris `ai_applications` milik pengguna yang sudah berstatus
  * terkirim, bukan log, supaya lamaran yang ditandai terkirim manual ikut terhitung.
  *
  * Aturan:
  *   1. Status yang dihitung terkirim: `submitted`, `follow_up`, `responded`, dan `closed` yang punya `submitted_at`
  *      (sama dengan hitungan dashboard di FE). `draft` dan `ready` tidak dihitung.
- *   2. Lowongan sama = `job_id` sama. Perusahaan sama = nama yang dinormalkan sama (`normalizeCompanyName`).
+ *   2. Lowongan/posisi sama = `job_id` sama, ATAU (`normalizeCompanyName` sama DAN `normalizeJobTitle` sama).
+ *      Posisi berbeda di perusahaan yang sama TIDAK memblokir kirim (`matchSentSameCompany` hanya untuk info di `/jobs`).
  *   3. Baris `ai_applications` milik persetujuan yang sedang diperiksa dikecualikan.
  *   4. Galat database menolak kirim (fail closed), seperti pemeriksaan kuota.
  *
- * Pembacaan data dan pencocokan dipisah menjadi `loadSentApplications`, `loadSentJobInfo`, `matchSentSameJob`, dan
- * `matchSentSameCompany`, supaya penanda "sudah dilamar" di /jobs (`services/applied-status.ts`) memakai aturan dan data yang
- * sama persis, untuk banyak lowongan sekaligus, tanpa aturan kedua.
+ * Pembacaan data dan pencocokan dipisah menjadi `loadSentApplications`, `loadSentJobInfo`, `matchSentSameJob`,
+ * `matchSentSamePosition`, dan `matchSentSameCompany`, supaya penanda "sudah dilamar" di /jobs (`services/applied-status.ts`)
+ * memakai aturan dan data yang sama persis, untuk banyak lowongan sekaligus, tanpa aturan kedua.
  */
 
 /** Status yang pasti berarti lamaran sudah terkirim. `closed` dihitung hanya bila `submitted_at` terisi. */
@@ -59,6 +62,21 @@ export function normalizeCompanyName(raw: unknown): string {
   return out || compactAll
 }
 
+// STATUS UAT-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/duplicate-application-guard.test.ts, tests/applied-status.test.ts, tests/rerun-consent-duplicate.test.ts, tests/integration/applied-status.test.ts) | E2E BELUM
+/**
+ * Samakan penulisan judul posisi untuk deteksi lowongan kembar antar baris `jobs`: huruf kecil, tanpa aksen,
+ * tanda baca menjadi spasi tunggal. Kosong berarti judul tidak bisa dibandingkan.
+ */
+export function normalizeJobTitle(raw: unknown): string {
+  if (typeof raw !== 'string') return ''
+  return raw
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
 export interface DuplicateApplicationMatch {
   kind: 'same_job' | 'same_company'
   applicationId: string
@@ -72,6 +90,8 @@ export interface DuplicateApplicationMatch {
 export interface DuplicateCheckInput {
   jobId: string | null | undefined
   company: string | null | undefined
+  /** Judul posisi yang akan dilamar; dipakai mendeteksi baris lowongan kembar di perusahaan yang sama. */
+  jobTitle?: string | null | undefined
   /** `ai_applications.id` milik persetujuan yang sedang diperiksa; tidak dihitung sebagai ganda. */
   excludeApplicationId?: string | null
 }
@@ -147,9 +167,39 @@ export function matchSentSameJob(rows: readonly SentRow[], jobId: string | null 
   return { kind: 'same_job', applicationId: String(sameJob.id), jobId: String(sameJob.job_id), company: null, submittedAt: whenOf(sameJob) }
 }
 
+// STATUS UAT-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/duplicate-application-guard.test.ts, tests/applied-status.test.ts, tests/rerun-consent-duplicate.test.ts, tests/integration/applied-status.test.ts) | E2E BELUM
 /**
- * Perusahaan sama: nama yang dinormalkan (`normalizeCompanyName`) sama dengan nama lowongan yang sudah dilamar. `rows` sudah
- * terurut dari yang terbaru, jadi kecocokan pertama = lamaran terakhir ke perusahaan itu. Murni, tanpa database.
+ * Posisi sama pada baris `jobs` lain (mis. lowongan yang sama ter-scrape dua kali): nama perusahaan yang dinormalkan
+ * sama DAN judul posisi yang dinormalkan sama. Posisi berbeda di perusahaan sama tidak cocok. Murni, tanpa database.
+ */
+export function matchSentSamePosition(
+  rows: readonly SentRow[],
+  info: SentJobInfo,
+  company: string | null | undefined,
+  jobTitle: string | null | undefined
+): DuplicateApplicationMatch | null {
+  const wantedCompany = normalizeCompanyName(company)
+  const wantedTitle = normalizeJobTitle(jobTitle)
+  if (!wantedCompany || !wantedTitle) return null
+  for (const r of rows) {
+    const known = info.get(String(r.job_id))
+    if (known && normalizeCompanyName(known.company) === wantedCompany && normalizeJobTitle(known.title) === wantedTitle) {
+      return {
+        kind: 'same_job',
+        applicationId: String(r.id),
+        jobId: String(r.job_id),
+        company: known.company,
+        submittedAt: whenOf(r),
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Perusahaan sama (untuk penanda informatif di /jobs, BUKAN pemblokir kirim): nama yang dinormalkan
+ * (`normalizeCompanyName`) sama dengan nama lowongan yang sudah dilamar. `rows` sudah terurut dari yang terbaru,
+ * jadi kecocokan pertama = lamaran terakhir ke perusahaan itu. Murni, tanpa database.
  */
 export function matchSentSameCompany(
   rows: readonly SentRow[],
@@ -174,8 +224,10 @@ export function matchSentSameCompany(
   return null
 }
 
+// STATUS UAT-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/duplicate-application-guard.test.ts, tests/applied-status.test.ts, tests/rerun-consent-duplicate.test.ts, tests/integration/applied-status.test.ts) | E2E BELUM
 /**
- * Cari lamaran terkirim milik pengguna untuk lowongan atau perusahaan yang sama. Lowongan sama didahulukan.
+ * Cari lamaran terkirim milik pengguna untuk lowongan atau posisi yang sama (`job_id` sama, atau perusahaan + judul
+ * posisi yang dinormalkan sama). Posisi berbeda di perusahaan yang sama diizinkan (mengembalikan null).
  * Melempar `DuplicateCheckError` bila database gagal dibaca (pemanggil menolak kirim).
  */
 export async function findSubmittedDuplicate(
@@ -184,17 +236,18 @@ export async function findSubmittedDuplicate(
   input: DuplicateCheckInput
 ): Promise<DuplicateApplicationMatch | null> {
   const jobId = input.jobId ? String(input.jobId) : ''
-  const wanted = normalizeCompanyName(input.company)
-  if (!jobId && !wanted) return null
+  const wantedCompany = normalizeCompanyName(input.company)
+  const wantedTitle = normalizeJobTitle(input.jobTitle)
+  if (!jobId && (!wantedCompany || !wantedTitle)) return null
 
   const rows = await loadSentApplications(db, userId, input.excludeApplicationId)
   if (rows.length === 0) return null
 
   const sameJob = matchSentSameJob(rows, jobId)
   if (sameJob) return { ...sameJob, company: input.company ?? null }
-  if (!wanted) return null
+  if (!wantedCompany || !wantedTitle) return null
 
-  return matchSentSameCompany(rows, await loadSentJobInfo(db, rows), input.company)
+  return matchSentSamePosition(rows, await loadSentJobInfo(db, rows), input.company, input.jobTitle)
 }
 
 const MONTHS_ID = [
@@ -224,6 +277,7 @@ export interface ApprovalDuplicateRef {
   job_id?: string | null
   application_id?: string | null
   company?: string | null
+  job_title?: string | null
 }
 
 export interface DuplicateReply {
@@ -231,10 +285,11 @@ export interface DuplicateReply {
   body: { error: string; code: string }
 }
 
+// STATUS UAT-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/duplicate-application-guard.test.ts, tests/rerun-consent-duplicate.test.ts) | E2E BELUM
 /**
  * Pemeriksaan lamaran ganda untuk persetujuan yang SUDAH disetujui dan akan diantrekan lagi (`rerun` dan
  * `extension-consent`), dengan aturan yang sama seperti `approve` dan `authorize-submit`. Mengembalikan jawaban 409
- * `already_applied` bila pengguna sudah mengirim ke lowongan atau perusahaan yang sama, atau 500 `duplicate_check_failed`
+ * `already_applied` bila pengguna sudah mengirim ke lowongan/posisi yang sama, atau 500 `duplicate_check_failed`
  * bila database gagal dibaca (fail closed: tidak ada yang diantrekan). Null berarti boleh lanjut.
  */
 export async function duplicateReplyForApproval(
@@ -245,14 +300,17 @@ export async function duplicateReplyForApproval(
   try {
     const jobId = approval.job_id ? String(approval.job_id) : ''
     let company = typeof approval.company === 'string' ? approval.company : null
+    let jobTitle = typeof approval.job_title === 'string' ? approval.job_title : null
     if (jobId) {
-      const { data: job, error } = await db.from('jobs').select('id, company').eq('id', jobId).maybeSingle()
+      const { data: job, error } = await db.from('jobs').select('id, company, title').eq('id', jobId).maybeSingle()
       if (error) throw new DuplicateCheckError(`jobs lookup failed: ${error.message ?? error.code ?? 'unknown'}`)
       if (typeof job?.company === 'string' && job.company.trim()) company = job.company
+      if (typeof job?.title === 'string' && job.title.trim()) jobTitle = job.title
     }
     const duplicate = await findSubmittedDuplicate(db, userId, {
       jobId: jobId || null,
       company,
+      jobTitle,
       excludeApplicationId: approval.application_id ?? null,
     })
     if (duplicate) {

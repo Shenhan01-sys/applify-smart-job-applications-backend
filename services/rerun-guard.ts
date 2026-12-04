@@ -91,14 +91,14 @@ export async function fetchRerunFacts(
 ): Promise<RerunFacts> {
   let appRes = await db
     .from('approval_requests')
-    .select('id, user_id, job_id, application_id, company, status, expires_at, apply_channel')
+    .select('id, user_id, job_id, application_id, job_title, company, status, expires_at, apply_channel')
     .eq('id', approvalId)
     .eq('user_id', userId)
     .maybeSingle()
   if (appRes.error && (appRes.error.code === '42703' || appRes.error.code === 'PGRST204' || /apply_channel/i.test(String(appRes.error.message ?? '')))) {
     appRes = await db
       .from('approval_requests')
-      .select('id, user_id, job_id, application_id, company, status, expires_at')
+      .select('id, user_id, job_id, application_id, job_title, company, status, expires_at')
       .eq('id', approvalId)
       .eq('user_id', userId)
       .maybeSingle()
