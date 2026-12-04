@@ -1,0 +1,126 @@
+{
+  "_catatan": [
+    "Data nyata untuk tes relevansi pencarian (REQ-071 gelombang 2, UAT-003 dan UAT-022), diambil 4 Des 2026.",
+    "portal_qa_intern: hasil langsung GET ke API publik Dealls dan Kalibrr untuk kata kunci 'QA intern', lokasi Indonesia, halaman 1. Judul dan perusahaan dipotong 60 dan 25 karakter oleh skrip pengambil. JobStreet menjawab HTTP 403 dari mesin pengembang, jadi tidak ada datanya. Dealls memakai pencarian per kata (keywordMode tokens) karena kueri utuh kosong; Kalibrr menjawab mode full.",
+    "db_qa: baris tabel jobs (SELECT saja) yang judulnya memuat QA, quality assurance, tester, test engineer, SDET atau quality control. Hanya kolom lowongan publik; tanpa data pengguna.",
+    "profiles: profil responden nyata dengan identitas dibuang. Hanya jabatan sekarang dan urutan skill menurut tingkat kemahiran (kunci: hash pendek acak). Nama proyek pada jabatan disingkat."
+  ],
+  "portal_qa_intern": {
+    "dealls": {
+      "mode": "tokens",
+      "jobs": [
+        { "t": "Quality Assurance (QA) Internship", "c": "PT Metrodata Electronics", "l": "Jakarta, Indonesia" },
+        { "t": "QA Engineer [Internship for maternity leave]", "c": "PT Artra Intra Teknologi", "l": "Indonesia, Remote" },
+        { "t": "QA Automation Playwright (Surabaya)", "c": "PT Sentra Vidya Utama (SE", "l": "Surabaya, Indonesia" },
+        { "t": "Quality Assurance (QA) Officer (Makassar)", "c": "Universitas Ciputra", "l": "Makassar, Indonesia" },
+        { "t": "QA - Lead Engineering (Automation)", "c": "INDODAX", "l": "Jakarta Selatan, Indonesia" },
+        { "t": "E-Learning Developer/Designer Intern (Educational Technology", "c": "Sinar Mas Agribusiness an", "l": "Jakarta Pusat, Indonesia" },
+        { "t": "Business Development (Internship)", "c": "PT Bank Digital BCA (BCA", "l": "Jakarta Pusat, Indonesia" },
+        { "t": "Legal (Internship)", "c": "PT Bank Digital BCA (BCA", "l": "Jakarta Pusat, Indonesia" },
+        { "t": "FA Staff", "c": "PT Akasha Wira Internatio", "l": "Jakarta Selatan, Indonesia" },
+        { "t": "Project Management Officer Intern", "c": "FIT HUB", "l": "Indonesia, Indonesia" },
+        { "t": "Content Creator", "c": "PT Akasha Wira Internatio", "l": "Jakarta Selatan, Indonesia" },
+        { "t": "Treasury & Document Control Intern", "c": "Sinar Mas Agribusiness an", "l": "Jakarta Pusat, Indonesia" },
+        { "t": "Senior Recruitment Specialist", "c": "PT FCL Internasional Indo", "l": "Jakarta Barat, Indonesia" },
+        { "t": "Content Creator UGC Intern", "c": "FACETOLOGY", "l": "Jakarta Selatan, Indonesia" },
+        { "t": "Legal Intern", "c": "FIT HUB", "l": "Jakarta Selatan, Indonesia" },
+        { "t": "Legal Specialist", "c": "PT FCL Internasional Indo", "l": "Jakarta Barat, Indonesia" },
+        { "t": "Key Account Intern", "c": "SIRCLO", "l": "Tangerang, Indonesia" },
+        { "t": "Vidio Shopping Affiliate Partnership Intern", "c": "Vidio", "l": "Jakarta Pusat, Indonesia" },
+        { "t": "HR Staff", "c": "PT Akasha Wira Internatio", "l": "Jakarta Selatan, Indonesia" },
+        { "t": "Video Editor Intern", "c": "Nexora Media Utama", "l": "Bogor Regency, Indonesia" },
+        { "t": "Maintenance Intern (Mechanical/Automotive Engineering)", "c": "Sinar Mas Agribusiness an", "l": "Jakarta Pusat, Indonesia" },
+        { "t": "IT Internship - Jakarta", "c": "PT Kalventis Sinergi Farm", "l": "Jakarta, Indonesia" },
+        { "t": "Finance & Accounting Internship", "c": "PT.Enseval Putera Megatra", "l": "Jakarta Timur, Indonesia" },
+        { "t": "Senior Cloud Security Engineer", "c": "PT Lawencon Internasional", "l": "Jakarta Selatan, Indonesia" },
+        { "t": "International Business Executive", "c": "PT Ultra Sakti", "l": "Jakarta Utara, Indonesia" },
+        { "t": "Copywriter Intern", "c": "SIRCLO", "l": "Tangerang Selatan, Indonesia" },
+        { "t": "Human Resources Intern", "c": "Triputra Visi Energi (TRI", "l": "Jakarta, Indonesia" },
+        { "t": "Project Ops Internship", "c": "Vidio", "l": "Jakarta, Indonesia" },
+        { "t": "Graphic Designer Intern (Emtek Digital)", "c": "Vidio", "l": "Jakarta Pusat, Indonesia" }
+      ]
+    },
+    "kalibrr": {
+      "mode": "full",
+      "jobs": [
+        { "t": "QA Tester", "c": "Accord Innovations Indone", "l": "South Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Jr. QA Manual", "c": "PT Adi Data Informatika", "l": "Central Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "QA Engineer Automation", "c": "PT BFI Finance Indonesia", "l": "Tangerang, Banten, Indonesia" },
+        { "t": "QA Engineer (INA)", "c": "VLink Inc", "l": "Jakarta Selatan, DKI Jakarta, Indonesia" },
+        { "t": "QA Tester Project", "c": "PT Aneka Search Indonesia", "l": "South Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "QA Engineer Performance & Automation", "c": "PT Akhdani Reka Solusi", "l": "Central Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Accounting Intern", "c": "Odoo", "l": "Tangerang, Banten, Indonesia" },
+        { "t": "QA Engineer Webdriver io", "c": "Dans Multi Pro", "l": "South Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "QA Payroll Integration System", "c": "PT. Indocyber Global Tekn", "l": "South Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Designer Intern", "c": "Asuransi Astra", "l": "South Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Recruitment Intern", "c": "PT BCA Finance", "l": "South Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Compliance Intern", "c": "PT Bank OCBC NISP, Tbk", "l": "Central Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "QA Manual Junior Banking (ASAP)", "c": "Code.id", "l": "South Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Software Quality Assurance (QA) Engineer", "c": "PT. Siaga Abdi Utama", "l": "Central Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Graphic Design Intern", "c": "PT Indonesia Fintopia Tec", "l": "South Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Campaign Operations Intern", "c": "Astro Technologies Indone", "l": "West Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Talent Acquisition Intern", "c": "PT Sapta Tunas Teknologi", "l": "Central Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Solution Analyst Intern", "c": "Kompas Gramedia", "l": "West Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "UI/UX Designer - Intern", "c": "Asuransi Astra", "l": "South Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Internal Audit", "c": "Hino Finance Indonesia", "l": "Jakarta Timur, DKI Jakarta, Indonesia" },
+        { "t": "Internal Audit Supervisor", "c": "PT Impack Pratama Industr", "l": "North Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Internal Audit Manager", "c": "PT Indonesia Fintopia Tec", "l": "South Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Junior Tester Automation", "c": "PT Adi Data Informatika", "l": "Jakarta Barat, DKI Jakarta, Indonesia" },
+        { "t": "Fullstack Developer Project", "c": "PT Aneka Search Indonesia", "l": "South Jakarta, DKI Jakarta, Indonesia" },
+        { "t": "Quality Assurance", "c": "PT. Indocyber Global Tekn", "l": "South Jakarta, DKI Jakarta, Indonesia" }
+      ]
+    }
+  },
+  "db_qa": [
+    { "p": "lever", "t": "Web/App Test Engineer", "c": "Binance", "l": "Hong Kong", "w": "remote" },
+    { "p": "greenhouse", "t": "Software Quality Assurance Engineer", "c": "Stripe", "l": "Taipei,Taiwan", "w": "on-site" },
+    { "p": "greenhouse", "t": "Senior Software Engineer, Mobile QA", "c": "Coinbase", "l": "Remote - USA", "w": "remote" },
+    { "p": "greenhouse", "t": "Test Engineer", "c": "Bybit", "l": "Hong Kong SAR; Kuala Lumpur, Malaysia", "w": "on-site" },
+    { "p": "greenhouse", "t": "System Test Engineer II", "c": "Axon", "l": "Sterling, Virginia, United States", "w": "on-site" },
+    { "p": "greenhouse", "t": "Manufacturing Test Engineer II (Onsite)", "c": "Axon", "l": "Phoenix, Arizona, United States", "w": "on-site" },
+    { "p": "greenhouse", "t": "Field Operations Test Engineer II (Onsite)", "c": "Axon", "l": "Sterling, Virginia, United States", "w": "on-site" },
+    { "p": "greenhouse", "t": "Electrical Engineer II, RF Test Engineer", "c": "Axon", "l": "Scottsdale, Arizona, United States", "w": "on-site" },
+    { "p": "greenhouse", "t": "Senior QA Engineer, Axon 911", "c": "Axon", "l": "San Francisco, California, United States", "w": "on-site" },
+    { "p": "greenhouse", "t": "QA/DevOps Engineer", "c": "Discord", "l": "San Francisco Bay Area or Remote (U.S.)", "w": "remote" },
+    { "p": "greenhouse", "t": "Lead QA Engineer – EU | Mandarin & English Speaking", "c": "Bybit", "l": "Vienna, Austria", "w": "on-site" },
+    { "p": "greenhouse", "t": "Senior Software Development Engineer in Test", "c": "Fivetran", "l": "Bengaluru, Karnataka, India, APAC", "w": "on-site" },
+    { "p": "breezy", "t": "QA Engineer (SDE 2) - Merchant", "c": "Kredivo Group", "l": "Jakarta, ID, Indonesia", "w": "on-site" },
+    { "p": "manatal", "t": "IT Tester (Yogyakarta) - DM division", "c": "Team Online", "l": "Yogyakarta, Jogja, Indonesia", "w": "on-site" },
+    { "p": "manatal", "t": "Penetration Tester", "c": "Team Online", "l": "Jakarta, Jakarta, Indonesia", "w": "on-site" },
+    { "p": "smartrecruiters", "t": "Quality Assurance Operation", "c": "Cermati.com", "l": "Jakarta, Jakarta, Indonesia", "w": "on-site" },
+    { "p": "manatal", "t": "QA Automation (Project New CRM)", "c": "Team Online", "l": "South Tangerang, Banten, Indonesia", "w": "on-site" },
+    { "p": "manatal", "t": "IT Software Quality Assurance/Tester", "c": "Team Online", "l": "North Jakarta, Jakarta, Indonesia", "w": "on-site" },
+    { "p": "manatal", "t": "Quality Assurance Engineer", "c": "Mamikos", "l": "Remote", "w": "remote" },
+    { "p": "smartrecruiters", "t": "Software Engineer In Test Automation Testing (junior- senior level)", "c": "Cermati.com", "l": "Jakarta, Jakarta, Indonesia", "w": "on-site" },
+    { "p": "lever", "t": "Quality Control Collection", "c": "Amar Bank", "l": "Jakarta", "w": "on-site" },
+    { "p": "smartrecruiters", "t": "Software Quality Assurance  -  Manual Testing (Senior)", "c": "Cermati.com", "l": "Central Jakarta, Jakarta, Indonesia", "w": "on-site" },
+    { "p": "jobstreet", "t": "Red Team / Penetration Tester (Network & System) Staff", "c": "Indoprima Group", "l": "Surabaya, Jawa Timur", "w": "on-site" },
+    { "p": "jobstreet", "t": "Quality Control Staff Furniture Workshop", "c": "PT Dekoruma Inovasi Lestari", "l": "Surabaya, Jawa Timur", "w": "on-site" },
+    { "p": "jobstreet", "t": "QA Tester Intern", "c": "PT Brilliant Ecommerce Berjaya", "l": "Jakarta Selatan, Jakarta Raya", "w": "on-site" },
+    { "p": "dealls", "t": "Quality Assurance (QA) Internship", "c": "PT Metrodata Electronics Tbk", "l": "Jakarta, Indonesia", "w": "on-site" },
+    { "p": "jobstreet", "t": "SUPERVISOR QUALITY CONTROL", "c": "PT. Pandafood Kreasi Indonesia", "l": "Yogyakarta, DI Yogyakarta", "w": "on-site" },
+    { "p": "jobstreet", "t": "Quality Control (Proyek Konstruksi)", "c": "PT. SURYA GROUP YOGYAKARTA", "l": "Sleman, DI Yogyakarta", "w": "on-site" }
+  ],
+  "profiles": {
+    "ffc9b0": {
+      "current_title": "Staf Admin",
+      "skills": ["Canva", "Responsive Layout", "Figma", "HTML5", "CSS3", "React", "Visual Ethnography", "User-Centered Flow"]
+    },
+    "b3121b": {
+      "current_title": "Fullstack Developer (Magang) — ERP Dapur (program MBG)",
+      "skills": ["PostgreSQL", "Supabase", "perancangan ERD & normalisasi", "Row Level Security", "migrasi skema", "JavaScript", "fungsi RPC security definer", "MySQL"]
+    },
+    "0bce14": {
+      "current_title": "Keamanan Pengembang Sistem Deteksi Phishing",
+      "skills": ["Security Compliance", "Manajemen Risiko", "Pemahaman Dasar ISO 27001", "UU Pelindungan Data Pribadi (UU PDP)", "Python Programming", "Ethical Hacking", "Bug Bounty", "Manajemen Basis Data (MySQL)"]
+    },
+    "9aedf7": {
+      "current_title": "Data Analyst",
+      "skills": ["Pivot Table)", "SQL Dasar", "Microsoft Excel (Chart", "Python (Dasar)", "CSS (Dasar)", "Kepemimpinan & Koordinasi Tim", "HTML", "PHP (Dasar)"]
+    },
+    "4474ba": {
+      "current_title": "Human Resourecs",
+      "skills": ["Public speaking", "team work", "Microsoft Office", "dan problem solving", "dan CapCut", "Bahasa Indonesia dan Bahasa Inggris", "Google Workspace", "PORTOFOLIO"]
+    }
+  }
+}

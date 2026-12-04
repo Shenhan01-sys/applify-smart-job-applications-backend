@@ -46,21 +46,24 @@ const search = (db: FakeDb, over: Record<string, any> = {}) =>
   new AutomationService(db as any).searchJobs({ userId: 'u1', platforms: ['scoreboard'], location: 'any', ...over })
 
 test('searchJobs: skill profil dibaca dan jobs.match_score tersimpan (bulat 0-100)', async () => {
+  // Kata kunci dari Pengaturan Otomasi (mode relevance): portal tidak menyaring lowongan yang tidak cocok. Kata kunci ketikan
+  // (mode title) kini menyaring portal juga (UAT-022), lihat mcp/__tests__/search-relevance-g6.test.ts.
   const db = new FakeDb({
+    user_automation_settings: [{ user_id: 'u1', search_keywords: ['data analyst'] }],
     user_skills: [
       { user_id: 'u1', name: 'SQL' },
       { user_id: 'u1', name: 'Python' },
       { user_id: 'u2', name: 'Akuntansi' }, // milik pengguna lain: tidak dipakai
     ],
   })
-  const res = await search(db, { keywords: 'data analyst' })
+  const res = await search(db)
   assert.equal(res.ingest?.inserted, 3)
   const stored = Object.fromEntries(db.rows('jobs').map((r) => [r.external_url.split('/').pop(), r.match_score]))
   // p1: 2 token di judul (6) + SQL (2) + Python (2) = 10 dari 10 -> 100
   assert.equal(stored.p1, 100)
   // p2: 6 dari 10 -> 60 (kedua skill tidak disebut)
   assert.equal(stored.p2, 60)
-  // p3 lolos karena filter kata kunci hanya berlaku untuk ATS; tidak ada yang cocok -> 0, bukan null
+  // p3 lolos karena mode relevance tidak menyaring portal yang menjawab kueri utuh; tidak ada yang cocok -> 0, bukan null
   assert.equal(stored.p3, 0)
   assert.ok(db.rows('jobs').every((r) => Number.isInteger(r.match_score) && r.match_score >= 0 && r.match_score <= 100))
   // skor per pengguna juga ada di respons
@@ -141,7 +144,8 @@ test('deriveKeywordsFromProfile: skill bahasa tidak dipakai (log production: "In
     { name: 'Privy Wallet', proficiency_level: 3 },
     { name: 'LLM pipelines', proficiency_level: 3 },
   ]
-  assert.equal(deriveKeywordsFromProfile({ current_title: 'Web 3 Developer' }, skills), 'Web 3 Developer Web3 Privy Wallet LLM pipelines')
+  // Seri tingkat 3: "LLM pipelines" (teknologi yang dikenal) mendahului "Privy Wallet"; himpunan skill-nya sama dengan log production.
+  assert.equal(deriveKeywordsFromProfile({ current_title: 'Web 3 Developer' }, skills), 'Web 3 Developer Web3 LLM pipelines Privy Wallet')
 })
 
 test('searchJobs: kata kunci permintaan atau Pengaturan Otomasi menang atas profil', async () => {

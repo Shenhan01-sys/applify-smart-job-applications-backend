@@ -1,6 +1,6 @@
 import { mcpRegistry, BoardEntry } from './mcp-registry.js'
 import { JobPosting } from '../mcp/shared/types.js'
-import { DEFAULT_SEARCH_LOCATION, compareKeywordScore, keywordScore, mapWithConcurrency, matchScoreOf, matchesKeywords, matchesLocation, relevanceScore, type KeywordMode } from '../mcp/shared/utils.js'
+import { DEFAULT_SEARCH_LOCATION, compareKeywordScore, keywordScore, keywordTokens, mapWithConcurrency, matchScoreOf, matchesKeywords, matchesLocation, matchesPortalKeywords, relevanceScore, requiredKeywordTokens, splitLocations, type KeywordMode } from '../mcp/shared/utils.js'
 import { rankJobC1, type RankBreakdown } from './job-ranking.service.js'
 
 /**
@@ -86,6 +86,12 @@ export interface RankedJob extends JobPosting {
   keyword_score?: number
   /** True bila semua token kata kunci cocok (atau tanpa kata kunci). Lowongan seperti ini diurutkan paling atas. */
   keyword_all_matched?: boolean
+  /**
+   * Hanya terisi saat pengguna memilih "any" (tanpa penyaring lokasi): true bila lokasi lowongan berada di Indonesia atau remote
+   * yang tidak dibatasi ke negara lain, false bila di luar itu, null bila lokasinya kosong. Lowongan yang false diurutkan
+   * sesudah yang lain (lihat byKeywordThenRelevance); tidak ada yang dibuang.
+   */
+  location_eligible?: boolean | null
   matchedKeywords: string[]
   matchedSkills: string[]
 }
@@ -101,6 +107,26 @@ export interface SourceStat {
   ms: number
   /** True bila kueri utuh kosong di portal ini sehingga pencarian diulang per kata (lihat token-fallback.ts). */
   tokenFallback?: boolean
+  /** Lowongan yang lolos saringan kata kunci tetapi dibuang saringan lokasi (dasar petunjuk `location_filtered`). */
+  droppedByLocation?: number
+  /** Contoh lokasi lowongan yang dibuang saringan lokasi (paling banyak 4, tanpa duplikat). */
+  droppedLocationSamples?: string[]
+  /** Lowongan yang dibuang saringan kata kunci lokal (judul tidak memuat kata jabatan yang diketik). */
+  droppedByKeywords?: number
+}
+
+/**
+ * Petunjuk untuk pengguna saat hasilnya sedikit atau kosong, dihitung dari statistik penyaringan. Pesannya sudah berbahasa
+ * Indonesia dan siap ditampilkan; `code` untuk logika tampilan.
+ *  - location_filtered: ada lowongan yang cocok dengan kata kunci tetapi lokasinya di luar saringan.
+ *  - keywords_no_title_match: sumber mengirim lowongan, tetapi tidak satu pun memuat kata jabatan di judulnya.
+ */
+export interface SearchHint {
+  code: 'location_filtered' | 'keywords_no_title_match'
+  message: string
+  /** Jumlah lowongan yang terdampak (dibuang saringan lokasi atau kata kunci). */
+  count: number
+  samples?: string[]
 }
 
 export interface AggregateResult {
@@ -108,6 +134,8 @@ export interface AggregateResult {
   jobs: RankedJob[]
   total: number
   stats: SourceStat[]
+  /** Petunjuk cara melonggarkan pencarian bila hasilnya sedikit (kosong = tidak ada yang perlu disarankan). */
+  hints: SearchHint[]
   startedAt: string
   durationMs: number
 }
@@ -133,10 +161,11 @@ export const byRelevanceThenDate = (a: RankedJob, b: RankedJob) => {
 }
 
 /**
- * Urutan hasil pencarian: kecocokan kata kunci lebih dulu (cocok semua token, lalu skor judul > deskripsi),
- * baru urutan lama (skor C1, relevansi legacy, tanggal) sebagai penentu bila kecocokan kata kunci sama.
+ * Urutan hasil pencarian: lowongan yang bisa diambil dari Indonesia lebih dulu bila pengguna memilih "any" (location_eligible),
+ * lalu kecocokan kata kunci (cocok semua token, lalu skor judul > deskripsi), baru urutan lama (skor C1, relevansi legacy, tanggal) sebagai penentu bila kecocokan kata kunci sama.
  */
 export const byKeywordThenRelevance = (a: RankedJob, b: RankedJob) =>
+  Number(a.location_eligible === false) - Number(b.location_eligible === false) ||
   compareKeywordScore(
     { all: a.keyword_all_matched ?? true, score: a.keyword_score ?? 0 },
     { all: b.keyword_all_matched ?? true, score: b.keyword_score ?? 0 },
@@ -170,6 +199,52 @@ export function capPerBoard<T extends { board?: string }>(ranked: T[], limit: nu
     chosen.add(j)
   }
   return ranked.filter((j) => chosen.has(j))
+}
+
+// Ketikan lokasi yang berarti "remote": petunjuk tidak perlu menyarankan Remote lagi bila sudah dicoba.
+const REMOTE_TYPED = new Set(['remote', 'remote only', 'fully remote', 'wfh', 'work from home'])
+
+/** Sampai berapa hasil sebuah pencarian dianggap sedikit sehingga petunjuk pelonggaran layak ditampilkan. */
+export const FEW_RESULTS = 5
+
+/**
+ * Susun petunjuk dari statistik penyaringan per sumber (murni, bisa diuji tanpa jaringan). Hanya muncul bila hasil sedikit:
+ * pengguna yang sudah mendapat banyak lowongan tidak perlu diberi tahu tentang yang dibuang.
+ */
+export function buildSearchHints(input: { keywords: string; locFilter: string; jobsKept: number; stats: readonly SourceStat[] }): SearchHint[] {
+  const { keywords, locFilter, jobsKept, stats } = input
+  const hints: SearchHint[] = []
+  if (jobsKept >= FEW_RESULTS) return hints
+
+  const dropped = stats.reduce((n, s) => n + (s.droppedByLocation ?? 0), 0)
+  if (dropped > 0 && locFilter) {
+    const samples = [...new Set(stats.flatMap((s) => s.droppedLocationSamples ?? []))].slice(0, 4)
+    const isDefault = locFilter === DEFAULT_SEARCH_LOCATION
+    const scope = isDefault ? 'di Indonesia atau remote yang bisa diambil dari Indonesia' : `di lokasi "${locFilter}"`
+    const wantsRemote = splitLocations(locFilter).some((p) => REMOTE_TYPED.has(p))
+    const advice =
+      isDefault || wantsRemote
+        ? 'Ketik any di kolom lokasi untuk melihat semuanya.'
+        : 'Tambahkan Remote (mis. "' + locFilter + ', Remote") atau ketik any di kolom lokasi untuk melihat semuanya.'
+    hints.push({
+      code: 'location_filtered',
+      count: dropped,
+      samples,
+      message: `${dropped} lowongan cocok dengan kata kunci ditemukan, tetapi tidak ${scope}${samples.length ? ` (contoh: ${samples.join(' / ')})` : ''}. ${advice}`,
+    })
+  }
+
+  const fetched = stats.reduce((n, s) => n + s.fetched, 0)
+  const droppedByKeywords = stats.reduce((n, s) => n + (s.droppedByKeywords ?? 0), 0)
+  const role = requiredKeywordTokens(keywordTokens(keywords))
+  if (jobsKept === 0 && dropped === 0 && fetched > 0 && droppedByKeywords > 0 && role.length > 0) {
+    hints.push({
+      code: 'keywords_no_title_match',
+      count: droppedByKeywords,
+      message: `Sumber mengirim ${fetched} lowongan, tetapi tidak satu pun cocok dengan "${role.join(' ')}". Coba kata jabatan yang lebih umum, misalnya satu nama jabatan saja.`,
+    })
+  }
+  return hints
 }
 
 export async function aggregateJobs(params: AggregateParams): Promise<AggregateResult> {
@@ -212,6 +287,10 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
       ms: 0,
     }
     const raw: JobPosting[] = []
+    // Klien ATS menyaring lokasi sendiri (di daftar ringan, sebelum mengunduh deskripsi) dan melaporkan berapa lowongan yang cocok
+    // kata kunci tetapi dibuang lokasi; jumlah itu dijumlahkan di sini bersama yang dibuang saringan lokasi di aggregator.
+    let clientDroppedByLocation = 0
+    const clientLocationSamples = new Set<string>()
 
     if (client.requiresCompany) {
       const override = params.companies?.[platform]
@@ -231,6 +310,8 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
         for (const j of (res.data?.jobs ?? []) as JobPosting[]) {
           raw.push({ ...j, board: board.slug, company: board.name && j.company === board.slug ? board.name : j.company })
         }
+        if (typeof res.data?.droppedByLocation === 'number') clientDroppedByLocation += res.data.droppedByLocation
+        for (const sample of (res.data?.droppedLocationSamples ?? []) as string[]) clientLocationSamples.add(sample)
       })
     } else {
       // Halaman 1..pages; berhenti bila halaman kosong atau gagal. Jeda antarhalaman supaya tidak membanjiri portal.
@@ -249,21 +330,40 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
     }
 
     stat.fetched = raw.length
-    const ranked = raw
-      .filter((j) => matchesLocation(j.location, locFilter))
-      // Sumber 'board' umumnya memfilter kata kunci di server, kecuali ATS (seluruh isi papan) dan Glints
-      // (fallback browser/pencarian Glints sering melonggarkan kata kunci — audit 47.3 P1-02).
-      // Mode 'title' (bawaan): kata kunci ketikan harus cocok di judul. Mode 'relevance' (kueri profil): cukup satu token
-      // cocok. Urutan ditentukan keywordScore di bawah.
-      // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
-      .filter((j) => (client.kind !== 'ats' && platform !== 'glints') || matchesKeywords(j, keywords, keywordMode))
+    // Saringan kata kunci lokal. ATS (seluruh isi papan) dan Glints (fallback browser sering melonggarkan kata kunci, audit
+    // 47.3 P1-02) selalu disaring. Portal lain (Dealls, Kalibrr, JobStreet, LinkedIn) mencocokkan kueri di server secara longgar
+    // ("intern" cocok dengan "internal" dan "internasional"; uji langsung 4 Des 2026: "QA intern" di Kalibrr membawa Internal
+    // Audit Manager dan Accounting Intern), jadi kata kunci ketikan (mode 'title') juga disaring di sini, dan kueri turunan
+    // profil hanya bila portal sudah jatuh ke pencarian per kata (hasilnya cocok satu kata saja menurut desain).
+    // Mode 'title': kata jabatan harus ada di judul. Mode 'relevance': satu token di mana saja (judul atau deskripsi).
+    // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
+    // STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+    const filterKeywordsLocally =
+      client.kind === 'ats' || platform === 'glints' || keywordMode === 'title' || stat.tokenFallback === true
+    const matchKeywords = client.kind === 'ats' || platform === 'glints' ? matchesKeywords : matchesPortalKeywords
+    const keywordKept = filterKeywordsLocally ? raw.filter((j) => matchKeywords(j, keywords, keywordMode)) : raw
+    stat.droppedByKeywords = raw.length - keywordKept.length
+    const located = keywordKept.filter((j) => matchesLocation(j.location, locFilter))
+    stat.droppedByLocation = clientDroppedByLocation + (keywordKept.length - located.length)
+    if (stat.droppedByLocation > 0) {
+      const samples = new Set<string>(clientLocationSamples)
+      for (const j of keywordKept) {
+        if (samples.size >= 4) break
+        const loc = (j.location ?? '').trim()
+        if (loc && !matchesLocation(loc, locFilter)) samples.add(loc)
+      }
+      stat.droppedLocationSamples = [...samples].slice(0, 4)
+    }
+    const ranked = located
       .map((j) => {
         const kw = keywordScore(j, keywords)
         const legacy = relevanceScore(j, keywords, params.skills ?? [])
         const c1 = rankJobC1(j, {
           keywords,
           skills: params.skills ?? [],
-          location: locFilter || location,
+          // "any": tanpa saringan, tetapi pelamar di Indonesia melihat lowongan yang bisa diambilnya lebih dulu (preferensi lunak).
+          location: locFilter || DEFAULT_SEARCH_LOCATION,
+          softLocation: !locFilter,
           workTypes: params.workTypes,
           experienceLevels: params.experienceLevels,
           desiredSalary: params.desiredSalary,
@@ -281,6 +381,7 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
           match_score: matchScoreOf(legacy),
           keyword_score: kw.score,
           keyword_all_matched: kw.all,
+          ...(locFilter ? {} : { location_eligible: (j.location ?? '').trim() ? matchesLocation(j.location, DEFAULT_SEARCH_LOCATION) : null }),
           matchedKeywords: c1.matchedKeywords,
           matchedSkills: c1.matchedSkills,
         }
@@ -313,6 +414,7 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
     jobs,
     total: jobs.length,
     stats,
+    hints: buildSearchHints({ keywords, locFilter, jobsKept: jobs.length, stats }),
     startedAt: new Date(t0).toISOString(),
     durationMs: Date.now() - t0,
   }

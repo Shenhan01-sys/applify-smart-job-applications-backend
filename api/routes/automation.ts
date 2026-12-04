@@ -208,6 +208,8 @@ export async function automationRoutes(
         results,
         total_jobs: result.total,
         stats: result.stats,
+        // Petunjuk cara melonggarkan pencarian bila hasil sedikit (lokasi terlalu sempit, kata jabatan tidak ada di judul).
+        hints: result.hints ?? [],
         ingest: result.ingest,
         query: result.query,
         durationMs: result.durationMs,
