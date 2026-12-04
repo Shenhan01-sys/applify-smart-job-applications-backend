@@ -11,7 +11,7 @@ import {
 } from './duplicate-application-guard.js'
 import { isJobAccessibleToUser, isMissingVisibilityColumnError } from './private-job-access.js'
 
-// STATUS UAT-023: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/applied-status.test.ts, tests/applied-status-route.test.ts, tests/integration/applied-status.test.ts) | E2E BELUM
+// STATUS UAT-023: SELESAI | unit+integrasi LOLOS (tests/applied-status.test.ts, tests/applied-status-route.test.ts, tests/integration/applied-status.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs: Dexa Group dan Metrodata bertanda sudah dilamar, 7 kartu Dexa lain bertanda perusahaan sama, bukti vault 51) | BEKU: jangan ubah
 // Dicatat juga sebagai REQ-038 (celah 1, 2, dan 4: /jobs tidak menandai lowongan atau perusahaan yang sudah dilamar).
 /**
  * Penanda "sudah dilamar" untuk daftar lowongan (/jobs). Satu panggilan untuk banyak lowongan, tanpa kueri per lowongan.

@@ -96,7 +96,7 @@ export async function jobRoutes(app: FastifyInstance, opts: JobRouteOptions) {
     return 0
   }
 
-  // STATUS UAT-023: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/applied-status.test.ts, tests/integration/applied-status.test.ts) | E2E BELUM
+  // STATUS UAT-023: SELESAI | unit+integrasi LOLOS (tests/applied-status.test.ts, tests/integration/applied-status.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs: Dexa Group dan Metrodata bertanda sudah dilamar, 7 kartu Dexa lain bertanda perusahaan sama, bukti vault 51) | BEKU: jangan ubah
   // Penanda "sudah dilamar" untuk banyak lowongan sekaligus (kartu /jobs). Aturannya dibaca dari penjaga lamaran ganda
   // (services/applied-status.ts memakai fungsi yang sama dengan 409 already_applied), bukan aturan baru.
   // 200 { statuses: { [job_id]: JobAppliedStatus } } hanya berisi lowongan yang punya penanda.
