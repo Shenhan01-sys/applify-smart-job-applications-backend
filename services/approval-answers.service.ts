@@ -7,6 +7,7 @@ import {
   type FormField,
 } from './form-autofill.service.js'
 import { buildAchievementLines } from './profile-context.js'
+import { buildClaimFacts, educationPromptLines, withCanonicalAchievementYears, type ClaimFacts } from './claim-guards.js'
 import { deriveExperienceYears } from './experience-years.js'
 import { experienceMismatchNote, findExperienceMismatches, parseDeclaredYears, resolveDeclaredYears } from './experience-figure.js'
 import {
@@ -156,7 +157,15 @@ export type Filler = (field: FormField, ctx: FormContext) => Promise<FillResult>
 export interface AnswerInput {
   settings: Record<string, any>
   /** `achievements`: baris penghargaan dan publikasi (buildAchievementLines). Hanya dipakai untuk jawaban AI teks panjang. */
-  profile: { email?: string | null; skills?: string[]; achievements?: string[] }
+  profile: {
+    email?: string | null
+    skills?: string[]
+    achievements?: string[]
+    /** Bahasa dengan tingkat, IPK, dan tahun penghargaan (claim-guards.ts), untuk penjaga klaim jawaban AI teks panjang. */
+    claimFacts?: ClaimFacts
+    /** Baris pendidikan untuk prompt jawaban AI (memuat IPK dan status studi). */
+    educationLines?: string[]
+  }
   job: { title: string; company: string; description: string; location?: string | null }
   /** Baris `profiles` pengguna. Dipakai hanya untuk kolom Pengaturan Otomasi yang kosong. */
   profileRow?: Record<string, any> | null
@@ -521,17 +530,32 @@ export interface AnswersDb {
  * Penghargaan dan publikasi pengguna sebagai baris konteks (maks. 8). Membaca tabel `achievements`; kegagalan
  * membaca tidak boleh menggagalkan jawaban lain, jadi hasilnya kosong dan jawaban dibuat tanpa daftar ini.
  */
-async function loadAchievementLines(db: AnswersDb, userId: string): Promise<string[]> {
+async function loadAchievementRows(db: AnswersDb, userId: string): Promise<any[]> {
   try {
     const { data } = await db
       .from('achievements')
-      .select('title, category, issuer, achievement_date, is_featured, created_at')
+      .select('title, category, issuer, achievement_date, description, is_featured, created_at')
       .eq('user_id', userId)
       .order('achievement_date', { ascending: false, nullsFirst: false })
       .limit(50)
-    return buildAchievementLines(data)
+    return Array.isArray(data) ? data : []
   } catch (e) {
     console.warn('[approval-answers] penghargaan tidak terbaca, jawaban dibuat tanpa daftar ini:', (e as Error)?.message)
+    return []
+  }
+}
+
+/** Pendidikan pengguna (IPK, status studi) untuk prompt dan penjaga klaim. Kegagalan membaca = kosong, jawaban tetap dibuat. */
+async function loadEducationRows(db: AnswersDb, userId: string): Promise<any[]> {
+  try {
+    const { data } = await db
+      .from('education')
+      .select('institution, degree, field_of_study, start_year, end_year, is_current, gpa, max_gpa')
+      .eq('user_id', userId)
+      .limit(20)
+    return Array.isArray(data) ? data : []
+  } catch (e) {
+    console.warn('[approval-answers] pendidikan tidak terbaca, jawaban dibuat tanpa data ini:', (e as Error)?.message)
     return []
   }
 }
@@ -613,14 +637,22 @@ export async function prepareApprovalAnswers(
   filler?: Filler
 ): Promise<ApprovalAnswer[]> {
   try {
-    const [{ data: settings }, { data: profileRow }, { data: skills }, { data: jobRow }, achievements, workExperiences] = await Promise.all([
+    const [{ data: settings }, { data: profileRow }, { data: skills }, { data: jobRow }, achievementRows, educationRows, workExperiences] = await Promise.all([
       db.from('user_automation_settings').select('*').eq('user_id', args.userId).maybeSingle(),
       db.from('profiles').select('*').eq('id', args.userId).maybeSingle(),
-      db.from('user_skills').select('name').eq('user_id', args.userId),
+      // STATUS UAT-060: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/approval-answers-claim-guards.test.ts) | E2E BELUM
+      // Kategori dan tingkat dibaca: jawaban "Mengapa tertarik" memakai tingkat bahasa (English 3 dari 5 bukan "fluent").
+      db.from('user_skills').select('name, category, proficiency_level').eq('user_id', args.userId),
       args.jobId ? db.from('jobs').select('description, location').eq('id', args.jobId).maybeSingle() : Promise.resolve({ data: null }),
-      loadAchievementLines(db, args.userId),
+      loadAchievementRows(db, args.userId),
+      loadEducationRows(db, args.userId),
       loadWorkExperiences(db, args.userId),
     ])
+    // STATUS BL-025: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/approval-answers-claim-guards.test.ts) | E2E BELUM
+    // Tahun penghargaan dikoreksi (tanggal isian 2025-01-01 untuk makalah ICIC-APTIKOM 2026) sebelum jadi baris prompt.
+    const achievements = buildAchievementLines(withCanonicalAchievementYears(achievementRows))
+    const claimFacts = buildClaimFacts({ skills, education: educationRows, achievements: achievementRows })
+    const educationLines = educationPromptLines(educationRows)
     return await buildApprovalAnswers(
       {
         settings: settings ?? {},
@@ -630,6 +662,8 @@ export async function prepareApprovalAnswers(
           email: args.email ?? null,
           skills: (skills ?? []).map((s: any) => s.name).filter(Boolean),
           ...(achievements.length > 0 ? { achievements } : {}),
+          claimFacts,
+          ...(educationLines.length > 0 ? { educationLines } : {}),
         },
         job: {
           title: args.jobTitle,

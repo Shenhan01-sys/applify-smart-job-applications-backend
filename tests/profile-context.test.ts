@@ -284,7 +284,10 @@ test('prepareApprovalAnswers: membaca achievements milik pengguna itu saja, teru
   seen.length = 0
   const none = new FakeDb({ user_automation_settings: [settings], user_skills: [{ user_id: 'u1', name: 'SQL' }] })
   await prepareApprovalAnswers(none as any, { userId: 'u1', email: 'budi@contoh.test', jobTitle: 'BE', company: 'C' }, filler)
-  assert.deepEqual(seen[0], { email: 'budi@contoh.test', skills: ['SQL'] })
+  // REQ-071 G1: kunci `claimFacts` (penjaga klaim) selalu ikut; selebihnya bentuk lama.
+  const { claimFacts: noneFacts, ...noneRest } = seen[0]
+  assert.deepEqual(noneRest, { email: 'budi@contoh.test', skills: ['SQL'] })
+  assert.deepEqual(noneFacts, { languages: [], gpa: [], achievements: [], hasEducation: false })
 
   // pembacaan achievements gagal: jawaban lain tetap dibuat, tanpa daftar
   seen.length = 0
@@ -292,7 +295,8 @@ test('prepareApprovalAnswers: membaca achievements milik pengguna itu saja, teru
   broken.failOn('achievements', 'select')
   const rows2 = await prepareApprovalAnswers(broken as any, { userId: 'u1', email: 'budi@contoh.test', jobTitle: 'BE', company: 'C' }, filler)
   assert.equal(rows2.length, 10, 'tanpa lowongan kartu sponsor visa tidak ikut (UAT-049)')
-  assert.deepEqual(seen[0], { email: 'budi@contoh.test', skills: ['SQL'] })
+  const { claimFacts: _brokenFacts, ...brokenRest } = seen[0]
+  assert.deepEqual(brokenRest, { email: 'budi@contoh.test', skills: ['SQL'] })
 })
 
 // ───────────────────────────────────────────── jalur yang sengaja tidak memakai penghargaan

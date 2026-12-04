@@ -102,6 +102,11 @@ export class FormAutofillService {
             ...(Array.isArray(context.userProfile?.achievements) && context.userProfile.achievements.length > 0
               ? { achievements: context.userProfile.achievements }
               : {}),
+            // REQ-071 G1: fakta penjaga klaim dan baris pendidikan ikut ke generateAnswer (tidak masuk JSON Candidate Info).
+            ...(context.userProfile?.claimFacts ? { claimFacts: context.userProfile.claimFacts } : {}),
+            ...(Array.isArray(context.userProfile?.educationLines) && context.userProfile.educationLines.length > 0
+              ? { educationLines: context.userProfile.educationLines }
+              : {}),
           },
         })
 
