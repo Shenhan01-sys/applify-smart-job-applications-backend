@@ -14,6 +14,7 @@ import { resolveApplyChannel, routesToExtension } from './apply-channel.js'
 import { clientErrorReply, type GuardDb } from './queue-guard.js'
 import { RESOLVED_UNSENT_REASONS } from './approval-shared.js'
 import { duplicateReplyForApproval } from './duplicate-application-guard.js'
+import { retireStaleApprovalJobsSafe } from './stale-queue-jobs.js'
 
 /** One original run plus nineteen reruns so multi-wave user answers do not hit 429. */
 export const MAX_RUNS_PER_APPROVAL = 20
@@ -166,6 +167,10 @@ export async function rerunApproval(
   now: Date = new Date()
 ): Promise<RerunReply> {
   try {
+    // STATUS BL-001: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/stale-queue-jobs.test.ts, tests/approval-rerun.test.ts) | E2E BELUM
+    // Tugas `processing` yang sudah mati (ekstensi tanpa heartbeat > 5 menit, worker > 30 menit) ditutup dulu, supaya "Coba lagi"
+    // tidak dijawab 409 "Agent is already working" sampai sapuan antrean berikutnya. Aturan: services/stale-queue-jobs.ts.
+    await retireStaleApprovalJobsSafe(db, userId, approvalId, now)
     const facts = await fetchRerunFacts(db, userId, approvalId, now)
     const verdict = decideRerun(facts)
     if ('error' in verdict) return { status: verdict.status, body: { error: verdict.error } }

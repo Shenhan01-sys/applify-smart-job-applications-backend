@@ -309,3 +309,42 @@ test('decideRerun: resolvedCount menolak 409, log incomplete lain (misalnya no_f
   assert.equal((decideRerun(facts({ resolvedCount: 1 })) as any).status, 409)
   assert.deepEqual(decideRerun(facts({ resolvedCount: 0 })), { ok: true })
 })
+
+// BL-001: tugas processing yang mati tidak menahan Coba lagi; yang masih hidup tetap menahan.
+test('rerun: apply processing sejak lebih dari 30 menit (worker mati) ditutup dan rerun jalan, 200', async () => {
+  const db = new FakeDb({
+    approval_requests: [approvalRow()],
+    automation_queue: [queueRow({ id: 'q-mati', status: 'processing', processed_at: '2026-11-23T09:20:00.000Z', created_at: '2026-11-23T09:19:00.000Z' })],
+  })
+  const res = await run(db)
+  assert.equal(res.status, 200)
+  const rows = db.rows('automation_queue')
+  assert.equal(rows.find((r) => r.id === 'q-mati')?.status, 'failed')
+  assert.equal(rows.filter((r) => r.status === 'pending').length, 1)
+})
+
+test('rerun: apply processing baru 10 menit (worker masih bekerja) tetap 409, tidak ada baris baru', async () => {
+  const db = new FakeDb({
+    approval_requests: [approvalRow()],
+    automation_queue: [queueRow({ id: 'q-hidup', status: 'processing', processed_at: '2026-11-23T09:50:00.000Z' })],
+  })
+  const res = await run(db)
+  assert.equal(res.status, 409)
+  assert.deepEqual(res.body, { error: 'Agent is already working on this application' })
+  assert.equal(db.rows('automation_queue').length, 1)
+  assert.equal(db.rows('automation_queue')[0].status, 'processing')
+})
+
+test('rerun: extension_apply processing dengan heartbeat 10 menit lalu ditutup dan rerun masuk antrean ekstensi', async () => {
+  const db = new FakeDb({
+    approval_requests: [approvalRow({ apply_channel: 'extension' })],
+    automation_queue: [
+      queueRow({ id: 'q-ext', job_type: 'extension_apply', status: 'processing', processed_at: '2026-11-23T09:40:00.000Z', heartbeat_at: '2026-11-23T09:50:00.000Z' }),
+    ],
+  })
+  const res = await run(db)
+  assert.equal(res.status, 200)
+  const rows = db.rows('automation_queue')
+  assert.equal(rows.find((r) => r.id === 'q-ext')?.status, 'failed')
+  assert.equal(rows.find((r) => r.status === 'pending')?.job_type, 'extension_apply')
+})
