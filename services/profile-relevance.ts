@@ -100,7 +100,7 @@ function padded(words: readonly string[]): string {
   return ` ${words.join(' ')} `
 }
 
-// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+// STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
 /** Judul memuat kata keluarga teknologi. "mobile", "cloud", "data", dan "security" butuh kata pendamping supaya "Data Entry" dan "Security Guard" tidak lolos. */
 export function hasTechTitleWord(title: unknown): boolean {
   const words = wordsOf(title)
@@ -164,7 +164,7 @@ export function profileDomainTokens(title: string): string[] {
   return keywordTokens(title).filter((t) => !GENERIC_ROLE_WORDS.has(t) && !/^\d+$/.test(t))
 }
 
-// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+// STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
 /**
  * Susun saringan dari jabatan dan skill profil. Skill yang tidak bisa dibentuk menjadi istilah (satu huruf) dilewati.
  * Profil dianggap berbidang teknologi bila jabatannya memuat kata keluarga teknologi, atau sedikitnya dua dari tiga skill
@@ -201,7 +201,7 @@ export const MAX_PROFILE_QUERIES = 6
 /** Banyak skill teratas yang dicari satu per satu (dipotong lagi oleh batas MAX_PROFILE_QUERIES bersama kueri jabatan). */
 export const PROFILE_QUERY_SKILLS = 4
 
-// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+// STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
 /**
  * Bahasa dan kerangka kerja yang paling sering menjadi bagian JUDUL lowongan di portal Indonesia ("Java Developer", "PHP Developer",
  * "Golang Developer"), dari yang paling sering. Portal seperti Dealls hanya mencari di judul, jadi skill ini menghasilkan lowongan,
@@ -229,7 +229,7 @@ function skillQuery(name: string): string {
   return base.includes(' ') && single ? single : base
 }
 
-// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+// STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
 /**
  * Daftar kueri yang dikirim ke satu portal untuk pencarian turunan profil, berurutan menurut prioritas, tanpa duplikat:
  *  1. jabatan profil apa adanya ("Web 3 Developer");

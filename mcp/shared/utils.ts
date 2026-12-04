@@ -292,7 +292,7 @@ export function matchesTitleKeywords(title: string | undefined, keywords?: strin
  * Engineer" meloloskan Key Account Manager yang deskripsinya menyebut software dan engineer (UAT-038, 3 Des 2026).
  */
 // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
-// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+// STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
 export function matchesKeywords(job: { title?: string; description?: string }, keywords?: string, mode: KeywordMode = 'title'): boolean {
   const tokens = keywordTokens(keywords)
   if (tokens.length === 0) return true

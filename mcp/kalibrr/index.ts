@@ -103,7 +103,7 @@ export class KalibrrMCPClient extends BaseMCPClient {
         return data.jobs.map(normalizeKalibrrJob).filter(Boolean) as JobPosting[]
       }
       // Kueri utuh kosong -> ulangi per kata (maks. 3 permintaan tambahan), lihat searchWithTokenFallback.
-      // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts) | E2E BELUM
+      // STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
       // tokenFallback=false: pencarian turunan profil mengirim kueri per jabatan dan skill sendiri, tanpa pencarian ulang per kata umum.
       const { jobs, mode } = await searchWithTokenFallback(params.keywords, fetchOnce, () => params.tokenFallback !== false)
       return { success: true, data: { jobs, total: jobs.length, totalAvailable: mode === 'full' ? totalAvailable : null, keywordMode: mode } }

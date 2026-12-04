@@ -49,7 +49,7 @@ export function cleanDerivedTitle(raw: unknown): string {
   return head.length > 0 && head.length <= MAX_DERIVED_TITLE_LENGTH && head.split(' ').filter((w) => /[\p{L}\p{N}]/u.test(w)).length <= MAX_DERIVED_TITLE_WORDS ? head : ''
 }
 
-// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+// STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
 /**
  * Skill profil yang bisa dicari, berurutan menurut prioritas: tingkat kemahiran tertinggi dulu, lalu nama teknologi atau perkakas
  * yang dikenal, lalu urutan asli. Hiasan dibersihkan ("SQL Dasar" jadi "SQL"); kemampuan umum, bahasa, dan skill terlalu panjang dibuang.
@@ -103,7 +103,7 @@ export function deriveKeywordsFromProfile(
   return parts.join(' ')
 }
 
-// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+// STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
 /**
  * Jabatan dan skill profil yang sama dengan yang membentuk deriveKeywordsFromProfile, tetapi terpisah dan lengkap (semua skill yang bisa
  * dicari, tanpa duplikat). Dipakai pencarian turunan profil: portal dicari per jabatan dan per skill, dan lowongan disaring dengan
@@ -186,7 +186,7 @@ export class AutomationService {
       const latestRole = (roleRows.find((r) => r.is_current === true) ?? roleRows[0])?.role_title
       keywords = deriveKeywordsFromProfile(profile, skillRows, latestRole)
       keywordsSource = 'profile'
-      // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+      // STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
       profileQuery = deriveProfileSearchTerms(profile, skillRows, latestRole)
     }
     if (!keywords) throw new SearchInputError(KEYWORDS_REQUIRED_MESSAGE, 'keywords_required')

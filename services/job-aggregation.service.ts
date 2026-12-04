@@ -2,7 +2,7 @@ import { mcpRegistry, BoardEntry } from './mcp-registry.js'
 import { JobPosting, MCPResponse, type BaseMCPClient, type SearchParams as ClientSearchParams } from '../mcp/shared/types.js'
 import { DEFAULT_SEARCH_LOCATION, compareKeywordScore, keywordScore, keywordTokens, mapWithConcurrency, matchScoreOf, matchesKeywords, matchesLocation, matchesPortalKeywords, relevanceScore, requiredKeywordTokens, splitLocations, type KeywordMode } from '../mcp/shared/utils.js'
 import { rankJobC1, type RankBreakdown } from './job-ranking.service.js'
-// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+// STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
 import { MAX_PROFILE_QUERIES, buildProfileFilter, buildProfileQueryPlan, type ProfileSearchTerms } from './profile-relevance.js'
 
 /**
@@ -50,7 +50,7 @@ export interface AggregateParams {
   sourceDeadlineMs?: number
   /** Jumlah halaman hasil per sumber portal (default 1, maksimum MAX_PAGES). Sumber ATS tidak memakainya. */
   pages?: number
-  // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+  // STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
   /**
    * Diisi hanya bila `keywords` diturunkan dari profil (bukan diketik pengguna): jabatan dan skill profil. Portal dicari dengan
    * beberapa kueri (jabatan, padanannya, tiap skill teratas) dan lowongan yang hanya cocok lewat kata jabatan umum ('Developer')
@@ -124,7 +124,7 @@ export interface SourceStat {
   droppedLocationSamples?: string[]
   /** Lowongan yang dibuang saringan kata kunci lokal (judul tidak memuat kata jabatan yang diketik). */
   droppedByKeywords?: number
-  // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+  // STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
   /** Pencarian turunan profil: banyak kueri portal per halaman (satu permintaan per kueri). */
   queries?: number
   /** Pencarian turunan profil: lowongan yang lolos kata kunci tetapi tanpa penanda bidang profil (hanya kata jabatan umum). */
@@ -190,7 +190,7 @@ export const byKeywordThenRelevance = (a: RankedJob, b: RankedJob) =>
     { all: b.keyword_all_matched ?? true, score: b.keyword_score ?? 0 },
   ) || byRelevanceThenDate(a, b)
 
-// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+// STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
 /**
  * Urutan hasil pencarian turunan profil: lowongan yang bisa diambil dari Indonesia lebih dulu, lalu kecocokan dengan skill dan jabatan
  * profil (profile_fit, makin besar makin atas), baru urutan kata kunci biasa sebagai penentu.
@@ -273,7 +273,7 @@ export function buildSearchHints(input: {
   const fetched = stats.reduce((n, s) => n + s.fetched, 0)
   const droppedByKeywords = stats.reduce((n, s) => n + (s.droppedByKeywords ?? 0), 0)
   const role = requiredKeywordTokens(keywordTokens(keywords))
-  // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+  // STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
   // Pencarian turunan profil yang membuang lowongan tanpa penanda bidang: bila hasil sedikit, pengguna perlu tahu dan diberi jalan keluar.
   const droppedByProfile = stats.reduce((n, s) => n + (s.droppedByProfile ?? 0), 0)
   if (droppedByProfile > 0) {
@@ -296,7 +296,7 @@ export function buildSearchHints(input: {
   return hints
 }
 
-// STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+// STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
 /**
  * Satu halaman pencarian sumber portal. Tanpa rencana (pencarian biasa) atau dengan satu kueri: satu panggilan klien apa adanya,
  * termasuk pencarian ulang per kata milik klien. Dengan beberapa kueri (pencarian turunan profil: jabatan, padanannya, tiap
@@ -348,7 +348,7 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
   const keywordMode: KeywordMode = params.keywordMode ?? 'title'
   const sourceDeadlineMs = params.sourceDeadlineMs ?? ATS_SOURCE_DEADLINE_MS
   const pages = Math.min(Math.max(Math.floor(params.pages ?? 1), 1), MAX_PAGES)
-  // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+  // STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
   // Pencarian turunan profil: saringan bidang (dipakai semua sumber) dan rencana kueri portal. Tanpa profileQuery keduanya kosong.
   const profileFilter = params.profileQuery ? buildProfileFilter(params.profileQuery) : null
   const profileScope = profileFilter?.active ? profileFilter : null
@@ -436,7 +436,7 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
     const matchKeywords = client.kind === 'ats' || platform === 'glints' ? matchesKeywords : matchesPortalKeywords
     const keywordKept = filterKeywordsLocally ? raw.filter((j) => matchKeywords(j, keywords, keywordMode)) : raw
     stat.droppedByKeywords = raw.length - keywordKept.length
-    // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E BELUM
+    // STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
     // Pencarian turunan profil: kata jabatan umum ("Developer") tidak cukup. Saringan ini sebelum lokasi supaya petunjuk lokasi
     // hanya menghitung lowongan yang memang cocok dengan profil.
     const profileKept = profileScope ? keywordKept.filter((j) => profileScope.fit(j).pass) : keywordKept

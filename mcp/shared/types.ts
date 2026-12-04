@@ -63,7 +63,7 @@ export interface SearchParams {
   company?: string
   page?: number
   limit?: number
-  // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts) | E2E BELUM
+  // STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
   /**
    * False = jangan ulangi kueri yang kosong per kata (searchWithTokenFallback). Dipakai pencarian turunan profil, yang sudah
    * mengirim beberapa kueri sendiri (lihat buildProfileQueryPlan); mengulang per kata hanya membawa kata umum seperti "developer".

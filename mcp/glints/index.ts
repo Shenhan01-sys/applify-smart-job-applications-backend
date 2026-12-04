@@ -230,7 +230,7 @@ export class GlintsMCPClient extends BaseMCPClient {
       const meta: { hasMore?: boolean | null; via?: string } = {}
       // Kueri utuh kosong -> ulangi per kata (maks. 3 permintaan tambahan), lihat searchWithTokenFallback.
       // Jalur browser (Chromium) mahal dan dibatasi MAX_GLINTS_BROWSER_CONCURRENCY: tidak diulang per kata.
-      // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts) | E2E BELUM
+      // STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
       const { jobs, mode } = await searchWithTokenFallback(params.keywords, async (query) => {
         const res = await this.searchOnce({ ...params, keywords: query })
         if (meta.via === undefined) {
