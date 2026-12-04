@@ -110,23 +110,19 @@ export async function regenerateApprovalCoverLetter(
         return null
       }
     }
-    const [work, education, skills, achievements] = await Promise.all([
+    const [work, education, skills] = await Promise.all([
       safeQuery(() => db.from('work_experiences').select('role_title, description, start_date, end_date, is_current').eq('user_id', args.userId).limit(100)),
       safeQuery(() => db.from('education').select('degree, field_of_study, institution, start_year, end_year, is_current, gpa, max_gpa').eq('user_id', args.userId).limit(20)),
       safeQuery(() => db.from('user_skills').select('name, category, proficiency_level').eq('user_id', args.userId).limit(100)),
-      safeQuery(() => db.from('achievements').select('title, issuer, achievement_date, description').eq('user_id', args.userId).limit(50)),
     ])
     if (work && !work.error && education && !education.error && (Array.isArray(work.data) || Array.isArray(education.data))) {
       const hasSkills = Boolean(skills && !skills.error && Array.isArray(skills.data))
-      const hasAchievements = Boolean(achievements && !achievements.error && Array.isArray(achievements.data))
       claimFacts = buildClaimFacts({
         workExperiences: work.data,
         education: education.data,
         ...(hasSkills ? { skills: skills.data } : {}),
-        ...(hasAchievements ? { achievements: achievements.data } : {}),
       })
       if (!hasSkills) claimFacts.languages = null
-      if (!hasAchievements) claimFacts.achievements = null
     }
   } catch { /* Legacy callers without profile access keep their existing behavior. */ }
 
