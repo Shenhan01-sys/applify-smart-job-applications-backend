@@ -39,6 +39,7 @@ import { EXTERNAL_AUTH_PORTAL_MAP } from './domain-manifest.generated.js'
 import { deriveExperienceYears } from './experience-years.js'
 import { buildRepeatableSections, sanitizeRequestedSections, type RepeatableSections } from './extension-repeatable-sections.js'
 import { ACHIEVEMENT_GROUNDING_RULE, ACHIEVEMENT_HEADING, buildAchievementLines } from './profile-context.js'
+import { buildClaimFacts, claimGuardRules, applyClaimGuards, languagePromptLines, withCanonicalAchievementYears, type ClaimFacts } from './claim-guards.js'
 import type { GuardDb } from './queue-guard.js'
 import { resumeUrlForUser } from './resume-file.service.js'
 import { isUploadRestrictionText, planFileTargets, type ExtFileTarget } from './extension-file-targets.js'
@@ -1144,11 +1145,13 @@ function buildFactTokens(args: {
   workExperiences: any[] | null
   education?: any[] | null
   achievements: string[]
+  /** Baris bahasa dengan tingkatnya (languagePromptLines); kosong bila profil tidak punya bahasa. */
+  languageLines?: string[]
   email: string
   coverLetter: string
   jobLocation?: string | null
 }): { tokens: Record<string, string>; summaryLines: string[] } {
-  const { profile, settings, skills, workExperiences, education, achievements, email, coverLetter, jobLocation } = args
+  const { profile, settings, skills, workExperiences, education, achievements, languageLines, email, coverLetter, jobLocation } = args
   const fullName = cleanLine(
     `${settings?.first_name ?? ''} ${settings?.last_name ?? ''}`.trim() || profile?.full_name || '',
     120
@@ -1315,6 +1318,7 @@ function buildFactTokens(args: {
     tokens.cover_letter ? `Surat lamaran / why fit: token {{cover_letter}}` : '',
     tokens.summary ? `Ringkasan profesional: token {{summary}} (teksnya tidak ditulis di sini)` : '',
     skills.length ? `Keahlian kandidat: ${skills.slice(0, 25).join(', ')}` : '',
+    languageLines && languageLines.length ? languageLines.join('\n') : '',
     achievements.length ? `${ACHIEVEMENT_HEADING}\n${achievements.map((a) => `- ${a}`).join('\n')}` : '',
   ].filter(Boolean)
 
@@ -1755,7 +1759,11 @@ export function buildGroundingFactsText(args: {
   for (const k of ['full_name', 'headline', 'current_title', 'summary', 'location']) parts.push(str(args.profile?.[k]))
   for (const k of ['recent_employer', 'linkedin_headline', 'linkedin_summary', 'cover_letter']) parts.push(str(args.settings?.[k]))
   for (const w of args.workRows ?? []) parts.push(`${str(w?.role_title)} ${str(w?.company_name)} ${str(w?.description)}`)
-  for (const e of args.educationRows ?? []) parts.push(`${str(e?.institution)} ${str(e?.degree)} ${str(e?.field_of_study)}`)
+  // IPK ikut sebagai fakta ("GPA 3.79"), supaya jawaban yang menyebut IPK profil tidak ditolak sebagai nama diri tak dikenal (UAT-025).
+  for (const e of args.educationRows ?? []) {
+    const gpa = e?.gpa !== null && e?.gpa !== undefined && String(e.gpa).trim() !== '' ? ` GPA IPK ${String(e.gpa).trim()}` : ''
+    parts.push(`${str(e?.institution)} ${str(e?.degree)} ${str(e?.field_of_study)}${gpa}`)
+  }
   for (const a of args.achievementRows ?? []) parts.push(`${str(a?.title)} ${str(a?.category)} ${str(a?.issuer)}`)
   for (const k of GROUNDING_TOKEN_KEYS) parts.push(args.tokens[k] ?? '')
   parts.push(...args.savedAnswers)
@@ -1899,10 +1907,13 @@ export class ExtensionPlanner {
       db.from('jobs').select('id, title, company, description, location').eq('id', jobId).maybeSingle(),
       db.from('profiles').select('*').eq('id', userId).maybeSingle(),
       db.from('user_automation_settings').select('*').eq('user_id', userId).maybeSingle(),
-      db.from('user_skills').select('name').eq('user_id', userId),
+      // STATUS UAT-060: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/claim-guards.test.ts, tests/extension-planner-claim-guards.test.ts) | E2E BELUM
+      // Kategori dan tingkat dibaca supaya kemahiran bahasa di jawaban esai mengikuti data (English 3 dari 5 bukan "fluent").
+      db.from('user_skills').select('name, category, proficiency_level').eq('user_id', userId),
       db.from('work_experiences').select('company_name, role_title, is_current, start_date, end_date, description').eq('user_id', userId).limit(50),
       db.from('education').select('institution, degree, field_of_study, start_year, end_year, is_current, gpa, max_gpa').eq('user_id', userId).limit(20),
-      db.from('achievements').select('title, category, issuer, achievement_date, is_featured, created_at').eq('user_id', userId).limit(20),
+      // Deskripsi dibaca hanya untuk menentukan tahun yang benar (BL-025); ia tidak masuk prompt.
+      db.from('achievements').select('title, category, issuer, achievement_date, description, is_featured, created_at').eq('user_id', userId).limit(20),
       withResume ? resumeUrlForUser(db as any, userId) : Promise.resolve(null),
     ])
     const value: CachedPlannerContext = {
@@ -2348,8 +2359,12 @@ export class ExtensionPlanner {
 
     for (const id of otherPersonIds) if (!plannedControlIds.has(id)) noAiControlIds.add(id)
 
-    const achievements = buildAchievementLines(achievementRows)
+    // STATUS BL-025: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/claim-guards.test.ts, tests/extension-planner-claim-guards.test.ts) | E2E BELUM
+    // Tahun penghargaan dikoreksi lebih dulu: `achievement_date` 2025-01-01 untuk makalah ICIC-APTIKOM 2026 membuat model menulis 2025.
+    const achievements = buildAchievementLines(withCanonicalAchievementYears(achievementRows))
     const skills = (Array.isArray(skillRows) ? skillRows : []).map((s: any) => s?.name).filter(Boolean)
+    // Fakta untuk penjaga klaim: bahasa dengan tingkat, IPK, dan tahun penghargaan (claim-guards.ts).
+    const claimFacts: ClaimFacts = buildClaimFacts({ skills: skillRows, education: educationRows, achievements: achievementRows })
     const { tokens, summaryLines } = buildFactTokens({
       profile: profile ?? null,
       settings: settings ?? null,
@@ -2357,6 +2372,7 @@ export class ExtensionPlanner {
       workExperiences: Array.isArray(workRows) ? workRows : null,
       education: Array.isArray(educationRows) ? educationRows : null,
       achievements,
+      languageLines: languagePromptLines(claimFacts.languages),
       email: args.userEmail ?? '',
       coverLetter: args.coverLetter ?? '',
       jobLocation: typeof job?.location === 'string' ? job.location : null,
@@ -2496,6 +2512,9 @@ export class ExtensionPlanner {
           : '',
         'Untuk kontrol checkbox, gunakan true atau false.',
         achievements.length ? ACHIEVEMENT_GROUNDING_RULE : '',
+        // STATUS UAT-043: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/essay-grounding.test.ts) | E2E BELUM
+        'Jawaban esai tentang cara memakai AI atau alat: sebut hanya alat, teknologi, dan kegiatan yang tertulis di <candidate_facts>. Jangan menambah kegiatan yang terdengar wajar tetapi tidak tertulis (mis. design tokens, UX review, code review, CI/CD) dan jangan menyebut frekuensi atau lamanya pemakaian (mis. "setiap hari", "daily") kecuali tertulis.',
+        ...claimGuardRules(claimFacts),
       ]
         .filter(Boolean)
         .join('\n')
@@ -2631,11 +2650,18 @@ export class ExtensionPlanner {
             const resolved = resolveTokens(a.value.trim(), tokens)
             if (!resolved || hasUnresolvedToken(resolved)) continue
 
-            const finalVal =
+            let finalVal =
               c.kind === 'select' || c.kind === 'radio'
                 ? matchOption(resolved, c.options, c)
                 : fitToConstraints(c, resolved.slice(0, 4000))
             if (!finalVal) continue
+            // STATUS UAT-060: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-claim-guards.test.ts) | E2E BELUM
+            // Klaim kemahiran bahasa yang melebihi tingkat di profil ("fluent in English and Indonesian" untuk English 3 dari 5)
+            // ditulis ulang sesuai tingkat sebelum diperiksa; yang tidak bisa ditulis ulang ditolak oleh pemeriksa di bawah.
+            if ((c.kind === 'text' || c.kind === 'textarea') && !/^\{\{\s*[a-z0-9_]+\s*\}\}$/i.test(a.value.trim())) {
+              const guarded = applyClaimGuards(finalVal, claimFacts)
+              if (guarded.rewritten) finalVal = fitToConstraints(c, guarded.text.slice(0, 4000)) || finalVal
+            }
 
             // Jawaban teks bebas buatan model harus berlandas profil: lama pengalaman, ukuran tim, kepemimpinan, teknologi,
             // gelar, sertifikasi, dan nama perusahaan yang tidak ada di fakta kandidat membuat jawaban ditolak (jadi pertanyaan).
@@ -2647,6 +2673,7 @@ export class ExtensionPlanner {
                 jobText: groundingJobText,
                 allowedYears: groundingYears,
                 question: fieldLabel,
+                claimFacts,
               })
               if (!grounding.ok) {
                 console.warn('[extension-planner] jawaban model ditolak karena klaim tanpa dasar di profil', { controlId: id, reasons: grounding.reasons })

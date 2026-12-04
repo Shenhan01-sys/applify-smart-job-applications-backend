@@ -8,6 +8,8 @@ import { makeExtensionTestDb, USER_ID } from '../extension-test-db.js'
 export interface PlannerRunOptions {
   controls: unknown[]
   skills?: string[]
+  /** Baris user_skills lengkap (name, category, proficiency_level), ditambahkan setelah `skills`. */
+  skillRows?: Array<Record<string, unknown>>
   work?: any[]
   education?: any[]
   achievements?: any[]
@@ -44,7 +46,7 @@ export async function runPlanner(opts: PlannerRunOptions): Promise<{
     jobs: [{ id: jobId, title: 'Software Engineer', company: 'Acme', description: '', location: 'Remote', ...(opts.job ?? {}) }],
     profiles: [{ id: USER_ID, full_name: 'Hans Gunawan', location: 'Yogyakarta, Indonesia', ...(opts.profile ?? {}) }],
     user_automation_settings: opts.settings ? [{ user_id: USER_ID, ...opts.settings }] : [],
-    user_skills: (opts.skills ?? []).map((name) => ({ user_id: USER_ID, name })),
+    user_skills: [...(opts.skills ?? []).map((name) => ({ user_id: USER_ID, name })), ...(opts.skillRows ?? []).map((r) => ({ user_id: USER_ID, ...r }))],
     work_experiences: (opts.work ?? []).map((w) => ({ user_id: USER_ID, ...w })),
     education: (opts.education ?? []).map((e) => ({ user_id: USER_ID, ...e })),
     achievements: (opts.achievements ?? []).map((a) => ({ user_id: USER_ID, ...a })),

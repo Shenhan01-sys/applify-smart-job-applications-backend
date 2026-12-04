@@ -16,10 +16,15 @@ import { buildApp, makeExtensionTestDb, USER_ID } from './extension-test-db.js'
 const fx = JSON.parse(readFileSync(new URL('./fixtures/uat062-team-online-answers.json', import.meta.url), 'utf8'))
 const FIXED = 'I am interested in this QA role because it matches my background in building reliable, well-tested systems.'
 const AI_TEXT = `I like testing. ${fx.overclaim}.`
+// REQ-071 G1 (UAT-060): klaim berlebih "fluent in English and Indonesian" tidak lagi lolos ke formulir (ditulis ulang sesuai tingkat
+// bahasa di profil, atau ditolak bila profil tidak punya data bahasa), jadi tes perilaku lama "kolom diisi tulisan model" memakai
+// teks tanpa klaim bahasa. Perilaku klaim berlebih diuji di tests/extension-planner-claim-guards.test.ts.
+const AI_PLAIN = 'I like testing and I care about reliable software.'
 const INTEREST_LABEL = 'Why do you want to work at Team Online?'
 
 const interestControl = (extra: Record<string, unknown> = {}) => ({ controlId: 'c-why', kind: 'textarea', label: INTEREST_LABEL, required: true, ...extra })
 const aiFills = (...ids: string[]) => ({ actions: ids.map((controlId) => ({ controlId, value: AI_TEXT })) })
+const aiPlainFills = (...ids: string[]) => ({ actions: ids.map((controlId) => ({ controlId, value: AI_PLAIN })) })
 
 test('jawaban disunting: kolom "Why do you want to work at ..." diisi teks pengguna apa adanya, bukan tulisan model', async () => {
   const { byId, res } = await runPlanner({
@@ -34,7 +39,7 @@ test('jawaban disunting: kolom "Why do you want to work at ..." diisi teks pengg
 })
 
 test('tanpa jawaban sunting: perilaku lama, kolom diisi tulisan model (sumber ai)', async () => {
-  const { byId } = await runPlanner({ controls: [interestControl()], ai: aiFills('c-why') })
+  const { byId } = await runPlanner({ controls: [interestControl()], ai: aiPlainFills('c-why') })
   assert.equal(byId['c-why']?.source, 'ai')
   assert.notEqual(byId['c-why']?.value, FIXED)
 })
@@ -105,7 +110,7 @@ test('POST /api/extension/plan-form: jawaban sunting dari approval_requests.answ
     user_automation_settings: [{ user_id: USER_ID, email: 'budi.uji@contoh.test', use_ai: true }],
     user_form_answers: [],
   })
-  const planner = new ExtensionPlanner(async () => ({ model: 'mock', text: JSON.stringify(aiFills('c-why')) }), () => now.getTime())
+  const planner = new ExtensionPlanner(async () => ({ model: 'mock', text: JSON.stringify(aiPlainFills('c-why')) }), () => now.getTime())
   const app = buildApp({ db: store.db, primaryUserId: USER_ID, planner, now: () => now.getTime() })
   const { token } = (await app.inject({ method: 'POST', url: '/api/extension/token' })).json()
   const planFor = async (approvalId: string) => {
