@@ -1,0 +1,29 @@
+{
+  "about": "UAT-062: kolom approval_requests.answers dari baris production cd5d59ff (Team Online, Manatal, status pending, 4 Des 2026), dibaca read-only. Nama, email, telepon, dan tautan LinkedIn diganti nilai uji. Teks kartu AI 'Mengapa tertarik' asli, termasuk klaim berlebih 'I am fluent in English and Indonesian'.",
+  "approval": {
+    "job_title": "IT Tester (Yogyakarta) - DM division",
+    "company": "Team Online",
+    "platform": "manatal",
+    "apply_channel": "worker"
+  },
+  "interestQuestion": "Mengapa tertarik pada posisi ini di Team Online?",
+  "overclaim": "I am fluent in English and Indonesian",
+  "answers": [
+    { "answer": "Budi Uji", "source": "rule", "question": "Nama lengkap", "confidence": 0.99, "needs_review": false },
+    { "answer": "budi.uji@contoh.test", "source": "rule", "question": "Email", "confidence": 0.99, "needs_review": false },
+    { "answer": "+6281234567890", "source": "rule", "question": "Nomor telepon", "confidence": 0.99, "needs_review": false },
+    { "answer": "Yogyakarta", "source": "rule", "question": "Kota domisili", "confidence": 0.85, "needs_review": false },
+    { "answer": "Indonesia", "source": "rule", "question": "Negara", "confidence": 0.95, "needs_review": false },
+    { "answer": "3", "source": "profile", "question": "Total pengalaman kerja (tahun)", "confidence": 0.85, "needs_review": false },
+    { "answer": "10000000", "source": "rule", "question": "Ekspektasi gaji", "confidence": 0.9, "needs_review": false },
+    { "answer": "Immediately", "source": "rule", "question": "Masa pemberitahuan (notice period)", "confidence": 0.9, "needs_review": false },
+    { "answer": "https://www.linkedin.com/in/budi-uji", "source": "profile", "question": "Profil LinkedIn", "confidence": 0.85, "needs_review": false },
+    {
+      "answer": "I am interested in this QA role because it matches my software background and my interest in building reliable, well-tested systems. I have 3 years of experience, and my work across C#, Java, JavaScript, TypeScript, Python, and SQL (MySQL, PostgreSQL, Oracle DB) has taught me how quality problems appear in real applications. I have also used Playwright for browser automation, so I am comfortable turning scenarios into repeatable test execution. Katalon is not listed among my skills, but I would be glad to apply that automation background to it, and I can pick up new tools quickly.\n\nI like work that needs careful scenario design, structured test execution, and clear reporting. In my projects I have worked with schema validation, prompt and model evaluation, and human-in-the-loop approval gates. These all rely on checking that a system behaves as expected and catching problems early. That mindset carries over directly to testing software in a structured way.\n\nThe automotive project for Mitsubishi also interests me, because that kind of product requires dependable quality and attention to detail. I am comfortable with the full WFO arrangement in Jogja at the BSI office and with working closely with the team. I am fluent in English and Indonesian, which helps in communicating with colleagues and stakeholders. I would welcome the chance to contribute as a Junior-Middle level tester and keep growing in this role.",
+      "source": "ai",
+      "question": "Mengapa tertarik pada posisi ini di Team Online?",
+      "confidence": 0.75,
+      "needs_review": true
+    }
+  ]
+}

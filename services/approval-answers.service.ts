@@ -40,7 +40,9 @@ function isUnsetNumber(key: string, value: unknown): boolean {
  * worker membukanya, setelah persetujuan. Pengisian nyata tetap dilakukan worker (worker/src/lib/ai.ts).
  */
 
-export type AnswerSource = FillResult['source'] | 'profile'
+// STATUS UAT-062: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/approval-answer-edit.test.ts, tests/integration/approval-answers-edit.test.ts) | E2E BELUM
+// 'user': jawaban yang ditulis atau disunting pengguna sendiri di kartu persetujuan (services/approval-answer-edit.ts).
+export type AnswerSource = FillResult['source'] | 'profile' | 'user'
 export type ConfidenceLevel = 'high' | 'medium' | 'low'
 
 export interface ApprovalAnswer {
@@ -439,8 +441,12 @@ function clearNote(a: ApprovalAnswer, marker: string, noteRe: RegExp): ApprovalA
   const rest = a.note.replace(noteRe, '').replace(/\s+/g, ' ').trim()
   const { note: _old, ...base } = a
   if (rest) return { ...base, note: rest }
+  // STATUS UAT-062: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/approval-answer-edit.test.ts) | E2E BELUM
+  // Jawaban yang sudah disunting pengguna (source 'user') tidak kembali "Perlu dicek" hanya karena catatannya dilepas.
   const baseline =
-    confidenceLevel(a.confidence) !== 'high' || a.answer.trim() === '' || (a.source !== 'rule' && a.source !== 'profile')
+    confidenceLevel(a.confidence) !== 'high' ||
+    a.answer.trim() === '' ||
+    (a.source !== 'rule' && a.source !== 'profile' && a.source !== 'user')
   return { ...base, needs_review: baseline }
 }
 
@@ -729,7 +735,9 @@ export async function refreshApprovalAnswers(
   const next: ApprovalAnswer[] = []
   for (const card of stored as ApprovalAnswer[]) {
     const q = card && typeof card.question === 'string' ? settingsBased.get(card.question) : undefined
-    next.push(q ? await answerOne(q, run) : card)
+    // STATUS UAT-062: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/approval-answer-edit.test.ts) | E2E BELUM
+    // Kartu yang sudah ditulis pengguna (source 'user') tidak dihitung ulang dari pengaturan: sunting pengguna tidak boleh tertimpa.
+    next.push(q && card.source !== 'user' ? await answerOne(q, run) : card)
   }
 
   const figureYears = experienceYearsFromAnswers(next) ?? declaredYearsFrom(sources.settings, sources.profileRow)

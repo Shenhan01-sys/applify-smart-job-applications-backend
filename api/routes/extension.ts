@@ -27,6 +27,7 @@ import {
 } from '../../services/extension-runner.js'
 import { isExtDocumentKind, loadExtensionDocument } from '../../services/extension-documents.js'
 import { saveExtensionAnswers } from '../../services/extension-answers.js'
+import { editedInterestAnswer } from '../../services/approval-answer-edit.js'
 import { claimNextExtensionJob, heartbeatExtensionJob, releaseExtensionJob } from '../../services/extension-queue.js'
 import { aiGuardService } from '../../services/ai-guard.service.js'
 import {
@@ -201,6 +202,9 @@ export async function extensionRoutes(app: FastifyInstance, opts: ExtensionRoute
         approvalId,
         approvalCreatedAt: typeof approvalCheck.row.created_at === 'string' ? approvalCheck.row.created_at : null,
         coverLetter: approvalCheck.row.cover_letter ?? null,
+        // STATUS UAT-062: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-edited-interest.test.ts) | E2E BELUM
+        // Jawaban "mengapa tertarik" yang disunting pengguna di kartu persetujuan dipakai apa adanya di kolom yang menanyakannya.
+        editedInterestAnswer: editedInterestAnswer(approvalCheck.row.answers),
         pageUrl,
         noticeText: typeof body.noticeText === 'string' ? body.noticeText : '',
         hasPasswordInput: Boolean(body.hasPasswordInput),

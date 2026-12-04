@@ -20,6 +20,7 @@ import { isYesLike, workAuthorizationFromUsCitizenship } from './us-work-authori
 import { matchOptionForQuestion, matchOptionStrict, normalizeOptionText } from './option-match.js'
 import { AMBIGUOUS_SKILL_TOKENS, hasWholeToken, synonymsOf } from './skill-tokens.js'
 import { checkEssayGrounding } from './essay-grounding.js'
+import { isInterestQuestionLabel } from './approval-answer-edit.js'
 import { salaryTokenAllowedForField } from './salary-currency.js'
 import { isPortalHomeInsteadOfJob } from './page-host.js'
 import {
@@ -1842,6 +1843,11 @@ export interface PlanFormArgs {
    */
   approvalCreatedAt?: string | null
   coverLetter?: string | null
+  /**
+   * UAT-062: jawaban "mengapa tertarik" yang pengguna sunting di kartu persetujuan (approval_requests.answers, source 'user').
+   * Dipakai apa adanya di kolom formulir yang menanyakan alasan tertarik; kolom itu tidak lagi ditulis model.
+   */
+  editedInterestAnswer?: string | null
   pageUrl: string
   noticeText?: string
   hasPasswordInput?: boolean
@@ -2243,6 +2249,20 @@ export class ExtensionPlanner {
       fillable.map((c) => ({ controlId: c.controlId, kind: c.kind, question: controlQuestionLabel(c), elementId: c.elementId, name: c.name, placeholder: c.placeholder }))
     )
     const profileHasGpa = (Array.isArray(educationRows) ? educationRows : []).some((r: any) => r?.gpa !== null && r?.gpa !== undefined && String(r.gpa).trim() !== '')
+    // STATUS UAT-062: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-edited-interest.test.ts) | E2E BELUM
+    // 0d. Jawaban "mengapa tertarik" yang disunting pengguna di kartu persetujuan menang atas jawaban tersimpan dan model: kolom
+    //     yang menanyakan alasan tertarik (bukan surat lamaran) diisi teks itu apa adanya. Putaran kedua tidak mengulangnya.
+    const editedInterest = typeof args.editedInterestAnswer === 'string' ? args.editedInterestAnswer.trim() : ''
+    if (editedInterest && !isRetry) {
+      for (const c of fillable) {
+        if (plannedControlIds.has(c.controlId) || noAiControlIds.has(c.controlId) || otherPersonIds.has(c.controlId)) continue
+        if (c.kind !== 'text' && c.kind !== 'textarea') continue
+        if (!isInterestQuestionLabel(controlQuestionLabel(c))) continue
+        const fitted = fitToConstraints(c, editedInterest.slice(0, 4000))
+        if (fitted) addAction(c, fitted, 'saved')
+      }
+    }
+
     // 1. Jawaban tersimpan pengguna (`user_form_answers`) selalu menang pertama. Putaran kedua melewatkannya: nilai
     //    tersimpan sudah dicoba dan tidak menempel di halaman. Persetujuan dan opt-in pemasaran tidak pernah diisi dari sini.
     for (const c of isRetry ? [] : fillable) {
