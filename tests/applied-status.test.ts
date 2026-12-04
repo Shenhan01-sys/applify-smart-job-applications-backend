@@ -56,7 +56,7 @@ test('lowongan yang sama sudah terkirim (Insider One, Lever): same_job + tanggal
   assert.equal(s.blocks_apply, true)
 })
 
-test('perusahaan sama, penulisan berbeda: "Cermati" vs "Cermati.com" dan "amarbank" vs "Amar Bank"', async () => {
+test('perusahaan sama posisi berbeda (UAT-065): penanda info tampil, tombol TIDAK diblokir ("Cermati" vs "Cermati.com" dan "amarbank" vs "Amar Bank")', async () => {
   const { counted } = seeded()
   const out = await appliedStatusForJobs(counted, USER, [J('5'), J('3')], NOW)
 
@@ -67,17 +67,17 @@ test('perusahaan sama, penulisan berbeda: "Cermati" vs "Cermati.com" dan "amarba
   assert.equal(cermati.sent?.prior_title, 'Software Engineer In Test Automation Testing (junior- senior level)')
   assert.equal(cermati.sent?.date_label, '4 Desember 2026')
   assert.equal(cermati.guard_applies, true)
-  assert.equal(cermati.blocks_apply, true)
+  assert.equal(cermati.blocks_apply, false, 'UAT-065: beda posisi di perusahaan sama boleh dilamar')
 
   const tax = out[J('3')]
   assert.equal(tax.sent?.kind, 'same_company')
   assert.equal(tax.sent?.company, 'amarbank')
   assert.equal(tax.sent?.prior_company, 'Amar Bank', 'lamaran 29 November 2026 ke Amar Bank (lowongan privat sendiri)')
   assert.equal(tax.sent?.date_label, '29 November 2026')
-  assert.equal(tax.blocks_apply, true)
+  assert.equal(tax.blocks_apply, false)
 })
 
-test('persetujuan menunggu (amarbank Lever, ekstensi): in_progress pending_approval dengan id persetujuan, plus same_company', async () => {
+test('persetujuan menunggu di perusahaan sama posisi berbeda (amarbank Lever): in_progress pending_approval + same_company tanpa blokir', async () => {
   const { counted } = seeded()
   const s = (await appliedStatusForJobs(counted, USER, [J('2')], NOW))[J('2')]
   assert.equal(s.in_progress?.stage, 'pending_approval')
@@ -85,7 +85,7 @@ test('persetujuan menunggu (amarbank Lever, ekstensi): in_progress pending_appro
   assert.equal(s.in_progress?.application_id, '20000000-0000-4000-8000-000000000002')
   assert.equal(s.in_progress?.expires_at, '2026-12-04T17:42:45.495Z')
   assert.equal(s.sent?.kind, 'same_company')
-  assert.equal(s.blocks_apply, true, 'penjaga akan menolak Setujui untuk amarbank (pesan 409 nyata 4 Des)')
+  assert.equal(s.blocks_apply, false, 'UAT-065: posisi berbeda di perusahaan yang sama tidak diblokir')
 })
 
 test('persetujuan pending yang sudah lewat expires_at tidak dihitung sedang menunggu; draf ready tetap dalam proses', async () => {
@@ -96,7 +96,7 @@ test('persetujuan pending yang sudah lewat expires_at tidak dihitung sedang menu
   assert.equal(s.in_progress?.approval_id, null)
 })
 
-test('Amartha Yogyakarta: draf siap (ready) sekaligus perusahaan sudah dilamar lewat lowongan privat lain', async () => {
+test('Amartha Yogyakarta: draf siap (ready) sekaligus perusahaan pernah dilamar untuk posisi lain -> tidak diblokir', async () => {
   const { counted } = seeded()
   const s = (await appliedStatusForJobs(counted, USER, [J('8')], NOW))[J('8')]
   assert.equal(s.in_progress?.stage, 'ready')
@@ -104,7 +104,7 @@ test('Amartha Yogyakarta: draf siap (ready) sekaligus perusahaan sudah dilamar l
   assert.equal(s.sent?.kind, 'same_company')
   assert.equal(s.sent?.prior_title, 'Data Scientist')
   assert.equal(s.sent?.date_label, '27 November 2026')
-  assert.equal(s.blocks_apply, true)
+  assert.equal(s.blocks_apply, false)
 })
 
 test('hanya draf (gitlab Greenhouse): in_progress draft, tidak diblokir', async () => {
@@ -135,18 +135,21 @@ test('kanal manual (LinkedIn): penanda tampil tetapi tombol tidak diblokir, kare
   assert.equal(s.blocks_apply, false)
 })
 
-test('paritas penjaga: untuk tiap lowongan, jenis dan baris lamaran sama dengan findSubmittedDuplicate', async () => {
+test('paritas penjaga (UAT-065): lowongan yang diblokir (blocks_apply=true) tepat sama dengan yang ditolak findSubmittedDuplicate', async () => {
   const { counted } = seeded()
   const out = await appliedStatusForJobs(counted, USER, allIds(), NOW)
   let checked = 0
   for (const job of fx.jobs) {
     // Lowongan privat milik pengguna lain tidak boleh dibaca pengguna ini.
     if (job.visibility === 'private' && job.created_by !== USER) continue
-    const dup = await findSubmittedDuplicate(counted, USER, { jobId: job.id, company: job.company })
-    const marker = out[job.id]?.sent ?? null
-    assert.equal(marker?.kind ?? null, dup?.kind ?? null, `${job.company} / ${job.title}`)
-    assert.equal(marker?.application_id ?? null, dup?.applicationId ?? null, `${job.company} / ${job.title}`)
-    assert.equal(marker?.submitted_at ?? null, dup?.submittedAt ?? null, `${job.company} / ${job.title}`)
+    const dup = await findSubmittedDuplicate(counted, USER, { jobId: job.id, company: job.company, jobTitle: job.title })
+    const entry = out[job.id]
+    assert.equal(Boolean(entry?.blocks_apply), Boolean(dup), `${job.company} / ${job.title}`)
+    if (dup) {
+      assert.equal(entry?.sent?.kind, 'same_job', `${job.company} / ${job.title}`)
+      assert.equal(entry?.sent?.application_id, dup.applicationId, `${job.company} / ${job.title}`)
+      assert.equal(entry?.sent?.submitted_at, dup.submittedAt, `${job.company} / ${job.title}`)
+    }
     checked += 1
   }
   assert.equal(checked, fx.jobs.length - 1)
@@ -196,21 +199,23 @@ test('lebih dari batas id dipotong ke MAX_APPLIED_STATUS_IDS (rute menolak denga
   assert.ok(calls.filter((t) => t === 'jobs').length <= 1 + Math.ceil(MAX_APPLIED_STATUS_IDS / 100))
 })
 
-test('deskripsi dibaca untuk lowongan bertanda terkirim: email rekruter di deskripsi = kanal email_direct, penjaga tidak berlaku', async () => {
+test('deskripsi dibaca untuk lowongan bertanda terkirim: guard_applies ikut kanal, same_company posisi beda tidak memblokir', async () => {
   const { db, counted } = seeded()
-  // Tanpa deskripsi, JobStreet = portal login (ekstensi, penjaga berlaku). Dengan email HRD di deskripsi, `approve` mengarahkannya
-  // ke panel email (email_direct), jalur yang tidak dijaga: penanda tampil sebagai peringatan, tombol tidak dinonaktifkan.
   const row = { company: 'Cermati', platform_source: 'jobstreet', external_url: 'https://id.jobstreet.com/id/job/123', visibility: 'public', created_by: null }
   db.rows('jobs').push(
     { ...row, id: J('20'), title: 'Data Engineer', description: 'Kirim CV dan portofolio ke hrd@cermati.com paling lambat Jumat.' },
-    { ...row, id: J('21'), title: 'Data Analyst', description: 'Lamar lewat portal.' }
+    { ...row, id: J('21'), title: 'Data Analyst', description: 'Lamar lewat portal.' },
+    { ...row, id: J('22'), title: 'Software Engineer In Test Automation Testing (junior- senior level)', description: 'Lamar lewat portal.' }
   )
-  const out = await appliedStatusForJobs(counted, USER, [J('20'), J('21')], NOW)
+  const out = await appliedStatusForJobs(counted, USER, [J('20'), J('21'), J('22')], NOW)
   assert.equal(out[J('20')].sent?.kind, 'same_company')
   assert.equal(out[J('20')].guard_applies, false)
   assert.equal(out[J('20')].blocks_apply, false)
+  assert.equal(out[J('21')].sent?.kind, 'same_company')
   assert.equal(out[J('21')].guard_applies, true)
-  assert.equal(out[J('21')].blocks_apply, true)
+  assert.equal(out[J('21')].blocks_apply, false, 'beda posisi di perusahaan sama tidak memblokir')
+  assert.equal(out[J('22')].sent?.kind, 'same_job', 'posisi kembar di perusahaan sama (beda job_id) tetap same_job')
+  assert.equal(out[J('22')].blocks_apply, true)
 })
 
 test('guard_applies null bila tidak ada lamaran terkirim (tidak dinilai); draf saja tidak diblokir', async () => {

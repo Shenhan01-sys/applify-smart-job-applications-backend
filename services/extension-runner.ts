@@ -484,13 +484,16 @@ export async function authorizeExtensionSubmit(
     )
   }
 
-  // Lamaran ganda: pengguna sudah mengirim ke lowongan atau perusahaan yang sama. Ditolak sebelum klaim diambil.
+  // STATUS UAT-065: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/duplicate-application-guard.test.ts) | E2E BELUM
+  // Lamaran ganda: pengguna sudah mengirim ke lowongan/posisi yang sama. Posisi berbeda di perusahaan sama diizinkan.
   const displayCompany = String(job?.company ?? check.row.company ?? '').trim() || null
+  const displayTitle = String(job?.title ?? check.row.job_title ?? '').trim() || null
   let duplicate: Awaited<ReturnType<typeof findSubmittedDuplicate>>
   try {
     duplicate = await findSubmittedDuplicate(db, userId, {
       jobId: check.row.job_id ?? input.jobId,
       company: displayCompany,
+      jobTitle: displayTitle,
       excludeApplicationId: check.row.application_id ?? null,
     })
   } catch (err) {

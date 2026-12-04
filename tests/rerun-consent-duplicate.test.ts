@@ -17,11 +17,13 @@ const APPROVAL = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa0001'
 const JOB = '22222222-2222-4222-8222-222222222301'
 const JOB_SAME_COMPANY = '22222222-2222-4222-8222-222222222302'
 const JOB_OTHER_COMPANY = '22222222-2222-4222-8222-222222222303'
+const JOB_SAME_POSITION = '22222222-2222-4222-8222-222222222304'
 
 const jobs = [
   { id: JOB, title: 'Backend Engineer', company: 'Acme', platform_source: 'jobstreet', external_url: 'https://id.jobstreet.com/id/job/1', description: '' },
   { id: JOB_SAME_COMPANY, title: 'Data Engineer', company: 'PT Acme Tbk', platform_source: 'jobstreet', external_url: 'https://id.jobstreet.com/id/job/2', description: '' },
   { id: JOB_OTHER_COMPANY, title: 'Analyst', company: 'Initech', platform_source: 'jobstreet', external_url: 'https://id.jobstreet.com/id/job/3', description: '' },
+  { id: JOB_SAME_POSITION, title: 'Backend Engineer', company: 'PT Acme Tbk', platform_source: 'jobstreet', external_url: 'https://id.jobstreet.com/id/job/4', description: '' },
 ]
 
 const approval = (over: Record<string, any> = {}) => ({
@@ -78,14 +80,23 @@ for (const [name, call] of [
     assert.equal(queued(store).length, 0)
   })
 
-  test(`${name}: perusahaan sama (nama ditulis beda) yang sudah terkirim = 409 already_applied`, async () => {
+  test(`${name} (UAT-065): posisi sama di perusahaan sama (beda job_id) yang sudah terkirim = 409 already_applied`, async () => {
     const { store, app } = await build({
-      ai_applications: [{ id: 'app-1', user_id: USER_ID, job_id: JOB, status: 'pending_approval' }, sentApp({ job_id: JOB_SAME_COMPANY, status: 'follow_up' })],
+      ai_applications: [{ id: 'app-1', user_id: USER_ID, job_id: JOB, status: 'pending_approval' }, sentApp({ job_id: JOB_SAME_POSITION, status: 'follow_up' })],
     })
     const res = await call(app)
     assert.equal(res.statusCode, 409, res.body)
     assert.equal(res.json().code, 'already_applied')
     assert.equal(queued(store).length, 0)
+  })
+
+  test(`${name} (UAT-065): perusahaan sama dengan posisi berbeda diperbolehkan masuk antrean`, async () => {
+    const { store, app } = await build({
+      ai_applications: [{ id: 'app-1', user_id: USER_ID, job_id: JOB, status: 'pending_approval' }, sentApp({ job_id: JOB_SAME_COMPANY, status: 'follow_up' })],
+    })
+    const res = await call(app)
+    assert.equal(res.statusCode, 200, res.body)
+    assert.equal(queued(store).length, 1)
   })
 
   test(`${name}: perusahaan lain, draf, dan lamaran pengguna lain tidak menghalangi`, async () => {
@@ -142,16 +153,17 @@ for (const [name, call] of [
   })
 }
 
-test('duplicateReplyForApproval: tanpa lowongan dan tanpa perusahaan lolos; perusahaan dari lowongan menang atas nama di persetujuan', async () => {
-  const { store } = await build({ ai_applications: [sentApp({ job_id: JOB_SAME_COMPANY })] })
+test('duplicateReplyForApproval: tanpa lowongan dan tanpa perusahaan lolos; posisi sama dari lowongan menang atas nama di persetujuan', async () => {
+  const { store } = await build({ ai_applications: [sentApp({ job_id: JOB_SAME_POSITION })] })
   assert.equal(await duplicateReplyForApproval(store.db, USER_ID, {}), null)
-  // Nama di persetujuan salah ketik, tetapi lowongannya milik Acme: tetap dikenali ganda lewat nama di tabel jobs.
-  const viaJob = await duplicateReplyForApproval(store.db, USER_ID, { job_id: JOB, company: 'Nama Salah' })
+  // Nama di persetujuan salah ketik, tetapi lowongannya milik Acme + Backend Engineer: tetap dikenali ganda lewat tabel jobs.
+  const viaJob = await duplicateReplyForApproval(store.db, USER_ID, { job_id: JOB, company: 'Nama Salah', job_title: 'Judul Salah' })
   assert.equal(viaJob?.status, 409)
   assert.equal(viaJob?.body.code, 'already_applied')
-  // Tanpa lowongan, nama perusahaan dari persetujuan dipakai.
-  const viaName = await duplicateReplyForApproval(store.db, USER_ID, { company: 'Acme' })
+  // Tanpa lowongan, perusahaan + judul posisi dari persetujuan dipakai; judul berbeda lolos.
+  const viaName = await duplicateReplyForApproval(store.db, USER_ID, { company: 'Acme', job_title: 'Backend Engineer' })
   assert.equal(viaName?.status, 409)
+  assert.equal(await duplicateReplyForApproval(store.db, USER_ID, { company: 'Acme', job_title: 'Data Engineer' }), null)
 })
 
 test('duplicateReplyForApproval: galat membaca jobs juga fail closed', async () => {
