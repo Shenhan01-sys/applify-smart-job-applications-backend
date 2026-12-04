@@ -14,6 +14,7 @@ import {
   sanitizeClientAnswers,
 } from '../../services/approval-answers.service.js'
 import { explainCountryBoundCards } from '../../services/approval-card-reasons.js'
+import { applyAnswerEdit, markEditableAnswers, parseAnswerEdit } from '../../services/approval-answer-edit.js'
 import { aiPipelineService } from '../../services/ai-pipeline.service.js'
 import { AiAccessError, aiGuardService, type AiGuardService } from '../../services/ai-guard.service.js'
 import { regenerateApprovalCoverLetter } from '../../services/approval-regenerate.service.js'
@@ -160,9 +161,13 @@ export async function approvalRoutes(
   // STATUS UAT-049: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/country-bound-cards.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
   // Kartu pribadi terikat negara (sponsor visa) diberi alasan, dan kartu lama yang tidak relevan dibuang dari tampilan.
   // Dihitung saat dikirim ke layar, tidak disimpan (lihat services/approval-card-reasons.ts).
-  const explainCards = <T extends Record<string, any>>(request: FastifyRequest, db: any, userId: string, rows: T[]): Promise<T[]> =>
-    explainCountryBoundCards(db, userId, rows, (message, err) =>
-      request.log?.warn?.({ err: String((err as any)?.message ?? err) }, message)
+  // STATUS UAT-062: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/integration/approval-answers-edit.test.ts) | E2E BELUM
+  // Kartu yang boleh disunting ditandai `editable` pada baris pending (hanya untuk layar, tidak disimpan).
+  const explainCards = async <T extends Record<string, any>>(request: FastifyRequest, db: any, userId: string, rows: T[]): Promise<T[]> =>
+    markEditableAnswers(
+      await explainCountryBoundCards(db, userId, rows, (message, err) =>
+        request.log?.warn?.({ err: String((err as any)?.message ?? err) }, message)
+      )
     )
   const explainCard = async <T extends Record<string, any>>(request: FastifyRequest, db: any, userId: string, row: T): Promise<T> =>
     row ? ((await explainCards(request, db, userId, [row]))[0] ?? row) : row
@@ -468,6 +473,76 @@ export async function approvalRoutes(
     }
 
     return { success: true, approval: updated[0] }
+  })
+
+  // STATUS UAT-062: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/integration/approval-answers-edit.test.ts, tests/approval-answer-edit.test.ts) | E2E BELUM
+  // Sunting satu jawaban formulir (kartu "Jawaban formulir") pada persetujuan yang masih pending. Hanya pemilik, hanya kartu
+  // yang bukan hasil Pengaturan Otomasi/Profil. Kartu yang disunting menjadi source 'user' dan needs_review false; penyegaran
+  // kartu saat dibaca tidak menimpanya, dan perencana ekstensi mengisikan teksnya ke kolom "mengapa tertarik" di formulir.
+  app.patch('/:id/answers', async (request, reply) => {
+    const userId = (request as any).user?.id
+    if (!userId) {
+      return reply.status(401).send({ error: 'Unauthorized' })
+    }
+
+    const { id } = request.params as { id: string }
+    const edit = parseAnswerEdit(request.body)
+    if ('error' in edit) {
+      return reply.status(edit.status).send({ error: edit.error, code: edit.code })
+    }
+
+    const db = await getDb()
+    const { data: existing, error: fetchError } = await db
+      .from('approval_requests')
+      .select('id, status, expires_at, cover_letter, answers')
+      .eq('id', id)
+      .eq('user_id', userId)
+      .maybeSingle()
+
+    if (fetchError) {
+      return failServer(request, reply, fetchError)
+    }
+    if (!existing) {
+      return reply.status(404).send({ error: 'Approval request not found' })
+    }
+    if (existing.status !== 'pending') {
+      return reply.status(409).send({ error: 'Approval request was already processed', code: 'already_processed' })
+    }
+    if (existing.expires_at && new Date(existing.expires_at) < new Date()) {
+      return reply.status(410).send({ error: 'Approval request has expired', code: 'expired' })
+    }
+
+    const applied = applyAnswerEdit(existing.answers, edit)
+    if ('error' in applied) {
+      return reply.status(applied.status).send({ error: applied.error, code: applied.code })
+    }
+
+    // Teks baru diperiksa lagi terhadap angka pengalaman di profil (BL-017): klaim yang masih menyimpang diberi catatan baru,
+    // sama seperti yang akan dilakukan pembacaan berikutnya. Gagal menghitung tidak boleh menggagalkan penyimpanan jawaban.
+    let nextAnswers = applied.answers
+    try {
+      const reflagged = await recomputeExperienceFlag(db, userId, applied.answers, typeof existing.cover_letter === 'string' ? existing.cover_letter : '')
+      if (reflagged) nextAnswers = reflagged
+    } catch (e) {
+      request.log?.warn?.({ err: e }, 'experience flag recompute failed; answer saved without it')
+    }
+
+    const { data: updated, error: updateError } = await db
+      .from('approval_requests')
+      .update({ answers: nextAnswers })
+      .eq('id', id)
+      .eq('user_id', userId)
+      .eq('status', 'pending')
+      .select('*')
+
+    if (updateError) {
+      return failServer(request, reply, updateError)
+    }
+    if (!updated || updated.length === 0) {
+      return reply.status(409).send({ error: 'Approval request was already processed', code: 'already_processed' })
+    }
+
+    return { success: true, approval: await explainCard(request, db, userId, updated[0]) }
   })
 
   // Approve application
