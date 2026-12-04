@@ -21,6 +21,8 @@ import {
 import { decodeQrUrlsFromImage, type QrDecodeOptions, type QrDecodeResult } from '../../services/qr-decoder.service.js'
 import { savePrivateOffPortalJobs } from '../../services/off-portal-save.service.js'
 import { AiAccessError, aiGuardService, type AiGuardService, type AiLimits } from '../../services/ai-guard.service.js'
+import { AppliedStatusError, MAX_APPLIED_STATUS_IDS, appliedStatusForJobs, cleanJobIds } from '../../services/applied-status.js'
+import { DuplicateCheckError } from '../../services/duplicate-application-guard.js'
 
 /** Batas POST /:id/enrich per pengguna: tiap permintaan bisa memicu satu fetch ke situs lowongan. */
 export const ENRICH_LIMIT_PER_MINUTE = 30
@@ -33,6 +35,8 @@ export const OFF_PORTAL_PARSE_BODY_LIMIT = 8 * 1024 * 1024
  */
 export const OFF_PORTAL_IMAGE_ACTION = 'off_portal_ocr'
 export const OFF_PORTAL_IMAGE_LIMITS: AiLimits = { perMinute: 3, perHour: 20 }
+/** Batas POST /applied-status per pengguna: satu panggilan per daftar yang dimuat, sekitar 8 kueri database. */
+export const APPLIED_STATUS_LIMIT_PER_MINUTE = 60
 
 export interface JobRouteOptions extends FastifyPluginOptions {
   /** Hanya tes yang mengisinya. Produksi memakai klien service-role dari api/index.ts (dimuat saat dipakai). */
@@ -77,6 +81,54 @@ export async function jobRoutes(app: FastifyInstance, opts: JobRouteOptions) {
     hits.set(userId, recent)
     return 0
   }
+
+  // Jendela geser terpisah untuk penanda sudah dilamar: tidak berbagi hitungan dengan /enrich.
+  const appliedHits = new Map<string, number[]>()
+  const appliedRetryAfterSeconds = (userId: string): number => {
+    const t = now()
+    const recent = (appliedHits.get(userId) ?? []).filter((x) => t - x < ENRICH_WINDOW_MS)
+    if (recent.length >= APPLIED_STATUS_LIMIT_PER_MINUTE) {
+      appliedHits.set(userId, recent)
+      return Math.max(1, Math.ceil((ENRICH_WINDOW_MS - (t - recent[0])) / 1000))
+    }
+    recent.push(t)
+    appliedHits.set(userId, recent)
+    return 0
+  }
+
+  // STATUS UAT-023: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/applied-status.test.ts, tests/integration/applied-status.test.ts) | E2E BELUM
+  // Penanda "sudah dilamar" untuk banyak lowongan sekaligus (kartu /jobs). Aturannya dibaca dari penjaga lamaran ganda
+  // (services/applied-status.ts memakai fungsi yang sama dengan 409 already_applied), bukan aturan baru.
+  // 200 { statuses: { [job_id]: JobAppliedStatus } } hanya berisi lowongan yang punya penanda.
+  app.post('/applied-status', async (request, reply) => {
+    const userId = (request as any).user?.id
+    if (!userId) return reply.status(401).send({ error: 'Unauthorized' })
+
+    const wait = appliedRetryAfterSeconds(userId)
+    if (wait > 0) {
+      return reply.status(429).header('Retry-After', String(wait)).send({ error: 'Too many requests', retry_after_seconds: wait })
+    }
+
+    const raw = (request.body as { job_ids?: unknown } | null)?.job_ids
+    if (!Array.isArray(raw)) {
+      return reply.status(400).send({ error: 'job_ids harus berupa daftar id lowongan.', code: 'invalid_job_ids' })
+    }
+    if (raw.length > MAX_APPLIED_STATUS_IDS) {
+      return reply.status(400).send({ error: `Paling banyak ${MAX_APPLIED_STATUS_IDS} lowongan per permintaan.`, code: 'too_many_job_ids' })
+    }
+
+    try {
+      const statuses = await appliedStatusForJobs(await getDb(), userId, cleanJobIds(raw), now())
+      return { statuses }
+    } catch (error: any) {
+      if (error instanceof AppliedStatusError || error instanceof DuplicateCheckError) {
+        request.log.error({ err: error.message }, '[applied-status] gagal membaca data lamaran')
+        return reply.status(500).send({ error: 'Penanda sudah dilamar belum bisa dimuat.', code: 'applied_status_failed' })
+      }
+      request.log.error({ err: String(error?.message ?? error) }, '[applied-status] galat tak terduga')
+      return reply.status(500).send({ error: 'Penanda sudah dilamar belum bisa dimuat.', code: 'applied_status_failed' })
+    }
+  })
 
   // Lengkapi lowongan dari halaman aslinya (deskripsi, syarat, gaji). Hanya JobStreet dan Dealls.
   // 200 { job, enriched, reason }: `enriched` false bukan galat (mis. sudah lengkap, situs tidak didukung).
