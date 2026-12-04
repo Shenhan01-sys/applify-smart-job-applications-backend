@@ -33,7 +33,7 @@ export const DETAIL_ENRICH_FETCH_TIMEOUT_MS = 10_000
 export const DETAIL_ENRICH_RETRY_AFTER_MS = 6 * 60 * 60 * 1000
 const MAX_TRIED_REMEMBERED = 5_000
 const LOOKUP_CHUNK = 25
-const LOOKUP_TIMEOUT_MS = 500
+const LOOKUP_TIMEOUT_MS = 4_000
 
 export interface DetailEnrichSettings {
   concurrency: number
@@ -308,13 +308,14 @@ export function detailEnrichPlatforms(env: Record<string, string | undefined> = 
 export async function enqueueDetailEnrichment(
   db: SupabaseClient,
   jobs: Array<{ platform?: string; url?: string; apply_url?: string }>,
-  opts: { queue?: DetailEnrichQueue; max?: number; env?: Record<string, string | undefined> } = {},
+  opts: { queue?: DetailEnrichQueue; max?: number; env?: Record<string, string | undefined>; lookupTimeoutMs?: number } = {},
 ): Promise<DetailEnrichSummary> {
   const env = opts.env ?? process.env
   if (!isDetailEnrichEnabled(env)) return { enabled: false, thin: 0, queued: 0, deferred: 0 }
   const lookup = new AbortController()
   const timeoutError = new Error('batas waktu pemilihan lowongan ringkasan terlewati')
-  const timer = setTimeout(() => lookup.abort(), LOOKUP_TIMEOUT_MS)
+  const timeoutMs = Number.isFinite(opts.lookupTimeoutMs) && (opts.lookupTimeoutMs as number) > 0 ? (opts.lookupTimeoutMs as number) : LOOKUP_TIMEOUT_MS
+  const timer = setTimeout(() => lookup.abort(), timeoutMs)
   try {
     const deadline = new Promise<never>((_, reject) => {
       lookup.signal.addEventListener('abort', () => reject(timeoutError), { once: true })

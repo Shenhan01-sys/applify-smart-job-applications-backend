@@ -199,7 +199,7 @@ test('batas waktu pemilihan membatalkan permintaan Supabase yang lambat', async 
     },
   })
   const start = performance.now()
-  const summary = await enqueueDetailEnrichment(db, [job(DEXA)], { env: {} })
+  const summary = await enqueueDetailEnrichment(db, [job(DEXA)], { env: {}, lookupTimeoutMs: 150 })
   assert.equal(aborted, true)
   assert.equal(summary.queued, 0)
   assert.equal(summary.error, 'batas waktu pemilihan lowongan ringkasan terlewati')
