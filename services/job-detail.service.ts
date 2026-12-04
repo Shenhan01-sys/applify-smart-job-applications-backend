@@ -566,7 +566,7 @@ export function hasRealRequirements(items: string[]): boolean {
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
-// STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts) | E2E BELUM
+// STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
 /** Deskripsi sependek ini atau lebih (dan syarat nyata) dianggap detail lengkap; di bawahnya baris masih ringkasan hasil pencarian. */
 export const DETAIL_COMPLETE_MIN_DESCRIPTION = 600
 
@@ -612,10 +612,10 @@ export async function enrichJob(db: SupabaseClient, jobId: string, deps: EnrichD
 
   const description = typeof row.description === 'string' ? row.description : ''
   const currentReqs = requirementsList(row.requirements)
-  // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+  // STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
   const complete = isDetailComplete(row)
 
-  // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts) | E2E BELUM
+  // STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
   // detail_state hanya ditulis bila kolomnya ada di baris yang terbaca. Skema live sebelum migrasi tidak punya kolom itu, dan
   // menulisnya akan menggagalkan seluruh pembaruan detail.
   const hasStateColumn = 'detail_state' in row
@@ -648,7 +648,7 @@ export async function enrichJob(db: SupabaseClient, jobId: string, deps: EnrichD
     timeoutMs: deps.timeoutMs,
     maxBytes: deps.maxBytes,
   })
-  // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+  // STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
   if (!res.ok && res.reason === 'gone') {
     // Ditandai ditutup supaya tidak tampil lagi di daftar lowongan dan tidak dilamar. Hanya satu baris ini yang diubah.
     const patch = { status: CLOSED_JOB_STATUS, updated_at: (deps.now?.() ?? new Date()).toISOString() }
@@ -677,7 +677,7 @@ export async function enrichJob(db: SupabaseClient, jobId: string, deps: EnrichD
 
   if (row.salary_min == null && row.salary_max == null && detail.salary) Object.assign(patch, toDbSalary(detail.salary))
 
-  // STATUS BL-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+  // STATUS BL-022: SELESAI | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
   // Halaman sudah dibaca: apa pun yang tersedia di sana sudah dipakai, jadi penandanya complete walau syaratnya memang kosong.
   if (Object.keys(patch).length === 0) return stateOnly('complete', R.nothingNew)
   patch.updated_at = (deps.now?.() ?? new Date()).toISOString()

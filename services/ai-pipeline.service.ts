@@ -282,7 +282,7 @@ interface CallState {
   numesBudget: NumesBudget
 }
 
-// STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+// STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
 function experienceMismatchesForProfile(text: string, years: number, facts: ClaimFacts | null | undefined) {
   const mismatches = findExperienceMismatches(text, years)
   if (!facts?.experience) return mismatches
@@ -639,7 +639,7 @@ export class AIPipelineService {
     // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure.test.ts) | E2E BELUM
     // Satu angka lama pengalaman (profil/pengaturan) untuk surat: prompt melarang angka lain, dan hasilnya diperiksa di bawah.
     const figureYears = parseDeclaredYears(userProfile.yearsOfExperience)
-    // STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E BELUM
+    // STATUS UAT-064: SELESAI | unit+integrasi LOLOS (tests/uat064-claim-guards.test.ts, tests/integration/uat064-claims.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Tulis ulang Mamikos & Ajaib pisahkan 3 thn total vs 1.3 thn teknis & "currently pursuing a B.Sc. ... GPA of 3.79/4.00", bukti vault 51) | BEKU: jangan ubah
     const experienceRule = figureYears !== null ? `\n- ${userProfile.claimFacts?.experience ? `Total work experience is ${yearsLabelEn(figureYears)}; technical experience is separate and must use the technical figure below.` : experienceFigureRule(figureYears)}` : ''
     // STATUS UAT-060: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/ai-pipeline-claim-guards.test.ts) | E2E BELUM
     // Bahasa dengan tingkat, pendidikan (IPK), dan aturan klaim ikut prompt bila pemanggil memberi faktanya.

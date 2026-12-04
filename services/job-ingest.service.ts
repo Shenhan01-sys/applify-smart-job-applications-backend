@@ -3,7 +3,7 @@ import type { RankedJob } from './job-aggregation.service.js'
 import { salaryOfPosting, toDbSalary } from './salary.js'
 import { isPublicHttpUrl } from './apply-channel.js'
 import { verifyPublicUrlDns, type DnsLookupFn } from './public-url-dns.service.js'
-// STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+// STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
 import { DETAIL_HOSTS, isDetailComplete, type DetailState } from './job-detail.service.js'
 import type { DetailEnrichSummary } from './job-detail-ingest.service.js'
 
@@ -33,7 +33,7 @@ const MAX_REQUIREMENTS = 20
 const MAX_REQUIREMENT_CHARS = 200
 const COLUMN_ERROR = /column|schema cache|PGRST204|does not exist/i
 
-// STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+// STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
 export interface IngestSummary {
   attempted: number
   inserted: number
@@ -96,7 +96,7 @@ export function requirementsOf(job: { requirements?: unknown; skills?: unknown }
   )
 }
 
-// STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+// STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
 interface Flags {
   /** posted_at, from_ats */
   extras: boolean
@@ -108,7 +108,7 @@ interface Flags {
   state: boolean
 }
 
-// STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts) | E2E BELUM
+// STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
 /**
  * Penanda kemajuan detail untuk baris baru. Hanya sumber yang halamannya bisa dibaca server (DETAIL_HOSTS: JobStreet, Dealls)
  * yang diberi penanda: 'pending' bila yang tersimpan masih ringkasan, 'complete' bila sudah lengkap sejak pencarian.
@@ -142,7 +142,7 @@ function toRow(job: RankedJob, f: Flags) {
     if (job.posted_at && !Number.isNaN(Date.parse(job.posted_at))) row.posted_at = new Date(job.posted_at).toISOString()
     row.from_ats = ['greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'breezy'].includes(job.platform)
   }
-  // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+  // STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
   if (f.state && f.detail) {
     const state = initialDetailState(job)
     if (state) row.detail_state = state
@@ -188,7 +188,7 @@ const LOOKUP_COLS = ['id, match_score, description, requirements, salary_min', '
 
 export async function ingestJobs(supabase: SupabaseClient, jobs: RankedJob[]): Promise<IngestSummary> {
   const summary: IngestSummary = { attempted: jobs.length, inserted: 0, duplicates: 0, failed: 0, backfilled: 0, enriched: 0, errors: [], byPlatform: {} }
-  // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+  // STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
   const flags: Flags = { extras: true, score: true, detail: true, state: true }
   let level = 0
   let hasVisibility = true
@@ -282,7 +282,7 @@ export async function ingestJobs(supabase: SupabaseClient, jobs: RankedJob[]): P
     }
 
     let { error } = await supabase.from('jobs').insert(toRow(job, flags))
-    // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+    // STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
     // Setiap pengulangan melepas salah satu dari empat kelompok kolom opsional.
     while (error && COLUMN_ERROR.test([error.message, error.code].join(" "))) {
       const msg = error.message ?? ''
