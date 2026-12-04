@@ -1,0 +1,55 @@
+{
+  "about": "REQ-071 G1 (UAT-060, UAT-043, UAT-025, BL-025): baris production pengguna uji UAT, dibaca read-only dari Supabase pada 4 Des 2026 (user_skills bahasa, achievements, education, work_experiences, dan teks ai_applications Grab Intern [GIP] - Tech Engineering). Nama diganti Budi Uji; email dan telepon tidak dipakai. Teks klaim berlebih dikutip dari buku bug (UAT-043, BL-025).",
+  "skills": [
+    { "name": "English", "category": "language", "proficiency_level": 3 },
+    { "name": "Mandarin", "category": "language", "proficiency_level": 3 },
+    { "name": "Indonesian", "category": "language", "proficiency_level": 5 },
+    { "name": "Python", "category": "technical", "proficiency_level": 3 },
+    { "name": "TypeScript", "category": "technical", "proficiency_level": 3 },
+    { "name": "SQL", "category": "technical", "proficiency_level": 3 },
+    { "name": "Google Gemini", "category": "technical", "proficiency_level": 3 },
+    { "name": "LLM pipelines", "category": "technical", "proficiency_level": 3 },
+    { "name": "prompt and model evaluation", "category": "technical", "proficiency_level": 3 },
+    { "name": "schema validation", "category": "technical", "proficiency_level": 3 },
+    { "name": "Playwright", "category": "technical", "proficiency_level": 3 },
+    { "name": "model fallback across Claude", "category": "technical", "proficiency_level": 3 },
+    { "name": "OpenRouter", "category": "technical", "proficiency_level": 3 },
+    { "name": "Groq", "category": "technical", "proficiency_level": 3 }
+  ],
+  "achievements": [
+    { "title": "Time Series Analysis Workshop", "category": "award", "issuer": "APTIKOM", "achievement_date": "2025-01-01", "description": "" },
+    { "title": "2nd Place Winner of PILMAPRES (Outstanding Student Selection)", "category": "award", "issuer": "", "achievement_date": "2025-01-01", "description": "" },
+    { "title": "A Study of Repetition on Virtual Tourism: Understanding the Effect on Memory and Visit Intention", "category": "publication", "issuer": "IEEE", "achievement_date": "2025-01-01", "description": "" },
+    { "title": "Development of An Applicant-Centered Autonomous AI Agent for Job Vacancy Application", "category": "publication", "issuer": "ICIC-APTIKOM", "achievement_date": "2025-01-01", "description": "ICIC-APTIKOM 2026 (8 to 9 Oct 2026): first author, presented orally" },
+    { "title": "Mantle Turing Test Hackathon 2026, Consumer & Viral DApps track ($8,500)", "category": "award", "issuer": "", "achievement_date": "2026-01-01", "description": "1st place" },
+    { "title": "Udayana Business Plan Competition 2026", "category": "award", "issuer": "", "achievement_date": "2026-01-01", "description": "3rd place" }
+  ],
+  "education": [
+    { "institution": "Universitas Kristen Duta Wacana (UKDW)", "degree": "B.Sc.", "field_of_study": "Information Systems", "start_year": 2023, "end_year": null, "is_current": true, "gpa": 3.79, "max_gpa": 4.0 }
+  ],
+  "uat043": {
+    "about": "Lever Insider One, run worker 3 Des 2026 09:26 (UAT-043). Kedua jawaban karangan model dikutip dari buku bug.",
+    "howDoYouUseAi": "How do you use AI in your daily work? Please describe how it fits into your content creation process.",
+    "whichAssistants": "Which AI assistants or tools do you actively use?",
+    "fabricatedUse": "I use AI daily, mainly Claude and Google Gemini, for UI prototyping, design tokens, copy and UX review, and frontend handoff.",
+    "fabricatedAssistants": "Claude and Google Gemini, used daily for prototyping, copy and UX review, and frontend work.",
+    "groundedUse": "I use Claude and Google Gemini for prompt and model evaluation, LLM pipelines and schema validation, and I use Playwright for testing.",
+    "factsText": "Privy Wallet\nWeb3\nEnglish\nGoogle Gemini\nMandarin\nIndonesian\nprompt and model evaluation\nLLM pipelines\nmulti-agent workflows\nhuman-in-the-loop approval gates\nComposio\nLangfuse\nMCP\nYOLOv8\nPlaywright\nscheduled workers\nwebhooks\nJavaScript\nPython\nTypeScript\nSQL\nNext.js\nSupabase\nmodel fallback across Claude\nOpenRouter\nschema validation\nGroq\nCEO & Founder AMPERA AMPERA is a DeEnFi renewable-energy crowdfunding layer (PLN ICE Startup Competition 2026). As CEO and Co-Founder I design the Aether Open Pool to AI Matching flow that routes retail capital into Solar, Piko-Hidro, and Biomassa projects with smart-meter and Edge-AI verification, turning real-world yield into auditable on-chain products.\nFreelance Full-Stack Developer POS KebayaOma Tablet POS PWA (Next.js 16, TypeScript, Supabase) with QRIS checkout, rentals with WhatsApp reminders, multi-store inventory, four-role access control, and a unit-tested core.\nTeaching Assistant Department of Information Systems, UKDW Database Design and Systems (SQL, PL/SQL), second year; Web Frameworks (MVC, ORM) from 2026/2027."
+  },
+  "uat025": {
+    "about": "ai_applications.ai_notes untuk Grab Intern [GIP] - Tech Engineering (dibuat 3 Des 2026 04:38 UTC), kata demi kata; 'Hans' diganti 'Budi'. jobRequirementText: potongan deskripsi lowongan yang sama (jobs, dibaca 4 Des 2026).",
+    "aiNotes": "Kekuatan utama Budi adalah pengalaman full-stack nyata (POS PWA dengan unit test), keahlian backend/SQL, serta publikasi dan penghargaan. Pastikan IPK minimal 3.25 dan status mahasiswa tingkat akhir/fresh graduate tercantum jelas di CV atau formulir, karena tidak ada di profil. Siapkan juga jawaban tentang DSA, concurrency, dan CI/CD untuk tahap wawancara teknis.",
+    "jobRequirementText": "What Essential Skills You Will Need Minimum GPA of 3.25/4.00 Final-year student or fresh graduate with a Bachelor's degree in Computer Science, Software Engineering, Informat"
+  },
+  "bl025": {
+    "about": "Kalimat surat yang disunting manual pada 3 dan 4 Des 2026 (BJAK, Grab, amarbank), dikutip dari buku bug.",
+    "wrongYearLetterSentences": [
+      "My publications include a study on an applicant-centered autonomous AI agent (ICIC-APTIKOM, 2025).",
+      "I have co-authored publications with IEEE and ICIC-APTIKOM in 2025."
+    ],
+    "correctLetterSentences": [
+      "My publications include a study on an applicant-centered autonomous AI agent (ICIC-APTIKOM, 2026).",
+      "I have papers at IEEE (2025) and ICIC-APTIKOM (2026)."
+    ]
+  }
+}

@@ -29,6 +29,7 @@ import { experienceFigureRule, experienceMismatchNote, findExperienceMismatches,
 import { escapeUntrusted, inlineUntrusted } from './prompt-isolation.js'
 import { EMAIL_TOKEN, PHONE_TOKEN, contactPromptValue, fillContactTokens, maskContact } from './contact-tokens.js'
 import { classifyPersonalFact } from './personal-fact-extras.js'
+import { applyClaimGuards, claimGuardRules, languagePromptLines, violationCodes, withCanonicalAchievementYears, type ClaimFacts } from './claim-guards.js'
 
 const getOpenRouterKey = () => process.env.OPENROUTER_API_KEY
 const getGroqKey = () => process.env.GROQ_API_KEY
@@ -221,6 +222,10 @@ interface CoverLetterParams {
     summary: string
     /** Baris tabel achievements atau teks baris dari pemanggil; dibatasi dan dirapikan oleh buildAchievementLines. */
     achievements?: unknown
+    /** Bahasa dengan tingkat, IPK, dan tahun penghargaan (claim-guards.ts). Tanpa ini penjaga klaim dilewati. */
+    claimFacts?: ClaimFacts | null
+    /** Baris pendidikan (educationPromptLines) untuk prompt, supaya model tahu IPK dan status studi. */
+    educationLines?: string[]
   }
   tone?: 'professional' | 'casual' | 'enthusiastic'
   /** 'id' | 'en' | 'auto'. Bawaan: Bahasa Indonesia, kecuali deskripsi lowongan jelas berbahasa Inggris. */
@@ -614,7 +619,8 @@ export class AIPipelineService {
     const language = selectLanguage({ requested: params.language, jobText: `${jobTitle}\n${jobDescription}` })
 
     // Penghargaan dan publikasi (maks. 8, satu baris tiap entri). Tanpa entri, prompt sama persis dengan sebelumnya.
-    const achievementLines = buildAchievementLines(userProfile.achievements)
+    // BL-025: tahun dikoreksi dari deskripsi bila ada (tanggal isian 2025-01-01 untuk makalah 2026).
+    const achievementLines = buildAchievementLines(withCanonicalAchievementYears(userProfile.achievements))
     const achievementSection = achievementLines.length
       ? `\n- ${achievementPromptSection(achievementLines).replace(/\n/g, '\n  ')}`
       : ''
@@ -623,6 +629,15 @@ export class AIPipelineService {
     // Satu angka lama pengalaman (profil/pengaturan) untuk surat: prompt melarang angka lain, dan hasilnya diperiksa di bawah.
     const figureYears = parseDeclaredYears(userProfile.yearsOfExperience)
     const experienceRule = figureYears !== null ? `\n- ${experienceFigureRule(figureYears)}` : ''
+    // STATUS UAT-060: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/ai-pipeline-claim-guards.test.ts) | E2E BELUM
+    // Bahasa dengan tingkat, pendidikan (IPK), dan aturan klaim ikut prompt bila pemanggil memberi faktanya.
+    const claimFacts = userProfile.claimFacts ?? null
+    const claimBlock = [
+      ...languagePromptLines(claimFacts?.languages),
+      ...(userProfile.educationLines && userProfile.educationLines.length > 0 ? ['Education:', ...userProfile.educationLines] : []),
+    ]
+    const claimSection = claimBlock.length ? `\n${claimBlock.map((l) => (l.startsWith('-') ? `  ${l}` : `- ${l}`)).join('\n')}` : ''
+    const claimRules = claimGuardRules(claimFacts).map((r) => `\n- ${r}`).join('')
 
     const prompt = `Write a compelling cover letter for the position and company described below.
 
@@ -638,7 +653,7 @@ Candidate Profile:
 - Name: ${userProfile.firstName} ${userProfile.lastName}
 - Experience: ${userProfile.yearsOfExperience} years
 - Skills: ${userProfile.skills.join(', ')}
-- Background: ${userProfile.summary}${achievementSection}
+- Background: ${userProfile.summary}${achievementSection}${claimSection}
 
 Instructions:
 - Language: ${languageInstruction(language)}
@@ -651,7 +666,7 @@ ${letterStructureRules(inlineUntrusted(jobTitle), inlineUntrusted(company)).map(
 - Do NOT use generic templates - make it personalized
 
 Grounding rules (strict):
-${GROUNDING_RULES.map((r) => `- ${r}`).join('\n')}${achievementRule}${experienceRule}
+${GROUNDING_RULES.map((r) => `- ${r}`).join('\n')}${achievementRule}${experienceRule}${claimRules}
 
 Write the cover letter now (just the body, no header/footer):`
 
@@ -666,7 +681,14 @@ Write the cover letter now (just the body, no header/footer):`
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.8,
       max_tokens: 1500,
-      accept: (raw) => acceptCoverLetter(raw, { language, allowedContext }),
+      accept: (raw) => {
+        const outcome = acceptCoverLetter(raw, { language, allowedContext })
+        if (!outcome.ok || !claimFacts) return outcome
+        // Kemahiran bahasa yang berlebih ditulis ulang; klaim lain (IPK, tahun penghargaan) menolak surat dan rantai lanjut ke model berikutnya.
+        const guarded = applyClaimGuards(outcome.text, claimFacts)
+        if (guarded.violations.length > 0) return { ok: false, reasons: violationCodes(guarded.violations) }
+        return guarded.rewritten ? { ...outcome, text: guarded.text, repaired: [...(outcome.repaired ?? []), 'language_level'] } : outcome
+      },
       deadlineAt: params.deadlineAt ?? defaultChainDeadline(),
     })
 
@@ -682,10 +704,9 @@ Write the cover letter now (just the body, no header/footer):`
 
     // Soft checks on the accepted text: wrong language, and numbers/percentages the profile does not support.
     const check = validateCoverLetter(result.text, { language, allowedContext })
-    const warnings = [
-      ...check.warnings,
-      ...checkGrounding(result.text, buildGroundingSource({ ...userProfile, achievements: achievementLines }), { sections: false }),
-    ]
+    const groundingSource = buildGroundingSource({ ...userProfile, achievements: achievementLines })
+    if (userProfile.educationLines && userProfile.educationLines.length > 0) groundingSource.text += `\n${userProfile.educationLines.join('\n')}`
+    const warnings = [...check.warnings, ...checkGrounding(result.text, groundingSource, { sections: false })]
     // Lama pengalaman di surat harus sama dengan angka profil; yang berbeda ditandai supaya pengguna memeriksanya.
     if (figureYears !== null) {
       const mismatches = findExperienceMismatches(result.text, figureYears)
@@ -792,9 +813,19 @@ ${escapeUntrusted(original)}
     const personal = classifyPersonalFact(question, options)
     if (personal) throw new PersonalFactQuestionError(personal.category, personal.reason)
 
+    // STATUS UAT-060: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/ai-pipeline-claim-guards.test.ts) | E2E BELUM
+    // Fakta penjaga klaim (bahasa dengan tingkat, IPK, tahun penghargaan) dan baris pendidikan dibawa di userProfile oleh pemanggil,
+    // tetapi tidak ikut JSON "Candidate Info": keduanya masuk prompt sebagai teks terpisah untuk jawaban teks.
+    const claimFacts: ClaimFacts | null = userProfile && typeof userProfile === 'object' && userProfile.claimFacts ? userProfile.claimFacts : null
+    const educationLines: string[] = Array.isArray(userProfile?.educationLines) ? userProfile.educationLines : []
+    const promptProfile =
+      userProfile && typeof userProfile === 'object' && ('claimFacts' in userProfile || 'educationLines' in userProfile)
+        ? (({ claimFacts: _c, educationLines: _e, ...rest }: Record<string, unknown>) => rest)(userProfile)
+        : userProfile
+
     // Penghargaan dan publikasi hanya untuk pertanyaan teks panjang. Pilihan, radio, kotak centang, dan teks pendek
     // tidak mendapat daftarnya; profil tanpa kunci `achievements` tidak berubah sama sekali.
-    const { info: candidateInfo, lines: achievementLines } = answerCandidateInfo(userProfile, questionType === 'textarea')
+    const { info: candidateInfo, lines: achievementLines } = answerCandidateInfo(promptProfile, questionType === 'textarea')
 
     let prompt = `You are helping a job applicant answer an application question.
 
@@ -806,6 +837,18 @@ Candidate Info: ${JSON.stringify(candidateInfo, null, 2)}
 `
     if (achievementLines.length > 0) {
       prompt += `\nThe "achievements" entries are the candidate's listed awards and publications. ${ACHIEVEMENT_GROUNDING_RULE}\n`
+    }
+    const freeText = questionType === 'text' || questionType === 'textarea'
+    if (freeText && (claimFacts || educationLines.length > 0)) {
+      const lines = [...languagePromptLines(claimFacts?.languages), ...(educationLines.length > 0 ? ['Education:', ...educationLines] : [])]
+      if (lines.length > 0) prompt += `\n${lines.join('\n')}\n`
+      const rules = claimGuardRules(claimFacts)
+      if (rules.length > 0) prompt += `\nClaim rules (strict):\n${rules.map((r) => `- ${r}`).join('\n')}\n`
+    }
+    // STATUS UAT-043: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/ai-pipeline-claim-guards.test.ts) | E2E BELUM
+    // Jawaban teks tentang cara memakai AI atau alat sering ditambah kegiatan karangan ("design tokens", "UX review"): dilarang.
+    if (freeText) {
+      prompt += '\nWhen the question asks how you use AI or tools, name only the tools, technologies and activities written in the candidate data above. Do not add plausible activities that are not written there (for example design tokens, UX review, code review or CI/CD), and do not state how often or for how long you use a tool (for example "daily") unless it is written there.\n'
     }
 
     // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure.test.ts) | E2E BELUM
@@ -860,10 +903,18 @@ Candidate Info: ${JSON.stringify(candidateInfo, null, 2)}
       if (looksLikeReasoning(s.text)) return { ok: false, reasons: ['reasoning_leak'] }
       // Angka pengalaman profil adalah angka sah: prompt menyuruh model menulisnya, jadi pemeriksa angka karangan tidak boleh menolaknya.
       const grounding = buildGroundingSource({ ...(userProfile ?? {}), ...(figureYears !== null ? { yearsOfExperience: figureYears } : {}) })
+      // IPK dan tahun studi dari baris pendidikan adalah angka sah (UAT-025): jawaban yang menyebut IPK profil tidak ditolak sebagai angka karangan.
+      if (educationLines.length > 0) grounding.text += `\n${educationLines.join('\n')}`
       const warnings = checkGrounding(s.text, grounding, { sections: false })
       const fabricated = warnings.filter((w) => w.kind === 'unsupported_number' || w.kind === 'unsupported_percentage')
       if (fabricated.length > 0) return { ok: false, reasons: fabricated.map((w) => w.kind) }
       if (figureYears !== null && findExperienceMismatches(s.text, figureYears).length > 0) return { ok: false, reasons: ['experience_mismatch'] }
+      // Kemahiran bahasa berlebih ditulis ulang sesuai tingkat profil; IPK, tahun penghargaan, atau klaim "tidak ada di profil" yang salah ditolak.
+      if (freeText && claimFacts) {
+        const guarded = applyClaimGuards(s.text, claimFacts)
+        if (guarded.violations.length > 0) return { ok: false, reasons: violationCodes(guarded.violations) }
+        if (guarded.rewritten) return { ok: true, text: guarded.text, warnings, repaired: [...(s.removed ? ['reasoning_removed'] : []), 'language_level'] }
+      }
       return { ok: true, text: s.text, warnings, repaired: s.removed ? ['reasoning_removed'] : [] }
     }
 

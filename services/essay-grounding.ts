@@ -1,3 +1,4 @@
+import { findClaimGuardViolations, violationCodes, type ClaimFacts } from './claim-guards.js'
 import { AMBIGUOUS_SKILL_TOKENS, hasWholeToken, synonymsOf } from './skill-tokens.js'
 
 /**
@@ -8,6 +9,10 @@ import { AMBIGUOUS_SKILL_TOKENS, hasWholeToken, synonymsOf } from './skill-token
  * seluruh jawaban ditolak: kolomnya kembali menjadi pertanyaan untuk pengguna.
  *
  * Aturan proyek: jangan mengarang klaim yang tidak didukung profil.
+ *
+ * REQ-071 G1 menambah dua pemeriksaan: kegiatan yang disebut untuk pertanyaan "bagaimana kamu memakai AI atau alat" harus
+ * ada di fakta (UAT-043), dan klaim kemahiran bahasa, IPK, serta tahun penghargaan dicocokkan lewat `claimFacts`
+ * (UAT-060, UAT-025, BL-025; lihat claim-guards.ts).
  */
 
 export interface GroundingInput {
@@ -21,6 +26,8 @@ export interface GroundingInput {
   allowedYears?: readonly number[]
   /** Label kolom: jawaban angka polos untuk pertanyaan lama pengalaman dihitung sebagai klaim tahun. */
   question?: string
+  /** Bahasa dengan tingkatnya, IPK, dan tahun penghargaan dari profil (claim-guards.ts). Tanpa ini ketiga pemeriksaan dilewati. */
+  claimFacts?: ClaimFacts | null
 }
 
 export interface GroundingResult {
@@ -169,6 +176,49 @@ function capitalisedNames(text: string): string[] {
   return [...new Set(out)]
 }
 
+// ───────────────────────────────────────────────────────────── kegiatan pemakaian AI atau alat (UAT-043)
+// STATUS UAT-043: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/essay-grounding-g1.test.ts, tests/extension-planner-claim-guards.test.ts) | E2E BELUM
+
+/** Pertanyaan tentang cara atau alat yang dipakai ("How do you use AI in your daily work?", "Which AI assistants do you use?"). */
+const TOOL_USE_QUESTION_RE =
+  /\b(?:how|which|what)\b[^?]{0,60}\b(?:use|using|used|utili[sz]e|leverage|apply)\b[^?]{0,60}\b(?:ai|llms?|chatgpt|claude|gemini|copilot|assistants?|tools?|models?)\b|\b(?:ai|llms?|chatgpt|claude|gemini|copilot|assistants?|tools?)\b[^?]{0,60}\b(?:use|using|used|utili[sz]e|leverage)\b|(?:bagaimana|cara)[^?]{0,40}\bmenggunakan\b|\bmenggunakan\b[^?]{0,40}\b(?:ai|alat|tools?)\b/i
+/** "use AI ... for A, B and C": daftar kegiatan sesudah "for". */
+const USE_FOR_RE =
+  /\b(?:use[sd]?|using|utili[sz](?:e[sd]?|ing)|leverag(?:e[sd]?|ing)|rely(?:ing)? on|apply(?:ing)?|applied|menggunakan|digunakan|memakai)\b[^.!?\n]*?\b(?:for|to help with|to support|to assist with|untuk|guna)\s+([^.!?\n]+)/gi
+const ACTIVITY_STOP = new Set([
+  'the', 'a', 'an', 'of', 'in', 'on', 'to', 'my', 'our', 'and', 'for', 'with', 'work', 'works', 'working', 'task', 'tasks', 'project', 'projects',
+  'various', 'daily', 'related', 'general', 'etc', 'process', 'processes', 'purposes', 'things', 'more', 'other', 'others', 'all', 'many', 'some',
+  'every', 'day', 'also', 'both', 'such', 'as', 'like', 'that', 'this', 'it', 'its', 'is', 'are', 'be', 'by', 'at', 'from', 'saya', 'dan', 'untuk',
+  'yang', 'di', 'pada', 'dengan', 'kerja', 'pekerjaan', 'tugas', 'proyek', 'sehari', 'hari',
+])
+/** Kegiatan umum yang wajar untuk alat AI apa pun dan tidak perlu tertulis di profil. */
+const GENERIC_ACTIVITIES = new Set([
+  'coding', 'code', 'programming', 'debugging', 'writing', 'research', 'brainstorming', 'learning', 'productivity', 'automation', 'drafting',
+  'summarizing', 'summarization', 'documentation', 'analysis', 'development', 'testing', 'problem-solving', 'ideation', 'refactoring',
+])
+const stem = (w: string): string => (w.length > 5 ? w.replace(/(?:ing|ed|es|s)$/, '') : w.length > 3 ? w.replace(/s$/, '') : w)
+const wordsOf = (s: string): string[] => s.toLowerCase().match(/[a-z0-9][a-z0-9+#.-]*[a-z0-9+#]|[a-z0-9]/g) ?? []
+
+/** Kegiatan di jawaban (untuk pertanyaan pemakaian AI atau alat) yang kata-katanya tidak ada bersama di satu baris fakta. */
+export function unsupportedActivities(answer: string, question: string | undefined, factsText: string): string[] {
+  if (!question || !TOOL_USE_QUESTION_RE.test(question)) return []
+  const factLines = factsText.split(/\n+/).map((l) => new Set(wordsOf(l).map(stem)))
+  const out: string[] = []
+  USE_FOR_RE.lastIndex = 0
+  for (const m of answer.matchAll(USE_FOR_RE)) {
+    // Klausa baru ("..., and I use Playwright for testing") bukan lagi bagian daftar kegiatan.
+    const tail = m[1].split(/\b(?:i|we|saya|kami)\b/i)[0]
+    for (const rawItem of tail.split(/,|;|\band\b|\bdan\b|&|\/|\bplus\b|\bserta\b/i)) {
+      const tokens = wordsOf(rawItem).filter((w) => !ACTIVITY_STOP.has(w) && !GENERIC_ACTIVITIES.has(w))
+      if (tokens.length === 0) continue
+      const stems = tokens.map(stem)
+      if (factLines.some((line) => stems.every((t) => line.has(t)))) continue
+      out.push(tokens.join(' ').slice(0, 40))
+    }
+  }
+  return [...new Set(out)].slice(0, 3)
+}
+
 /** `name` (huruf kecil) atau padanannya ada di teks (huruf kecil) sebagai token utuh. */
 const mentioned = (corpusLower: string, nameLower: string): boolean => synonymsOf(nameLower).some((n) => hasWholeToken(corpusLower, n))
 
@@ -215,6 +265,15 @@ export function checkEssayGrounding(input: GroundingInput): GroundingResult {
     if (reasons.includes(`tech:${lower}`)) continue
     if (!mentioned(allowedCorpus, lower)) reasons.push(`name:${name}`)
   }
+
+  // 7. Kegiatan yang disebut untuk pertanyaan pemakaian AI atau alat (UAT-043): "design tokens", "UX review" yang tidak ada di profil.
+  for (const a of unsupportedActivities(input.answer, input.question, input.factsText)) reasons.push(`activity:${a}`)
+
+  // STATUS UAT-060: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/essay-grounding-g1.test.ts) | E2E BELUM
+  // STATUS UAT-025: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/essay-grounding-g1.test.ts) | E2E BELUM
+  // STATUS BL-025: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/essay-grounding-g1.test.ts) | E2E BELUM
+  // 8. Kemahiran bahasa, IPK, tahun penghargaan (UAT-060, UAT-025, BL-025). Dilewati bila pemanggil tidak memberi fakta.
+  if (input.claimFacts) reasons.push(...violationCodes(findClaimGuardViolations(input.answer, input.claimFacts)))
 
   return { ok: reasons.length === 0, reasons: [...new Set(reasons)] }
 }
