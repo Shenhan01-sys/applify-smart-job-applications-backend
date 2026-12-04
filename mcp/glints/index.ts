@@ -230,6 +230,7 @@ export class GlintsMCPClient extends BaseMCPClient {
       const meta: { hasMore?: boolean | null; via?: string } = {}
       // Kueri utuh kosong -> ulangi per kata (maks. 3 permintaan tambahan), lihat searchWithTokenFallback.
       // Jalur browser (Chromium) mahal dan dibatasi MAX_GLINTS_BROWSER_CONCURRENCY: tidak diulang per kata.
+      // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts) | E2E BELUM
       const { jobs, mode } = await searchWithTokenFallback(params.keywords, async (query) => {
         const res = await this.searchOnce({ ...params, keywords: query })
         if (meta.via === undefined) {
@@ -237,7 +238,7 @@ export class GlintsMCPClient extends BaseMCPClient {
           meta.via = res.via
         }
         return res.jobs
-      }, () => meta.via !== 'browser')
+      }, () => meta.via !== 'browser' && params.tokenFallback !== false)
       return {
         success: true,
         data: { jobs, total: jobs.length, hasMore: mode === 'full' ? meta.hasMore ?? null : null, via: meta.via ?? 'fetch', keywordMode: mode },

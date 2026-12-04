@@ -1,0 +1,994 @@
+{
+ "_catatan": [
+  "Data nyata untuk tes relevansi pencarian turunan profil (UAT-003 dibuka lagi), diambil 4 Des 2026.",
+  "profile: jabatan dan skill responden uji nyata (Web 3 Developer) menurut tingkat kemahiran, tanpa identitas. Sumber: SELECT pada profiles dan user_skills.",
+  "dealls: hasil langsung GET ke API publik Dealls (halaman 1, limit 30, tanpa pencarian ulang per kata) untuk tiap kueri. t = judul, c = perusahaan, l = lokasi, u = URL, s = daftar skill lowongan. Kueri tanpa hasil bernilai [] (Dealls menjawab 0 untuk frasa utuh, \"Web 3 Developer\", \"javascript\", \"llm\", \"python\", \"typescript\").",
+  "\"developer\" sendirian membawa 30 lowongan semua bidang (Dealls mencocokkan \"development\" juga): Footwear Developer, E-Learning Developer/Designer Intern, Business Development."
+ ],
+ "profile": {
+  "current_title": "Web 3 Developer",
+  "skills": [
+   {
+    "n": "Indonesian",
+    "l": 5
+   },
+   {
+    "n": "Web3",
+    "l": 3
+   },
+   {
+    "n": "English",
+    "l": 3
+   },
+   {
+    "n": "Google Gemini",
+    "l": 3
+   },
+   {
+    "n": "Mandarin",
+    "l": 3
+   },
+   {
+    "n": "prompt and model evaluation",
+    "l": 3
+   },
+   {
+    "n": "LLM pipelines",
+    "l": 3
+   },
+   {
+    "n": "multi-agent workflows",
+    "l": 3
+   },
+   {
+    "n": "human-in-the-loop approval gates",
+    "l": 3
+   },
+   {
+    "n": "Composio",
+    "l": 3
+   },
+   {
+    "n": "XGBoost",
+    "l": 3
+   },
+   {
+    "n": "Langfuse",
+    "l": 3
+   },
+   {
+    "n": "MCP",
+    "l": 3
+   },
+   {
+    "n": "SOP-to-workflow compilers",
+    "l": 3
+   },
+   {
+    "n": "MCP and Composio connectors",
+    "l": 3
+   },
+   {
+    "n": "TimesFM 2.5",
+    "l": 3
+   },
+   {
+    "n": "YOLOv8",
+    "l": 3
+   },
+   {
+    "n": "Playwright",
+    "l": 3
+   },
+   {
+    "n": "hash-chained audit ledgers",
+    "l": 3
+   },
+   {
+    "n": "scheduled workers",
+    "l": 3
+   },
+   {
+    "n": "webhooks",
+    "l": 3
+   },
+   {
+    "n": "JavaScript",
+    "l": 3
+   },
+   {
+    "n": "Python",
+    "l": 3
+   },
+   {
+    "n": "TypeScript",
+    "l": 3
+   },
+   {
+    "n": "SQL",
+    "l": 3
+   },
+   {
+    "n": "Rust",
+    "l": 3
+   },
+   {
+    "n": "Go",
+    "l": 3
+   },
+   {
+    "n": "Java",
+    "l": 3
+   },
+   {
+    "n": "Solidity",
+    "l": 3
+   },
+   {
+    "n": "Daml",
+    "l": 3
+   },
+   {
+    "n": "C#",
+    "l": 3
+   },
+   {
+    "n": "Move",
+    "l": 3
+   },
+   {
+    "n": "PHP",
+    "l": 3
+   },
+   {
+    "n": "Next.js",
+    "l": 3
+   },
+   {
+    "n": "React 19",
+    "l": 3
+   },
+   {
+    "n": "Fastapi",
+    "l": 3
+   },
+   {
+    "n": "Node.js",
+    "l": 3
+   },
+   {
+    "n": "PostgreSQL",
+    "l": 3
+   },
+   {
+    "n": "Supabase",
+    "l": 3
+   },
+   {
+    "n": "Laravel 12",
+    "l": 3
+   },
+   {
+    "n": "Redis",
+    "l": 3
+   },
+   {
+    "n": "Foundry",
+    "l": 3
+   },
+   {
+    "n": "Oracle DB",
+    "l": 3
+   },
+   {
+    "n": "MySQL",
+    "l": 3
+   },
+   {
+    "n": "Slither",
+    "l": 3
+   },
+   {
+    "n": "model fallback across Claude",
+    "l": 3
+   },
+   {
+    "n": "OpenRouter",
+    "l": 3
+   },
+   {
+    "n": "schema validation",
+    "l": 3
+   },
+   {
+    "n": "Privy Wallet",
+    "l": 3
+   },
+   {
+    "n": "Groq",
+    "l": 3
+   }
+  ]
+ },
+ "dealls": {
+  "developer": [
+   {
+    "t": "Senior Business Development - Direct Lending",
+    "c": "PT Bank Digital BCA (BCA Digital)",
+    "l": "Jakarta Pusat, Indonesia",
+    "u": "https://dealls.com/loker/senior-business-development-direct-lending~pt-bank-digital-bca-bca",
+    "s": [
+     "Business Development",
+     "Credit Knowledge",
+     "Communication & Collaboration",
+     "Negotiation & Persuasion",
+     "Business Development Strategy",
+     "Direct Lending",
+     "Partnership Lending"
+    ]
+   },
+   {
+    "t": "Senior Business Development - Pension Loan",
+    "c": "PT Bank Digital BCA (BCA Digital)",
+    "l": "Jakarta Pusat, Indonesia",
+    "u": "https://dealls.com/loker/sr-business-development-pension-loan~pt-bank-digital-bca-bca",
+    "s": [
+     "Business Development",
+     "Strategic Business Development",
+     "Pension Loan",
+     "Direct Lending",
+     "Payroll Loan"
+    ]
+   },
+   {
+    "t": "B2B Business Development Executive (Creative Agency)",
+    "c": "Social Bread",
+    "l": "Tangerang Regency, Indonesia",
+    "u": "https://dealls.com/loker/b2b-business-development-executive-creative~social-bread",
+    "s": [
+     "Sales And Marketing",
+     "Presentation",
+     "Sales Strategy",
+     "Communcation",
+     "Negotiation & Persuasion",
+     "Prospecting"
+    ]
+   },
+   {
+    "t": "E-Learning Developer/Designer (Instructional Design) Intern",
+    "c": "Sinar Mas Agribusiness and Food",
+    "l": "Jakarta Pusat, Indonesia",
+    "u": "https://dealls.com/loker/e-learning-developerdesigner-intern-educational-1~pt-smart-tbk",
+    "s": [
+     "Moodle",
+     "Articulate Storyline",
+     "Excel (VLOOKUP, HLOOKUP, PIVOT, IF, SUM, AVERAGE, etc)",
+     "Articulate Rise"
+    ]
+   },
+   {
+    "t": "Product Innovation and Development Manager",
+    "c": "PT UNZA VITALIS (a business unit of Wipro Customer Care)",
+    "l": "Jakarta Barat, Indonesia",
+    "u": "https://dealls.com/loker/product-innovation-and-development-manager~wiprounzaid",
+    "s": [
+     "Research & Development",
+     "Formulation"
+    ]
+   },
+   {
+    "t": "Business Development (Internship)",
+    "c": "PT Bank Digital BCA (BCA Digital)",
+    "l": "Jakarta Pusat, Indonesia",
+    "u": "https://dealls.com/loker/business-development-internship-5~pt-bank-digital-bca-bca",
+    "s": [
+     "Critical thinking"
+    ]
+   },
+   {
+    "t": "Business Development/Partnership & Strategy",
+    "c": "Dealls (YC W22)",
+    "l": "Jakarta Selatan, Indonesia",
+    "u": "https://dealls.com/loker/business-developmentpartnership-and-strategy~dealls-yc-w22",
+    "s": [
+     "Communication"
+    ]
+   },
+   {
+    "t": "Partner Manager / Business Development (Bali)",
+    "c": "The Ten List",
+    "l": "Badung Regency, Indonesia",
+    "u": "https://dealls.com/loker/partner-manager-business-development-bali~the-ten-list",
+    "s": [
+     "Business Development",
+     "Negotiation"
+    ]
+   },
+   {
+    "t": "Area Sales - Business Development (Jakarta, Jawa Barat, Jawa Tengah)",
+    "c": "Vidio",
+    "l": "Jakarta Pusat, Indonesia",
+    "u": "https://dealls.com/loker/area-sales-business-development-jakarta~vidiodotcom",
+    "s": [
+     "Communication",
+     "Negotiation",
+     "Relationship Management",
+     "Problem Solving",
+     "Team Work & Collaboration"
+    ]
+   },
+   {
+    "t": "Manager Sales, Marketing, dan Business Development",
+    "c": "PT Wana Wisata Indah",
+    "l": "Indonesia, Indonesia",
+    "u": "https://dealls.com/loker/manager-sales-marketing-dan-business~pt-wana-wisata-indah",
+    "s": [
+     "Marketing & Sales",
+     "Komunikasi & Negosiasi",
+     "Business Development & Sales Strategy"
+    ]
+   },
+   {
+    "t": "Senior Business Development (BPKB Loan)",
+    "c": "Akulaku Group",
+    "l": "Jakarta, Indonesia",
+    "u": "https://dealls.com/loker/senior-business-development-bpkb-loan~akulaku-group",
+    "s": [
+     "Sales & Business Development"
+    ]
+   },
+   {
+    "t": "Business Development Admin [DIPAY]",
+    "c": "PT Artra Intra Teknologi",
+    "l": "Jakarta Selatan, Indonesia",
+    "u": "https://dealls.com/loker/business-development-admin-1~pt-artra-intra-teknologi",
+    "s": [
+     "Excel & Google Sheets",
+     "ADMINISTRATION AND ARCHIVING",
+     "Excel (VLOOKUP, HLOOKUP, PIVOT, IF, SUM, AVERAGE, etc)"
+    ]
+   },
+   {
+    "t": "Business Development",
+    "c": "Mother of Pearl (MOP Beauty)",
+    "l": "Jakarta Selatan, Indonesia",
+    "u": "https://dealls.com/loker/business-development-258~mop-beauty",
+    "s": [
+     "Communication",
+     "Key Account Management",
+     "Sales Administration",
+     "Sales & Business Development",
+     "Problem Solving & Analytical Thinking",
+     "Business Development Strategy"
+    ]
+   },
+   {
+    "t": "Footwear Developer (Mandarin Speaker) - Pekalongan Factory",
+    "c": "Pou Chen Group Indonesia",
+    "l": "Pekalongan, Indonesia",
+    "u": "https://dealls.com/loker/footwear-developer-mandarin-speaker-pekalongan~pou-chen-group-indonesia",
+    "s": [
+     "English (Conversational)",
+     "Excel & Google Sheets",
+     "working attitude",
+     "Written And Spoken In Mandarin"
+    ]
+   },
+   {
+    "t": "Footwear Developer (Japanese Speaker) - Pekalongan Factory",
+    "c": "Pou Chen Group Indonesia",
+    "l": "Pekalongan, Indonesia",
+    "u": "https://dealls.com/loker/footwear-developer-japanese-speaker-2~pou-chen-group-indonesia",
+    "s": [
+     "Japanese",
+     "English (Conversational)",
+     "Excel & Power Point",
+     "Japanese Written And Spoken"
+    ]
+   },
+   {
+    "t": "Business Development",
+    "c": "Kargo Technologies",
+    "l": "Jakarta, Indonesia",
+    "u": "https://dealls.com/loker/business-development-257~kargo-technologies",
+    "s": [
+     "written communication skills",
+     "working in teams",
+     "written and spoken English",
+     "working together in a team",
+     "working attitude"
+    ]
+   },
+   {
+    "t": "Product Development & Design Manager For TPF Group",
+    "c": "BP Consulting Group (BrandPartner) - Strategic Business Consultant Firm",
+    "l": "Jakarta, Indonesia",
+    "u": "https://dealls.com/loker/product-development-and-design-manager~bpconsultinggroup",
+    "s": [
+     "Product Design & Research",
+     "Technical Drawing",
+     "Quality Control (QC)"
+    ]
+   },
+   {
+    "t": "Business Development Internship",
+    "c": "PT.Enseval Putera Megatrading Tbk",
+    "l": "Jakarta Timur, Indonesia",
+    "u": "https://dealls.com/loker/business-development-internship-9~ptenseval-putera-megatrading-tbk",
+    "s": [
+     "Business",
+     "Written Communication"
+    ]
+   },
+   {
+    "t": "Product Development (Skincare)",
+    "c": "GLOW FX BEAUTY",
+    "l": "Tangerang Selatan, Indonesia",
+    "u": "https://dealls.com/loker/product-development-skincare~glowfxbeauty",
+    "s": [
+     "Product Development",
+     "Market Research",
+     "Product Research",
+     "Consumer Insights",
+     "Product Innovation",
+     "Product Concept",
+     "Analytical Skill",
+     "Trend Analysis",
+     "Trend Skincare",
+     "Product Brief"
+    ]
+   },
+   {
+    "t": "Head of Business Development [for DIPAY]",
+    "c": "PT Artra Intra Teknologi",
+    "l": "Jakarta Selatan, Indonesia",
+    "u": "https://dealls.com/loker/head-of-business-development-for-1~pt-artra-intra-teknologi",
+    "s": [
+     "Business",
+     "Financial Technology",
+     "Sales & Business Development",
+     "Analysis & Problem Solving",
+     "Analysis and Critical Thinking"
+    ]
+   },
+   {
+    "t": "Golang Developer",
+    "c": "PT Lawencon Internasional",
+    "l": "Jakarta Selatan, Indonesia",
+    "u": "https://dealls.com/loker/golang-developer-10~pt-lawencon-internasional",
+    "s": [
+     "Redis",
+     "Kafka",
+     "Golang",
+     "Gin",
+     "NoSQL",
+     "MS SQL Server",
+     "written communication skills",
+     "Go (Golang)",
+     "written and spoken English"
+    ]
+   },
+   {
+    "t": "Full Stack Developer",
+    "c": "PT KA YUEN INDONESIA",
+    "l": "Serang, Indonesia",
+    "u": "https://dealls.com/loker/full-stack-developer-83~pt-ka-yuen-indonesia",
+    "s": [
+     "Java (Programming Language)",
+     "Java Script",
+     "ASP.NET",
+     "Website Development",
+     "Typescript/Javascript",
+     "Web Development (HTML, CSS, JavaScript)"
+    ]
+   },
+   {
+    "t": "Business Development (E-commerce)",
+    "c": "Akulaku Group",
+    "l": "Jakarta, Indonesia",
+    "u": "https://dealls.com/loker/business-development-e-commerce-4~akulaku-group",
+    "s": [
+     "Interpersonal Communication",
+     "Negotiating"
+    ]
+   },
+   {
+    "t": "Senior Learning & Development Officer",
+    "c": "Ruangguru",
+    "l": "Jakarta Selatan, Indonesia",
+    "u": "https://dealls.com/loker/senior-learning-and-development-officer~ruangguru",
+    "s": [
+     "Training Facilitation",
+     "Training Module Development",
+     "Learning Needs Analysis (LNA)"
+    ]
+   },
+   {
+    "t": "Store Manager Development Program",
+    "c": "Hangry",
+    "l": "Jakarta Barat, Indonesia",
+    "u": "https://dealls.com/loker/store-manager-development-program-2~hangry",
+    "s": [
+     "Leadership",
+     "Management",
+     "Presentation",
+     "Communcation",
+     "Leadership & Collaboration"
+    ]
+   },
+   {
+    "t": "Franchise Development",
+    "c": "Truffle Belly",
+    "l": "Jakarta Barat, Indonesia",
+    "u": "https://dealls.com/loker/franchise-development-1~truffle-belly",
+    "s": [
+     "Good Communication Skills",
+     "Open Minded",
+     "Good Integrity",
+     "Initiative & Proactiveness",
+     "Negosiasi dan Komunikasi",
+     "working attitude"
+    ]
+   },
+   {
+    "t": "Senior Business Development",
+    "c": "Durianpay",
+    "l": "Jakarta, Indonesia",
+    "u": "https://dealls.com/loker/senior-business-development-15~durianpay-1",
+    "s": [
+     "Lead Generation"
+    ]
+   },
+   {
+    "t": "Business Development Executive (Singapore Based)",
+    "c": "Kargo Technologies",
+    "l": "Singapore, Singapore",
+    "u": "https://dealls.com/loker/business-development-executive-singapore-based~kargo-technologies",
+    "s": [
+     "written communication skills",
+     "working in teams",
+     "written and spoken English"
+    ]
+   },
+   {
+    "t": "PHP Developer",
+    "c": "PT Metrodata Electronics Tbk",
+    "l": "Jakarta Barat, Indonesia",
+    "u": "https://dealls.com/loker/php-developer-8~pt-metrodata-electronics-tbk",
+    "s": [
+     "Communication",
+     "Programming"
+    ]
+   },
+   {
+    "t": "Business Analyst (Financial Product Development & Assistant Sales Director)",
+    "c": "GreenSM Indonesia",
+    "l": "Jakarta, Indonesia",
+    "u": "https://dealls.com/loker/financial-product-development-assistant-sales~pt-xanhsm-green-and-smart",
+    "s": [
+     "Project Management",
+     "Sales Support",
+     "Sales Analysis",
+     "Data & Analytics",
+     "Business & Financial Analysis"
+    ]
+   }
+  ],
+  "Web 3 Developer": [],
+  "Web 3 Developer LLM pipelines Playwright JavaScript": [],
+  "playwright": [
+   {
+    "t": "QA Automation Playwright (Surabaya)",
+    "c": "PT Sentra Vidya Utama (SEVIMA)",
+    "l": "Surabaya, Indonesia",
+    "u": "https://dealls.com/loker/software-quality-assurance-engineer-surabaya~pt-sentra-vidya-utama-sevima",
+    "s": [
+     "Appium",
+     "Selenium",
+     "Manual Testing",
+     "Mocha",
+     "Jenkins",
+     "Automation Testing",
+     "Gitlab CI/CD",
+     "Javascript/Typescript",
+     "Cypress",
+     "Playwright"
+    ]
+   }
+  ],
+  "javascript": [],
+  "llm": [],
+  "software engineer": [
+   {
+    "t": "Software Quality Assurance Engineer",
+    "c": "Dexa Group",
+    "l": "Tangerang Selatan, Indonesia",
+    "u": "https://dealls.com/loker/software-quality-assurance-engineer-4~dexa-group",
+    "s": [
+     "QA Automation"
+    ]
+   },
+   {
+    "t": "Software Engineer",
+    "c": "PT Ultra Sakti",
+    "l": "Jakarta Utara, Indonesia",
+    "u": "https://dealls.com/loker/software-engineer-42~pt-ultra-sakti-1",
+    "s": [
+     "Web Development"
+    ]
+   },
+   {
+    "t": "Software Engineer Intern",
+    "c": "Dexa Group",
+    "l": "Tangerang Selatan, Indonesia",
+    "u": "https://dealls.com/loker/software-engineer-intern-14~dexa-group",
+    "s": [
+     "Front End",
+     "Software Engineer",
+     "Back End",
+     "Software"
+    ]
+   },
+   {
+    "t": "Software Engineer (Junior/Middle)",
+    "c": "Dexa Group",
+    "l": "Tangerang Selatan, Indonesia",
+    "u": "https://dealls.com/loker/software-engineer-juniormiddle~dexa-group",
+    "s": [
+     "Nest Js"
+    ]
+   },
+   {
+    "t": "Software Engineer (Java)",
+    "c": "PT Lawencon Internasional",
+    "l": "Jakarta Selatan, Indonesia",
+    "u": "https://dealls.com/loker/software-engineer-java-t24~pt-lawencon-internasional",
+    "s": [
+     "Java Programming",
+     "T24",
+     "Temenos",
+     "SQL Database",
+     "Java Springboot",
+     "Java",
+     "Java (Basic)"
+    ]
+   },
+   {
+    "t": "Software Development Engineer in Test",
+    "c": "PT. Inovasi Anak Indonesia - PARKEE",
+    "l": "Jakarta Pusat, Indonesia",
+    "u": "https://dealls.com/loker/software-development-engineer-in-test-10~pt-inovasi-anak-indonesia-parkee",
+    "s": [
+     "Robot Framework",
+     "Python",
+     "Postman (API Testing)"
+    ]
+   },
+   {
+    "t": "Software Development Engineer in Test (SDET)",
+    "c": "PT. Inovasi Anak Indonesia - PARKEE",
+    "l": "Jakarta Pusat, Indonesia",
+    "u": "https://dealls.com/loker/software-development-engineer-in-test-9~pt-inovasi-anak-indonesia-parkee",
+    "s": [
+     "Cypress",
+     "Java (Spring Boot)",
+     "Java (Basic)",
+     "Postman (API Testing)"
+    ]
+   },
+   {
+    "t": "Software Engineer Fullstack (Order Management)",
+    "c": "PT Esensi Solusi Buana (ESB)",
+    "l": "Tangerang Regency, Indonesia",
+    "u": "https://dealls.com/loker/software-engineer-fullstack-order-management~esb",
+    "s": [
+     "MySQL",
+     "Angular",
+     "Dart",
+     "Fullstack Developer",
+     "Go (Golang)"
+    ]
+   },
+   {
+    "t": "Software Engineer (Backend) . NET",
+    "c": "AmIT Global Solutions",
+    "l": "Jakarta Timur, Indonesia",
+    "u": "https://dealls.com/loker/software-engineer-backend-net~amit-global-solutions",
+    "s": [
+     "SQL",
+     "Java Script",
+     ".NET (C#, ASP.NET, Core)"
+    ]
+   },
+   {
+    "t": "Fullstack Software Engineer",
+    "c": "Ukirama",
+    "l": "Jakarta, Indonesia",
+    "u": "https://dealls.com/loker/fullstack-software-engineer~ukirama",
+    "s": [
+     "Ruby On Rails",
+     "Cloud & DevOps",
+     "Go (Golang)",
+     "API Design & Development",
+     "Backend Development (E.G., Node.Js, Python, Java)"
+    ]
+   },
+   {
+    "t": "Software Engineer (Web) - Surabaya",
+    "c": "PT Sentra Vidya Utama (SEVIMA)",
+    "l": "Surabaya, Indonesia",
+    "u": "https://dealls.com/loker/fullstack-developer-25~pt-sentra-vidya-utama-sevima",
+    "s": []
+   },
+   {
+    "t": "Junior Software Engineer",
+    "c": "Ukirama",
+    "l": "Jakarta, Indonesia",
+    "u": "https://dealls.com/loker/junior-software-engineer-2~ukirama",
+    "s": [
+     "Java (Programming Language)",
+     "Ruby On Rails",
+     "Front End Development",
+     "Backend Development"
+    ]
+   }
+  ],
+  "fullstack": [
+   {
+    "t": "Fullstack Developer (6 Months Contract)",
+    "c": "Akulaku Group",
+    "l": "Jakarta Pusat, Indonesia",
+    "u": "https://dealls.com/loker/fullstack-developer-6-months-contract~akulaku-group",
+    "s": [
+     "Java (Programming Language)",
+     "Python",
+     "Java Spring Boot",
+     "Java (Spring Boot)"
+    ]
+   },
+   {
+    "t": "Software Engineer Fullstack (Order Management)",
+    "c": "PT Esensi Solusi Buana (ESB)",
+    "l": "Tangerang Regency, Indonesia",
+    "u": "https://dealls.com/loker/software-engineer-fullstack-order-management~esb",
+    "s": [
+     "MySQL",
+     "Angular",
+     "Dart",
+     "Fullstack Developer",
+     "Go (Golang)"
+    ]
+   },
+   {
+    "t": "Fullstack Software Engineer",
+    "c": "Ukirama",
+    "l": "Jakarta, Indonesia",
+    "u": "https://dealls.com/loker/fullstack-software-engineer~ukirama",
+    "s": [
+     "Ruby On Rails",
+     "Cloud & DevOps",
+     "Go (Golang)",
+     "API Design & Development",
+     "Backend Development (E.G., Node.Js, Python, Java)"
+    ]
+   }
+  ],
+  "programmer": [
+   {
+    "t": "Programmer (Penempatan Surabaya)",
+    "c": "Universitas Ciputra",
+    "l": "Surabaya, Indonesia",
+    "u": "https://dealls.com/loker/programmer-penempatan-surabaya-1~universitas-ciputra-surabaya",
+    "s": [
+     "Communication",
+     "Programmer",
+     "Fluent In English",
+     "Object-Oriented Programming (OOP)"
+    ]
+   }
+  ],
+  "web": [
+   {
+    "t": "Head of Shipment & Webstore",
+    "c": "Jubelio",
+    "l": "Jakarta Selatan, Indonesia",
+    "u": "https://dealls.com/loker/head-of-shipment-and-webstore~jubelio",
+    "s": [
+     "Logistic Management",
+     "Tech Savvy",
+     "Business & Marketing Strategy"
+    ]
+   },
+   {
+    "t": "Software Engineer (Web) - Surabaya",
+    "c": "PT Sentra Vidya Utama (SEVIMA)",
+    "l": "Surabaya, Indonesia",
+    "u": "https://dealls.com/loker/fullstack-developer-25~pt-sentra-vidya-utama-sevima",
+    "s": []
+   }
+  ],
+  "backend": [
+   {
+    "t": "Software Engineer (Backend) . NET",
+    "c": "AmIT Global Solutions",
+    "l": "Jakarta Timur, Indonesia",
+    "u": "https://dealls.com/loker/software-engineer-backend-net~amit-global-solutions",
+    "s": [
+     "SQL",
+     "Java Script",
+     ".NET (C#, ASP.NET, Core)"
+    ]
+   },
+   {
+    "t": "Backend Developer - Golang",
+    "c": "TOG Indonesia",
+    "l": "Jakarta Pusat, Indonesia",
+    "u": "https://dealls.com/loker/backend-developer-golang-4~tog-indonesia",
+    "s": [
+     "Docker",
+     "Golang",
+     "Go (Golang)"
+    ]
+   },
+   {
+    "t": "Senior Backend Engineer",
+    "c": "Dealls (YC W22)",
+    "l": "Yogyakarta, Indonesia",
+    "u": "https://dealls.com/loker/senior-backend-engineer-yogyakarta~dealls-yc-w22",
+    "s": [
+     "Backend Engineer"
+    ]
+   },
+   {
+    "t": "Senior Backend Engineer",
+    "c": "Dealls (YC W22)",
+    "l": "Surabaya, Indonesia",
+    "u": "https://dealls.com/loker/senior-backend-engineer-surabaya~dealls-yc-w22",
+    "s": [
+     "Backend Engineer"
+    ]
+   },
+   {
+    "t": "Backend Engineer",
+    "c": "Dealls (YC W22)",
+    "l": "Yogyakarta, Indonesia",
+    "u": "https://dealls.com/loker/backend-engineer-yogyakarta~dealls-yc-w22",
+    "s": [
+     "Backend Engineer"
+    ]
+   },
+   {
+    "t": "Backend Engineer",
+    "c": "Dealls (YC W22)",
+    "l": "Jakarta Selatan, Indonesia",
+    "u": "https://dealls.com/loker/backend-engineer-7~dealls-yc-w22",
+    "s": [
+     "written communication skills",
+     "working in teams"
+    ]
+   }
+  ],
+  "frontend": [
+   {
+    "t": "Frontend Engineer Intern",
+    "c": "Dealls (YC W22)",
+    "l": "Yogyakarta, Indonesia",
+    "u": "https://dealls.com/loker/frontend-engineer-intern-5~dealls-yc-w22",
+    "s": [
+     "written communication skills",
+     "working in teams"
+    ]
+   },
+   {
+    "t": "Frontend Engineer",
+    "c": "Dealls (YC W22)",
+    "l": "Yogyakarta, Indonesia",
+    "u": "https://dealls.com/loker/frontend-engineer-19~dealls-yc-w22",
+    "s": [
+     "Frontend"
+    ]
+   }
+  ],
+  "php": [
+   {
+    "t": "PHP Developer",
+    "c": "PT Metrodata Electronics Tbk",
+    "l": "Jakarta Barat, Indonesia",
+    "u": "https://dealls.com/loker/php-developer-8~pt-metrodata-electronics-tbk",
+    "s": [
+     "Communication",
+     "Programming"
+    ]
+   }
+  ],
+  "golang": [
+   {
+    "t": "Golang Developer",
+    "c": "PT Lawencon Internasional",
+    "l": "Jakarta Selatan, Indonesia",
+    "u": "https://dealls.com/loker/golang-developer-10~pt-lawencon-internasional",
+    "s": [
+     "Redis",
+     "Kafka",
+     "Golang",
+     "Gin",
+     "NoSQL",
+     "MS SQL Server",
+     "written communication skills",
+     "Go (Golang)",
+     "written and spoken English"
+    ]
+   },
+   {
+    "t": "Backend Developer - Golang",
+    "c": "TOG Indonesia",
+    "l": "Jakarta Pusat, Indonesia",
+    "u": "https://dealls.com/loker/backend-developer-golang-4~tog-indonesia",
+    "s": [
+     "Docker",
+     "Golang",
+     "Go (Golang)"
+    ]
+   }
+  ],
+  "python": [],
+  "typescript": [],
+  "java": [
+   {
+    "t": "Software Engineer (Java)",
+    "c": "PT Lawencon Internasional",
+    "l": "Jakarta Selatan, Indonesia",
+    "u": "https://dealls.com/loker/software-engineer-java-t24~pt-lawencon-internasional",
+    "s": [
+     "Java Programming",
+     "T24",
+     "Temenos",
+     "SQL Database",
+     "Java Springboot",
+     "Java",
+     "Java (Basic)"
+    ]
+   },
+   {
+    "t": "Java Developer",
+    "c": "PT Metrodata Electronics Tbk",
+    "l": "Jakarta Barat, Indonesia",
+    "u": "https://dealls.com/loker/java-developer-25~pt-metrodata-electronics-tbk",
+    "s": [
+     "Java",
+     "written & verbal"
+    ]
+   },
+   {
+    "t": "Full Stack Developer (Java - React JS)",
+    "c": "PT Lawencon Internasional",
+    "l": "Jakarta Selatan, Indonesia",
+    "u": "https://dealls.com/loker/full-stack-developer-java-react~pt-lawencon-internasional",
+    "s": [
+     "Agile Methodology",
+     "React Js",
+     "Next Js",
+     "Java Springboot",
+     "Java",
+     "Structured Query Language (SQL)"
+    ]
+   }
+  ],
+  "react": [
+   {
+    "t": "Full Stack Developer (Java - React JS)",
+    "c": "PT Lawencon Internasional",
+    "l": "Jakarta Selatan, Indonesia",
+    "u": "https://dealls.com/loker/full-stack-developer-java-react~pt-lawencon-internasional",
+    "s": [
+     "Agile Methodology",
+     "React Js",
+     "Next Js",
+     "Java Springboot",
+     "Java",
+     "Structured Query Language (SQL)"
+    ]
+   }
+  ]
+ }
+}

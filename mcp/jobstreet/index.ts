@@ -90,7 +90,9 @@ export class JobStreetMCPClient extends BaseMCPClient {
         return data.data.map(normalizeJobStreetItem).filter(Boolean) as JobPosting[]
       }
       // Kueri utuh kosong -> ulangi per kata (maks. 3 permintaan tambahan), lihat searchWithTokenFallback.
-      const { jobs, mode } = await searchWithTokenFallback(params.keywords, fetchOnce)
+      // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts) | E2E BELUM
+      // tokenFallback=false: pencarian turunan profil mengirim kueri per jabatan dan skill sendiri, tanpa pencarian ulang per kata umum.
+      const { jobs, mode } = await searchWithTokenFallback(params.keywords, fetchOnce, () => params.tokenFallback !== false)
       return { success: true, data: { jobs, total: jobs.length, totalAvailable: mode === 'full' ? totalAvailable : null, keywordMode: mode } }
     } catch (error: any) {
       return { success: false, error: `jobstreet: ${error.message}` }
