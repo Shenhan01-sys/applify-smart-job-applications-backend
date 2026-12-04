@@ -76,7 +76,10 @@ test('UAT-054: pengaturan kosong: jawaban tersimpan dipakai seperti sebelumnya (
   }
   for (const notice_period of [null, '', undefined]) {
     const { byId } = await plan([FIXTURE.notice], { settings: settings({ notice_period }) })
-    assert.equal(byId.applify_c_1?.value, 'Bisa segera', String(notice_period))
+    // UAT-053 (4 Des 2026): jawaban tersimpan tetap yang dipakai (source saved) saat Pengaturan kosong, tetapi "Bisa segera" di kolom
+    // "Berapa lama masa pemberitahuan" Dealls ditolak portal ("Please input in numbers/decimals only."), jadi dibaca sebagai 0 hari
+    // dan diketik "0" (services/notice-saved-answer.ts). Dulu tes ini menetapkan "Bisa segera" apa adanya, bentuk yang gagal di Dealls.
+    assert.equal(byId.applify_c_1?.value, '0', String(notice_period))
     assert.equal(byId.applify_c_1?.source, 'saved', String(notice_period))
   }
 })

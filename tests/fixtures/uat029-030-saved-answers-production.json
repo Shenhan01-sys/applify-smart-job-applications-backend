@@ -1,0 +1,101 @@
+{
+  "_source": "UAT-029, UAT-030, UAT-053 (REQ-071 gelombang 2). Baris `user_form_answers` produksi (SELECT saja, 4 Des 2026) dan kontrol dari `application_logs.details.questions`. Kontrol SmartRecruiters: Grab Intern [GIP] - Tech Engineering (3 Des 2026 05:21 UTC, Facebook opsional), Qraved Business Analyst Intern (30 Nov 2026 14:57 UTC, Facebook dan X wajib), Grab Senior Software Engineer, Mobile (Android) (28 Nov 2026 20:11 UTC, pesan minat wajib). Bentuk DOM Facebook: `<input type=\"text\" id=\"facebook-input\">` di grup web-profiles (extension/tests/fixtures/uat057-smartrecruiters-oneclick). Jawaban tersimpan dipotong ke bagian yang dipakai tes. Kontrol notice: label, jenis, opsi, dan wajib dari log produksi (Dealls ESB 2 Des 2026 15:35 UTC, JobStreet PT Brilliant Ecommerce Berjaya 25 Nov 2026, Lever Amar Bank 28 Nov 2026); controlId, groupLabel, inputType mengikuti bentuk keluaran pembaca formulir ekstensi (sama dengan tests/fixtures/uat053-dealls-artra-notice-period.json).",
+  "controls": {
+    "facebookOptional": { "controlId": "fb", "kind": "text", "label": "Facebook", "inputType": "text", "required": false, "sectionHeading": "Your Profiles" },
+    "facebookRequired": { "controlId": "fb", "kind": "text", "label": "Facebook", "inputType": "text", "required": true, "sectionHeading": "Your Profiles" },
+    "xRequired": { "controlId": "x", "kind": "text", "label": "X (fka Twitter)", "inputType": "text", "required": true, "sectionHeading": "Your Profiles" },
+    "xOptional": { "controlId": "x", "kind": "text", "label": "X (fka Twitter)", "inputType": "text", "required": false, "sectionHeading": "Your Profiles" },
+    "linkedinOptional": { "controlId": "li", "kind": "text", "label": "LinkedIn", "inputType": "text", "required": false, "sectionHeading": "Your Profiles" },
+    "interestRequired": { "controlId": "interest", "kind": "textarea", "label": "Let the company know about your interest working there", "required": true, "sectionHeading": "Message to the Hiring Team" }
+  },
+  "saved": {
+    "facebookNA": { "question_key": "facebook", "question_label": "Facebook", "answer": "N/A" },
+    "xUrl": { "question_key": "x fka twitter", "question_label": "X (fka Twitter)", "answer": "https://x.com/HGunawan07" },
+    "linkedin": { "question_key": "linkedin", "question_label": "LinkedIn", "answer": "https://www.linkedin.com/in/hans-gunawan01/" },
+    "ifOtherDash": { "question_key": "if other please specify below", "question_label": "If other, please specify below", "answer": "-" },
+    "grabInterest": {
+      "question_key": "let the company know about your interest working there",
+      "question_label": "Let the company know about your interest working there",
+      "answer": "I am excited to contribute my backend, mobile, and AI systems engineering experience to Grab Consumer Experience and build reliable products at Southeast Asia scale."
+    },
+    "decathlon": {
+      "question_key": "tell us what motivates you to apply for decathlon indonesia ceritakan kepada kami apa yang memotivasi anda untuk melamar di decathlon indonesia",
+      "question_label": "Tell us what motivates you to apply for Decathlon Indonesia? // Ceritakan kepada kami apa yang memotivasi Anda untuk melamar di Decathlon Indonesia?",
+      "answer": "I am motivated by Decathlon's mission to make sports accessible and the opportunity to apply my data analysis skills."
+    },
+    "palantir": {
+      "question_key": "what s most exciting to you about palantir s mission",
+      "question_label": "What’s most exciting to you about Palantir’s mission",
+      "answer": "Operationalizing complex data into real-world decisions through Foundry and AIP's ontology excites me most."
+    },
+    "manualTesting": {
+      "question_key": "have you ever conducted manual testing of an application if yes please briefly elaborate if no write n a",
+      "question_label": "Have you ever conducted manual testing of an application? If yes, please briefly elaborate. If no, write N/A",
+      "answer": "Of course, almost everyday I makes some testing sessions for my projects or another projects"
+    },
+    "posKebayaOma": {
+      "question_key": "can you share an example of a project where you used these tools and how it improved your or your team s efficiency",
+      "question_label": "Can you share an example of a project where you used these tools, and how it improved your or your team's efficiency?",
+      "answer": "At POS KebayaOma (paid MSME client), I designed and shipped a tablet POS PWA with Next.js 16, TypeScript, and Supabase."
+    },
+    "ampera": {
+      "question_key": "do you have hands on experience managing digital consumer products retail banking or savings deposit features",
+      "question_label": "Do you have hands-on experience managing digital consumer products, retail banking, or savings/deposit features?",
+      "answer": "Yes. As Founder and CEO of AMPERA and Lead Engineer across consumer and SME web products, I owned user acquisition, conversion, and retention."
+    },
+    "noticeDealls": {
+      "question_key": "berapa lama masa pemberitahuan notice period anda di perusahaan saat ini",
+      "question_label": "Berapa lama masa pemberitahuan (notice period) Anda di perusahaan saat ini?",
+      "answer": "Bisa segera"
+    },
+    "noticeEsb": { "question_key": "how long is your notice period", "question_label": "How long is your notice period?", "answer": "Bisa segera" },
+    "noticeLever": {
+      "question_key": "when can you start working notice period",
+      "question_label": "When can you start working (notice period)?",
+      "answer": "Immediately"
+    },
+    "noticeJobstreet": {
+      "question_key": "how much notice are you required to give your current employer",
+      "question_label": "How much notice are you required to give your current employer?",
+      "answer": "Less than 1 month"
+    }
+  },
+  "notice": {
+    "esbRadio": {
+      "controlId": "rg_9",
+      "kind": "radio",
+      "label": "",
+      "groupLabel": "How long is your notice period?",
+      "name": "",
+      "placeholder": "",
+      "inputType": "radio",
+      "required": true,
+      "options": ["< 1 Month", "1 Month", "> 1 Month", "Can join ASAP"],
+      "currentValue": ""
+    },
+    "jobstreetRadio": {
+      "controlId": "rg_4",
+      "kind": "radio",
+      "label": "",
+      "groupLabel": "How much notice are you required to give your current employer?",
+      "name": "",
+      "placeholder": "",
+      "inputType": "radio",
+      "required": false,
+      "options": ["None, I'm ready to go now", "Less than 1 month", "1 month", "2 months", "More than 2 months"],
+      "currentValue": ""
+    },
+    "leverText": {
+      "controlId": "applify_c_3",
+      "kind": "text",
+      "label": "When can you start working (notice period)?",
+      "groupLabel": "",
+      "name": "",
+      "placeholder": "",
+      "inputType": "text",
+      "required": true,
+      "options": [],
+      "currentValue": ""
+    }
+  }
+}
