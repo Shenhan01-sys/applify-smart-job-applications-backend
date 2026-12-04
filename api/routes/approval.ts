@@ -161,7 +161,7 @@ export async function approvalRoutes(
   // STATUS UAT-049: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/country-bound-cards.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
   // Kartu pribadi terikat negara (sponsor visa) diberi alasan, dan kartu lama yang tidak relevan dibuang dari tampilan.
   // Dihitung saat dikirim ke layar, tidak disimpan (lihat services/approval-card-reasons.ts).
-  // STATUS UAT-062: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/integration/approval-answers-edit.test.ts) | E2E BELUM
+  // STATUS UAT-062: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (kartu persetujuan Manatal Team Online IT Tester (Yogyakarta), jawaban disunting lalu terkirim, persetujuan cd5d59ff, bukti vault 51) | BEKU: jangan ubah
   // Kartu yang boleh disunting ditandai `editable` pada baris pending (hanya untuk layar, tidak disimpan).
   const explainCards = async <T extends Record<string, any>>(request: FastifyRequest, db: any, userId: string, rows: T[]): Promise<T[]> =>
     markEditableAnswers(
@@ -475,7 +475,7 @@ export async function approvalRoutes(
     return { success: true, approval: updated[0] }
   })
 
-  // STATUS UAT-062: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/integration/approval-answers-edit.test.ts, tests/approval-answer-edit.test.ts) | E2E BELUM
+  // STATUS UAT-062: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (kartu persetujuan Manatal Team Online IT Tester (Yogyakarta), jawaban disunting lalu terkirim, persetujuan cd5d59ff, bukti vault 51) | BEKU: jangan ubah
   // Sunting satu jawaban formulir (kartu "Jawaban formulir") pada persetujuan yang masih pending. Hanya pemilik, hanya kartu
   // yang bukan hasil Pengaturan Otomasi/Profil. Kartu yang disunting menjadi source 'user' dan needs_review false; penyegaran
   // kartu saat dibaca tidak menimpanya, dan perencana ekstensi mengisikan teksnya ke kolom "mengapa tertarik" di formulir.

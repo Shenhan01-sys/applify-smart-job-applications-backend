@@ -1,7 +1,7 @@
 import { standardQuestions, type ApprovalAnswer } from './approval-answers.service.js'
 import { isJobSpecificMotivation } from './saved-answer-fit.js'
 
-// STATUS UAT-062: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/approval-answer-edit.test.ts, tests/integration/approval-answers-edit.test.ts) | E2E BELUM
+// STATUS UAT-062: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (kartu persetujuan Manatal Team Online IT Tester (Yogyakarta), jawaban disunting lalu terkirim, persetujuan cd5d59ff, bukti vault 51) | BEKU: jangan ubah
 /**
  * Sunting jawaban formulir pada kartu persetujuan (UAT-062). Kartu "Mengapa tertarik pada posisi ini ..." ditulis AI dan
  * ditandai "Perlu dicek", tetapi dulu tidak punya cara untuk dibetulkan: pengguna hanya bisa menyetujui apa adanya atau menolak.
