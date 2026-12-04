@@ -16,7 +16,14 @@ import { asksForResidenceCountryText, residenceCountryOverride } from './country
 import { isNoticePeriodQuestion, noticePeriodDays } from './notice-period.js'
 import { noticeAnswerForControl, settingsFactOverride } from './settings-fact-precedence.js'
 import { adaptSavedNoticeAnswer } from './notice-saved-answer.js'
-import { savedAnswerFits, type SavedAnswerRejection } from './saved-answer-fit.js'
+import {
+  isProfileLinkControl,
+  isSocialNetworkControl,
+  profileLinkAnswerFits,
+  savedAnswerFits,
+  type FitContext,
+  type SavedAnswerRejection,
+} from './saved-answer-fit.js'
 import { isYesLike, workAuthorizationFromUsCitizenship } from './us-work-authorization.js'
 import { matchOptionForQuestion, matchOptionStrict, normalizeOptionText } from './option-match.js'
 import { AMBIGUOUS_SKILL_TOKENS, hasWholeToken, synonymsOf } from './skill-tokens.js'
@@ -2046,6 +2053,23 @@ export class ExtensionPlanner {
       }
     }
 
+    // STATUS UAT-030: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-job-aware-uat030.test.ts) | E2E BELUM
+    // Konteks lowongan untuk aturan muat jawaban tersimpan: perusahaan dan peran yang sedang dilamar, label tempat jawaban itu dulu
+    // ditulis, dan organisasi milik pengguna sendiri (tempat kerja, kampus, penerbit prestasi) yang bukan perusahaan tujuan.
+    const ownOrgs = [
+      ...(Array.isArray(workRows) ? workRows.map((w: any) => w?.company_name) : []),
+      ...(Array.isArray(educationRows) ? educationRows.map((e: any) => e?.institution) : []),
+      ...(Array.isArray(achievementRows) ? achievementRows.map((a: any) => a?.issuer) : []),
+    ].filter((v): v is string => typeof v === 'string' && v.trim() !== '')
+    const fitContextFor = (savedLabel?: string): FitContext => ({
+      job: job ? { title: typeof job.title === 'string' ? job.title : null, company: typeof job.company === 'string' ? job.company : null } : null,
+      ...(savedLabel ? { savedLabel } : {}),
+      ownOrgs,
+    })
+    /** Label tempat jawaban tersimpan `answer` ditulis: entri berkunci sama lebih dulu, lalu entri mana pun yang isinya sama. */
+    const savedLabelFor = (key: string, answer: string): string | undefined =>
+      (key ? savedEntries.find((e) => e.key === key && e.answer === answer)?.label : undefined) ?? savedEntries.find((e) => e.answer === answer)?.label
+
     const actions: ExtFillAction[] = []
     const plannedControlIds = new Set<string>()
 
@@ -2352,7 +2376,9 @@ export class ExtensionPlanner {
       // Jawaban tersimpan hanya dipakai bila nilainya muat di kontrol ini: bukan "N/A", bukan kalimat di kolom URL atau kota,
       // bukan teks motivasi lowongan lain. Yang ditolak jatuh ke fakta, AI, atau pertanyaan; kolom opsional yang jawabannya
       // "N/A" atau bukan URL dibiarkan kosong (tidak diisi dan tidak ditanyakan).
-      const fit = savedAnswerFits(c, saved)
+      // STATUS UAT-030: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-job-aware-uat030.test.ts) | E2E BELUM
+      // Konteks lowongan dan label tersimpan ikut diperiksa: jawaban yang menyebut perusahaan atau peran lain tidak dipakai ulang.
+      const fit = savedAnswerFits(c, saved, fitContextFor(savedLabelFor(k, saved)))
       if ('reason' in fit) {
         logSavedAnswerSkipped(c, fit.reason, fit.detail)
         if (fit.leaveEmpty) {
@@ -2397,7 +2423,7 @@ export class ExtensionPlanner {
       // STATUS UAT-029/030: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
       // Jawaban yang tidak pernah boleh dipakai ("N/A", surat minat lowongan lain, headline di label "city") tidak ditawarkan ke model:
       // model menulis jawaban baru untuk lowongan ini, bukan memilih token jawaban lama. Nomor token tidak bergeser.
-      if (!savedAnswerFits({ kind: 'text', label: entry.label || entry.key, required: true }, entry.answer).ok) return
+      if (!savedAnswerFits({ kind: 'text', label: entry.label || entry.key, required: true }, entry.answer, fitContextFor(entry.label)).ok) return
       const qShort = cleanLine(entry.label || entry.key, 140).replace(/"/g, "'")
       const aShort = cleanLine(entry.answer, 160).replace(/"/g, "'")
       savedPromptLines.push(`${tok}: Q="${qShort}" A="${aShort}"`)
@@ -2467,6 +2493,24 @@ export class ExtensionPlanner {
 
     // 2b. Kotak centang skill/bahasa pemrograman/minat teknis berdasarkan `user_skills` dan pengalaman nyata.
     if (!isRetry) planSkillCheckboxes(fillable, skills, Array.isArray(workRows) ? workRows : null, profile, plannedControlIds, noAiControlIds, addAction)
+
+    // STATUS UAT-029: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-social-uat029.test.ts) | E2E BELUM
+    // 2c. Kolom jejaring sosial pribadi (Facebook, Instagram, TikTok, X ...). Profil Applify tidak punya alamatnya, jadi satu-satunya
+    //     sumber sah adalah jawaban tersimpan (langkah 1). Yang masih kosong di sini tidak diserahkan ke model: model hanya akan
+    //     menjawab "N/A" (SmartRecruiters: "Please enter a valid Facebook profile URL.") atau alamat karangan. Kolom opsional dibiarkan
+    //     kosong dan tidak ditanyakan; kolom wajib tetap menjadi pertanyaan untuk pengguna.
+    for (const c of fillable) {
+      if (plannedControlIds.has(c.controlId) || noAiControlIds.has(c.controlId) || otherPersonIds.has(c.controlId)) continue
+      if (c.kind !== 'text' || !isSocialNetworkControl(c)) continue
+      noAiControlIds.add(c.controlId)
+      // Nilai yang sudah ada di kolom tidak disentuh di sini: hanya jawaban tersimpan yang tak layak (`leftEmptyIds`) atau pesan galat portal
+      // (langkah 3a) yang membuat isi lama dikosongkan.
+      if (!c.required) plannedControlIds.add(c.controlId)
+    }
+    /** Alamat yang boleh dipakai di kolom tautan profil: profil dan jawaban tersimpan pengguna. Alamat lain buatan model ditolak. */
+    const knownLinks = new Set<string>(
+      [tokens.linkedin_url, tokens.portfolio_url, tokens.github_url, ...savedEntries.map((e) => e.answer)].filter((v): v is string => typeof v === 'string' && v !== '')
+    )
 
     // 3. Kontrol tersisa -> serahkan ke AI pipeline dengan data faktual & prompt framing anti-injection.
     const remainingForAi = fillable.filter((c) => !plannedControlIds.has(c.controlId) && !noAiControlIds.has(c.controlId) && !isGuardedCheckbox(c))
@@ -2625,7 +2669,7 @@ export class ExtensionPlanner {
               // STATUS UAT-031: SELESAI | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
               // STATUS UAT-029/030: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/saved-answer-fit.test.ts, tests/extension-planner-saved-answer-fit.test.ts) | E2E BELUM
               // Token jawaban tersimpan lewat model tunduk pada aturan muat yang sama dengan langkah 1.
-              const tokenFit = c.kind === 'checkbox' ? null : savedAnswerFits(c, entry.answer)
+              const tokenFit = c.kind === 'checkbox' ? null : savedAnswerFits(c, entry.answer, fitContextFor(entry.label))
               if (tokenFit && 'reason' in tokenFit) {
                 logSavedAnswerSkipped(c, tokenFit.reason, tokenFit.detail)
                 continue
@@ -2665,6 +2709,21 @@ export class ExtensionPlanner {
                 ? matchOption(resolved, c.options, c)
                 : fitToConstraints(c, resolved.slice(0, 4000))
             if (!finalVal) continue
+
+            // STATUS UAT-029: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-social-uat029.test.ts) | E2E BELUM
+            // Kolom tautan profil: hanya alamat dari profil atau jawaban tersimpan, di kolom situs yang sama. "N/A", alamat karangan,
+            // dan alamat situs lain dibuang; kolom opsional dibiarkan kosong, kolom wajib menjadi pertanyaan.
+            if (c.kind === 'text' && isProfileLinkControl(c)) {
+              const linkFit = profileLinkAnswerFits(c, String(finalVal), knownLinks)
+              if ('reason' in linkFit) {
+                logSavedAnswerSkipped(c, linkFit.reason, linkFit.detail)
+                if (linkFit.leaveEmpty) {
+                  plannedControlIds.add(id)
+                  leftEmptyIds.add(id)
+                }
+                continue
+              }
+            }
 
             // Jawaban teks bebas buatan model harus berlandas profil: lama pengalaman, ukuran tim, kepemimpinan, teknologi,
             // gelar, sertifikasi, dan nama perusahaan yang tidak ada di fakta kandidat membuat jawaban ditolak (jadi pertanyaan).
