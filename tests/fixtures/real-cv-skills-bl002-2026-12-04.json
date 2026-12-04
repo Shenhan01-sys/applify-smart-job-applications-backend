@@ -1,0 +1,51 @@
+{
+  "_catatan": [
+    "BL-002: skill kotor hasil impor CV. Diambil 4 Des 2026 dengan SELECT pada user_skills (source = 'linkedin_pdf'), tanpa identitas. Satu baris database dipakai apa adanya; satu nama berisi alamat situs pribadi responden tidak dimasukkan.",
+    "dirtyRows: nama skill persis seperti tersimpan di production (hasil impor lama).",
+    "cvSkillLines: baris seksi skill yang disusun ulang dari baris production itu. PDF asli tidak disimpan server (diproses di memori), jadi baris ini REKONSTRUKSI. Pemisah lama (sebelum perbaikan) menghasilkan persis dirtyRows dari baris ini; dicek 4 Des 2026 dengan menjalankan splitSkillItems versi lama.",
+    "cleanNames: nama yang diharapkan sesudah perbaikan.",
+    "keepAsIs: baris production yang BUKAN kotor dan tidak boleh berubah."
+  ],
+  "dirtyRows": [
+    "Microsoft Excel (Chart",
+    "Pivot Table)",
+    "SQL Dasar",
+    "Python (Dasar)",
+    "CSS (Dasar)",
+    "PHP (Dasar)",
+    "dan CapCut",
+    "dan problem solving"
+  ],
+  "cvSkillLines": [
+    "Hard Skills: Microsoft Excel (Chart, Pivot Table), SQL Dasar, Python (Dasar), CSS (Dasar), PHP (Dasar), HTML, Canva, dan CapCut",
+    "Soft Skills: Komunikasi & Negosiasi, Kreativitas & Problem Solving, Negosiasi & Public Speaking, Public speaking, team work, dan problem solving"
+  ],
+  "cleanNames": [
+    "Microsoft Excel (Chart, Pivot Table)",
+    "SQL",
+    "Python",
+    "CSS",
+    "PHP",
+    "HTML",
+    "Canva",
+    "CapCut",
+    "Komunikasi & Negosiasi",
+    "Kreativitas & Problem Solving",
+    "Negosiasi & Public Speaking",
+    "Public speaking",
+    "team work",
+    "problem solving"
+  ],
+  "keepAsIs": [
+    "Manajemen Basis Data (MySQL)",
+    "UU Pelindungan Data Pribadi (UU PDP)",
+    "Komunikasi & Negosiasi",
+    "Kepemimpinan & Koordinasi Tim",
+    "Kemampuan Analitis & Pemecahan Masalah",
+    "perancangan ERD & normalisasi",
+    "Bahasa Indonesia dan Bahasa Inggris",
+    "Google Workspace",
+    "Microsoft Office",
+    "P&L"
+  ]
+}

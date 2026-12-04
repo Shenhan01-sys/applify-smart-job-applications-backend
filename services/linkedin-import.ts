@@ -743,22 +743,150 @@ function splitSlashes(s: string): string[] {
   return out
 }
 
+// STATUS BL-002: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/linkedin-import-skill-clean.test.ts) | E2E BELUM
+// Skill hasil impor CV kotor di user_skills: koma di dalam kurung memecah satu skill menjadi dua potong
+// ("Microsoft Excel (Chart" dan "Pivot Table)"), entitas HTML ikut tersimpan ("&amp;"), dan hiasan ikut menempel
+// ("SQL Dasar", "Python (Dasar)", "dan CapCut"). Pembersih di bawah dipakai jalur parser aturan DAN jalur jawaban model.
+
+const ENTITY_RE = /&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(amp|lt|gt|quot|apos|nbsp));/gi
+const NAMED_ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+
+/** Entitas HTML yang lazim ("&amp;", "&#39;", "&#x26;") menjadi karakternya. Satu putaran, jadi "&amp;lt;" menjadi "&lt;". */
+export function decodeHtmlEntities(s: string): string {
+  return s.replace(ENTITY_RE, (whole, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
+    if (name) return NAMED_ENTITIES[name.toLowerCase()] ?? whole
+    const cp = dec ? Number(dec) : parseInt(hex ?? '', 16)
+    return cp > 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : whole
+  })
+}
+
+/** Kata tingkat penguasaan yang hanya hiasan ("SQL Dasar", "Python (Dasar)"). "ahli" hanya sah di dalam kurung: "Tenaga Ahli" bukan tingkat. */
+const LEVEL_WORD = 'dasar-dasar|dasar|basics?|beginner|pemula|intermediate|menengah|advanced|mahir|lanjutan|lanjut|expert|ahli'
+const LEVEL_PAREN_RE = new RegExp(`\\s*[(\\[]\\s*(?:${LEVEL_WORD})(?:\\s*(?:[-–/,&]|dan|to|sampai|hingga)\\s*(?:${LEVEL_WORD}))*\\s*[)\\]]`, 'gi')
+const LEVEL_SUFFIX_RE = /\s+(?:dasar-dasar|dasar|basics?|beginner|pemula|intermediate|menengah|advanced|mahir|lanjutan|lanjut|expert)$/i
+/** Kata sambung di depan potongan hasil pemisahan koma: "dan CapCut", "& Excel". */
+const LEADING_CONJ_RE = /^(?:dan|and|serta|atau|or|&)\s+(?=\S)/i
+
+/** Pemisah daftar yang ditutup sementara saat berada di dalam kurung berpasangan. Memakai karakter area pribadi Unicode. */
+const MASKED_SEPARATORS = [',', ';', '|', '•', '·', '/']
+const MASK_BASE = 0xe000
+
+/** Indeks tanda kurung yang punya pasangan. Kurung tanpa pasangan tidak ikut. */
+function pairedParens(s: string): Set<number> {
+  const open: number[] = []
+  const paired = new Set<number>()
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '(') open.push(i)
+    else if (s[i] === ')' && open.length > 0) {
+      paired.add(open.pop() as number)
+      paired.add(i)
+    }
+  }
+  return paired
+}
+
+/** Pemisah di dalam kurung berpasangan diganti karakter penutup, supaya "Microsoft Excel (Chart, Pivot Table)" tidak terpecah. */
+function maskParenSeparators(s: string): string {
+  const paired = pairedParens(s)
+  let depth = 0
+  let out = ''
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (paired.has(i)) depth += ch === '(' ? 1 : -1
+    const k = depth > 0 ? MASKED_SEPARATORS.indexOf(ch) : -1
+    out += k >= 0 ? String.fromCharCode(MASK_BASE + k) : ch
+  }
+  return out
+}
+
+const unmaskSeparators = (s: string): string => s.replace(/[-]/g, (c) => MASKED_SEPARATORS[c.charCodeAt(0) - MASK_BASE])
+
+const parenBalance = (s: string): number => (s.match(/\(/g)?.length ?? 0) - (s.match(/\)/g)?.length ?? 0)
+
+/**
+ * Baris PDF yang terpotong di tengah kurung ("Microsoft Excel (Chart," lalu "Pivot Table)") disambung lagi. Hanya bila
+ * kurungnya seimbang dalam paling banyak dua baris berikutnya, dan baris berikutnya bukan poin baru.
+ */
+function joinWrappedParens(lines: string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    let joined = lines[i]
+    let j = i
+    while (parenBalance(joined) > 0 && j + 1 < lines.length && j - i < 2 && !BULLET_RE.test(lines[j + 1])) {
+      j++
+      joined += ` ${lines[j]}`
+    }
+    if (j > i && parenBalance(joined) === 0) {
+      out.push(joined)
+      i = j
+    } else out.push(lines[i])
+  }
+  return out
+}
+
+/** Kurung tanpa pasangan dibuang: "Microsoft Excel (Chart" menjadi "Microsoft Excel" (keterangan terpotong), "Pivot Table)" menjadi "Pivot Table". */
+function dropUnpairedParens(s: string): string {
+  const paired = pairedParens(s)
+  let out = s
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '(' && !paired.has(i)) {
+      if (s.slice(0, i).trim()) out = s.slice(0, i)
+      break
+    }
+  }
+  const keep = pairedParens(out)
+  let clean = ''
+  for (let i = 0; i < out.length; i++) if ((out[i] !== '(' && out[i] !== ')') || keep.has(i)) clean += out[i]
+  return clean
+}
+
+/** Buang keterangan dalam kurung (yang terdalam dulu). */
+function stripParentheticals(s: string): string {
+  let cur = s
+  for (let prev = ''; prev !== cur; ) {
+    prev = cur
+    cur = cur.replace(/\s*\([^()]*\)/g, '')
+  }
+  return cur
+}
+
+const tidySkillEnds = (s: string): string => s.replace(/[\s.:;,]+$/, '').replace(LEVEL_SUFFIX_RE, '').replace(/[\s.:;,]+$/, '').trim()
+
+/**
+ * Satu potongan daftar skill menjadi nama skill yang bersih: entitas HTML didekode, kata sambung di depan ("dan CapCut")
+ * dan hiasan tingkat ("SQL Dasar", "Python (Dasar)") dibuang, kurung tanpa pasangan dibuang. Keterangan dalam kurung yang
+ * lain tetap ("Microsoft Excel (Chart, Pivot Table)", "Manajemen Basis Data (MySQL)") kecuali membuat nama melewati
+ * batas panjang; saat itu keterangannya dibuang agar skill utamanya tidak ikut ditolak. Hasil kosong berarti potongan itu
+ * bukan skill.
+ */
+export function cleanSkillName(raw: string): string {
+  let s = decodeHtmlEntities(raw).replace(/\s+/g, ' ').replace(/^[\s\-–—*▪◦]+/, '').trim()
+  s = s.replace(LEADING_CONJ_RE, '').replace(LEVEL_PAREN_RE, '')
+  s = tidySkillEnds(dropUnpairedParens(s))
+  if (s.includes('(') && (s.length > MAX_SKILL_CHARS || wordCount(s) > 6)) s = tidySkillEnds(stripParentheticals(s))
+  return s
+}
+
+// STATUS BL-002: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/linkedin-import-skill-clean.test.ts) | E2E BELUM
 /**
  * Pecah baris-baris seksi skill menjadi nama skill: poin di depan dan label ("Bahasa Pemrograman: Java, Go") dibuang,
- * lalu pisah di koma, titik koma, pipa, titik tengah, " / ", dan garis miring antarkata panjang. Duplikat (tanpa
- * memandang huruf besar) dibuang sekali. Kalimat dibiarkan utuh agar ditolak dan dihitung oleh normalizeExtraction.
+ * lalu pisah di koma, titik koma, pipa, titik tengah, " / ", dan garis miring antarkata panjang. Pemisah di dalam kurung
+ * berpasangan tidak memisahkan ("Microsoft Excel (Chart, Pivot Table)" satu skill). Tiap potongan dibersihkan oleh
+ * cleanSkillName. Duplikat (tanpa memandang huruf besar) dibuang sekali. Kalimat dibiarkan utuh agar ditolak dan dihitung
+ * oleh normalizeExtraction.
  */
 export function splitSkillItems(lines: unknown[]): string[] {
   const out: string[] = []
   const seen = new Set<string>()
-  for (const raw of lines) {
-    let l = line(raw).replace(BULLET_RE, '').trim()
+  const texts = lines.map((raw) => line(typeof raw === 'string' ? decodeHtmlEntities(raw).replace(/[-]/g, '') : raw)).filter(Boolean)
+  for (const joined of joinWrappedParens(texts)) {
+    let l = joined.replace(BULLET_RE, '').trim()
     if (!l) continue
     const colon = /^([^:]{1,40}):\s*(.+)$/.exec(l)
     if (colon && (/[,;|/]/.test(colon[2]) || SKILL_LABEL_RE.test(colon[1]))) l = colon[2]
-    const items = looksLikeSentenceLine(l) ? [l] : l.split(/[,;|•·]|\s\/\s/).flatMap(splitSlashes)
+    const items = looksLikeSentenceLine(l) ? [l] : maskParenSeparators(l).split(/[,;|•·]|\s\/\s/).flatMap(splitSlashes).map(unmaskSeparators)
     for (const item of items) {
-      const name = item.replace(/\s+/g, ' ').replace(/^[\s\-–—*▪◦]+|[\s.:;,]+$/g, '').trim()
+      const name = cleanSkillName(item)
       const key = fold(name)
       if (!name || !key || seen.has(key)) continue
       seen.add(key)
