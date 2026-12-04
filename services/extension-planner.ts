@@ -15,6 +15,7 @@ import { AUTO_CONSENT_KIND, dataProcessingConsentVerdict, type AutoConsentKind }
 import { asksForResidenceCountryText, residenceCountryOverride } from './country-question.js'
 import { isNoticePeriodQuestion, noticePeriodDays } from './notice-period.js'
 import { noticeAnswerForControl, settingsFactOverride } from './settings-fact-precedence.js'
+import { adaptSavedNoticeAnswer } from './notice-saved-answer.js'
 import { savedAnswerFits, type SavedAnswerRejection } from './saved-answer-fit.js'
 import { isYesLike, workAuthorizationFromUsCitizenship } from './us-work-authorization.js'
 import { matchOptionForQuestion, matchOptionStrict, normalizeOptionText } from './option-match.js'
@@ -2154,6 +2155,29 @@ export class ExtensionPlanner {
       return true
     }
 
+    // STATUS UAT-053: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/notice-saved-answer-uat053.test.ts, tests/extension-planner-notice-saved-uat053.test.ts) | E2E BELUM
+    /**
+     * Masa pemberitahuan dari JAWABAN TERSIMPAN saat `notice_period` di Pengaturan kosong (`applySettingsFact` sudah menangani yang terisi).
+     * "Bisa segera" disimpan dari radio ESB lalu terketik di kolom Dealls yang hanya menerima angka; di radio dengan pilihan "Can join
+     * ASAP" jawaban itu tidak cocok. `adaptSavedNoticeAnswer` memetakannya ke "0" atau pilihan yang tepat; yang tak bisa dipetakan
+     * dibiarkan menjadi pertanyaan. true = kontrol sudah ditangani (terisi, atau jawaban tersimpan sengaja tidak dipakai).
+     */
+    const applySavedNotice = (c: FillableControl, label: string, savedAnswer: string): boolean => {
+      if (c.kind === 'checkbox') return false
+      const adapted = adaptSavedNoticeAnswer(c, label, savedAnswer, (answer, options) => matchOption(answer, options, c) !== null)
+      if (adapted === undefined) return false
+      const matched =
+        adapted === null
+          ? null
+          : c.kind === 'select' || c.kind === 'radio'
+            ? isFreeTextSearch(c)
+              ? fitToConstraints(c, adapted.slice(0, 200))
+              : matchOption(adapted, c.options, c)
+            : fitToConstraints(c, adapted)
+      if (matched) addAction(c, matched, 'saved')
+      return true
+    }
+
     // STATUS UAT-052: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (Ashby ElevenLabs GTM Enablement, Location terisi Indonesia, persetujuan 2c0f1d4e terkirim, bukti vault 51) | BEKU: jangan ubah
     /**
      * UAT-052b: kolom lokasi yang menanyakan NEGARA tempat tinggal (Ashby "Location", helperText "Country you're currently residing in")
@@ -2314,6 +2338,9 @@ export class ExtensionPlanner {
       // pertanyaan (kartu persetujuan dibangun dari pengaturan, jadi formulir harus sama). Jawaban tersimpan hanya dipakai bila
       // pengaturannya kosong.
       if (!otherPerson && applySettingsFact(c, qLabel, saved)) continue
+      // STATUS UAT-053: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-notice-saved-uat053.test.ts) | E2E BELUM
+      // Pengaturan kosong: jawaban tersimpan masa pemberitahuan dibaca sebagai hari dan dijawab sesuai kontrol ("0", pilihan "Can join ASAP").
+      if (!otherPerson && applySavedNotice(c, qLabel, saved)) continue
       if (c.kind === 'checkbox') {
         const isChecked = c.checked === true || c.currentValue === 'true'
         if (isYesLike(saved)) addAction(c, true, 'saved')
@@ -2589,6 +2616,8 @@ export class ExtensionPlanner {
               // STATUS UAT-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/settings-fact-precedence-uat054.test.ts) | E2E BELUM
               // Model yang memilih jawaban tersimpan untuk gaji atau masa pemberitahuan: nilai pengaturan saat ini tetap menang.
               if (c.kind !== 'checkbox' && !otherPersonIds.has(c.controlId) && applySettingsFact(c, fieldLabel, entry.answer)) continue
+              // STATUS UAT-053: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-planner-notice-saved-uat053.test.ts) | E2E BELUM
+              if (c.kind !== 'checkbox' && !otherPersonIds.has(c.controlId) && applySavedNotice(c, fieldLabel, entry.answer)) continue
               const entryConcept = savedAnswerConcept(entry)
               // Jawaban tersimpan berkonsep fakta pribadi tidak boleh pindah ke kolom yang konsepnya lain, bahkan kolom bebas.
               if (entryConcept && entryConcept !== sensitiveConcept(fieldLabel)) continue
