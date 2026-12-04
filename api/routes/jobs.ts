@@ -11,6 +11,7 @@ import {
   type OffPortalSourceType,
 } from '../../services/off-portal-ingest.service.js'
 import { createOffPortalAiExtractor, type OffPortalAiExtractor } from '../../services/off-portal-ai.service.js'
+import { createJobPageFetcher, type JobPageFetcher } from '../../services/off-portal-page-fetch.js'
 import {
   decodePosterImageBase64,
   ocrPosterImage,
@@ -56,6 +57,11 @@ export interface JobRouteOptions extends FastifyPluginOptions {
    * dilewati bila kunci model atau klien database tidak terpasang). null: AI dimatikan. Hanya tes yang mengisinya (tanpa jaringan).
    */
   offPortalAi?: OffPortalAiExtractor | null
+  /**
+   * Pembaca metadata halaman lowongan (UAT-015 a). Kosong: aktif di produksi (tanpa `db` suntikan) dan nonaktif di tes
+   * supaya tes lama tidak membuka jaringan. null: dimatikan. Hanya tes yang mengisinya (tanpa jaringan).
+   */
+  offPortalPageFetch?: JobPageFetcher | null
 }
 
 /** id lowongan: huruf, angka, '-' dan '_' saja. Selain itu pasti bukan lowongan (404), tanpa menyentuh DB. */
@@ -65,6 +71,9 @@ export async function jobRoutes(app: FastifyInstance, opts: JobRouteOptions) {
   const now = opts.now ?? Date.now
   const guard = opts.guard ?? aiGuardService
   const offPortalAi = opts.offPortalAi === undefined ? createOffPortalAiExtractor({ guard }) : opts.offPortalAi
+  // STATUS UAT-015: DIPERBAIKI 2026-12-05 | unit+integrasi LOLOS (tests/off-portal-page-fetch.test.ts, tests/jobs-route.test.ts) | E2E BELUM
+  const offPortalPageFetch =
+    opts.offPortalPageFetch === undefined ? (opts.db ? null : createJobPageFetcher()) : opts.offPortalPageFetch
   // Dimuat di dalam handler, bukan di atas, supaya meng-import file ini (di tes) tidak menyalakan server.
   const getDb = async (): Promise<SupabaseClient> => opts.db ?? ((await import('../index.js')).supabase as SupabaseClient)
 
@@ -340,7 +349,7 @@ export async function jobRoutes(app: FastifyInstance, opts: JobRouteOptions) {
         locationHint: typeof body.locationHint === 'string' ? body.locationHint : undefined,
       },
       new Date(now()),
-      { extract: offPortalAi, userId, log: (line) => request.log.warn(line) },
+      { extract: offPortalAi, pageFetch: offPortalPageFetch, userId, log: (line) => request.log.warn(line) },
     )
 
     return {

@@ -32,6 +32,7 @@ import {
   splitCompanyBlocks,
   type CaptionLine,
   type CompanyBlock,
+  type ExtractedCompanySource,
   type UrlScan,
 } from './off-portal-extract.js'
 import {
@@ -42,6 +43,7 @@ import {
   type OffPortalAiCandidate,
   type OffPortalAiExtractor,
 } from './off-portal-ai.service.js'
+import { isSafePageFetchUrl, type JobPageFetcher, type JobPageMetadata } from './off-portal-page-fetch.js'
 
 /**
  * Parser deterministik pratinjau ingesti lowongan off-portal (link, caption media sosial, teks poster/OCR,
@@ -230,6 +232,8 @@ interface JobSpec {
   aiFields?: OffPortalAiField[]
   /** Teks lowongan memuat tautan yang terpotong elipsis. */
   urlTruncated?: boolean
+  /** Peringatan tambahan untuk kandidat ini (mis. diisi dari halaman lowongan). */
+  extraWarnings?: string[]
 }
 
 /** Satu kandidat dari bidang yang sudah ditentukan. Dipakai bersama oleh jalur aturan (satu lowongan, multi-perusahaan) dan cadangan AI. */
@@ -261,6 +265,7 @@ function buildJob(base: JobBase, s: JobSpec): ParsedOffPortalJob {
   if (isLinkedInUrl(s.applyUrl)) warnings.push(LINKEDIN_MANUAL_APPLY_WARNING)
   if (s.urlTruncated) warnings.push(TRUNCATED_URL_WARNING)
   if (aiFields.length > 0) warnings.push(aiJobWarning(aiFields))
+  if (s.extraWarnings) warnings.push(...s.extraWarnings)
   return {
     title: s.title,
     company: s.company,
@@ -352,6 +357,8 @@ interface AiMergeContext {
   base: JobBase
   description: string
   company: string
+  /** Asal nama perusahaan: 'url' atau 'fallback' berarti hanya tebakan dari tautan. */
+  companySource: ExtractedCompanySource
   location: string
   locationFound: boolean
   applyUrl: string | null
@@ -482,6 +489,7 @@ function analyzeOffPortalPosting(input: OffPortalParseInput, now: Date): Analysi
       base,
       description: rawText.trim(),
       company,
+      companySource: companyInfo.source,
       location,
       locationFound: locationInfo.found,
       applyUrl: primaryApplyUrl,
@@ -528,6 +536,76 @@ export interface OffPortalAiOptions {
   timeoutMs?: number
   /** Penulis log (satu baris, tanpa isi lowongan). Bawaan: console.warn. */
   log?: (line: string) => void
+  /**
+   * Pembaca metadata halaman lowongan (UAT-015 a). Dipanggil hanya bila masukan berupa tautan saja atau teks sangat singkat
+   * dan judul belum terbaca. Kosong atau null: tidak ada pengambilan halaman. Gagal berarti hasil aturan dipakai apa adanya.
+   */
+  pageFetch?: JobPageFetcher | null
+}
+
+export const OFF_PORTAL_PAGE_RESULT_WARNING =
+  'Sebagian isi lowongan dibaca dari halaman tautan lowongan karena teks yang ditempel hanya berisi tautan. Periksa posisi, perusahaan, dan lokasinya sebelum menyimpan.'
+/** Teks selain tautan paling banyak sepanjang ini dianggap "tautan saja". */
+export const PAGE_FETCH_MAX_EXTRA_TEXT_CHARS = 160
+
+const PAGE_FIELD_LABELS = { title: 'posisi', company: 'perusahaan', location: 'lokasi' } as const
+
+function textWithoutUrls(text: string): string {
+  return text.replace(/https?:\/\/\S+/gi, ' ').replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * Isi posisi, perusahaan, dan lokasi dari halaman tautan lowongan. Tidak pernah melempar. Mengembalikan null bila tidak
+ * perlu (teks sudah cukup, bukan satu lowongan, tautan bukan target aman) atau halaman tidak terbaca.
+ */
+async function enrichFromPage(
+  result: OffPortalParseResult,
+  ctx: AiMergeContext,
+  pageFetch: JobPageFetcher,
+  log: (line: string) => void,
+): Promise<OffPortalParseResult | null> {
+  const url = ctx.applyUrl
+  if (!url || ctx.whatsappUrl || ctx.urlTruncated) return null
+  if (result.jobs.length !== 1 || result.jobs[0].title !== OFF_PORTAL_TITLE_PLACEHOLDER) return null
+  if (textWithoutUrls(ctx.rawText).length > PAGE_FETCH_MAX_EXTRA_TEXT_CHARS) return null
+  if (isLinkedInUrl(url) || detectSocialPostPlatform(url) || !isSafePageFetchUrl(url)) return null
+
+  let meta: JobPageMetadata | null = null
+  try {
+    meta = await pageFetch(url)
+  } catch (e) {
+    log(`[off-portal-page] gagal (${(e as Error)?.name ?? 'Error'}), memakai parser aturan`)
+    return null
+  }
+  if (!meta || !meta.title) return null
+
+  const fields: Array<keyof typeof PAGE_FIELD_LABELS> = ['title']
+  let company = ctx.company
+  if (meta.company && (ctx.company === OFF_PORTAL_COMPANY_PLACEHOLDER || ctx.companySource === 'url' || ctx.companySource === 'fallback')) {
+    company = meta.company
+    fields.push('company')
+  }
+  let location = ctx.location
+  let locationFound = ctx.locationFound
+  if (!locationFound && meta.location) {
+    location = meta.location
+    locationFound = true
+    fields.push('location')
+  }
+  const description = meta.description || ctx.description || `${meta.title} — ${company}`
+  const job = buildJob(ctx.base, {
+    title: meta.title,
+    company,
+    location,
+    locationFound,
+    description,
+    applyUrl: ctx.applyUrl,
+    applyEmail: ctx.applyEmail,
+    whatsappUrl: ctx.whatsappUrl,
+    urlTruncated: ctx.urlTruncated,
+    extraWarnings: [`Dibaca dari halaman lowongan: ${fields.map((f) => PAGE_FIELD_LABELS[f]).join(', ')}. Periksa sebelum menyimpan.`],
+  })
+  return { ...result, jobs: [job], warnings: [...result.warnings, OFF_PORTAL_PAGE_RESULT_WARNING] }
 }
 
 function mostCommon(values: Array<string | null>): string | null {
@@ -644,6 +722,11 @@ export async function parseOffPortalPostingWithAi(
   ai: OffPortalAiOptions = {},
 ): Promise<OffPortalParseResult> {
   const { result, ai: ctx } = analyzeOffPortalPosting(input, now)
+  if (ctx && ai.pageFetch) {
+    // STATUS UAT-015: DIPERBAIKI 2026-12-05 | unit+integrasi LOLOS (tests/off-portal-page-fetch.test.ts, tests/off-portal-extract.test.ts) | E2E BELUM
+    const enriched = await enrichFromPage(result, ctx, ai.pageFetch, ai.log ?? ((line) => console.warn(line))).catch(() => null)
+    if (enriched) return enriched
+  }
   if (!ai.extract || !ctx) return result
   const reasons = offPortalAiTriggers(result.jobs, ctx.rawText)
   if (reasons.length === 0) return result

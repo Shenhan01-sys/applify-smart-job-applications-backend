@@ -608,3 +608,22 @@ test('UAT-015: baris judul "<Jabatan> - <Perusahaan>" di awal teks didahulukan d
   // Baris pertama tanpa kata jabatan tetap memakai jalur lama.
   assert.deepEqual(extractRoleTitles('Info Loker - Jakarta\nPT Maju sedang mencari Staff Admin.'), extractRoleTitles('Info Loker\nPT Maju sedang mencari Staff Admin.'))
 })
+
+// STATUS UAT-015: DIPERBAIKI 2026-12-05 | unit+integrasi LOLOS (tests/off-portal-extract.test.ts, tests/off-portal-page-fetch.test.ts) | E2E BELUM
+test('UAT-015 (a): tautan saja tanpa pengambil halaman tetap berjudul bawaan; dengan HTML asli Ashby judulnya terbaca', async () => {
+  const { createJobPageFetcher } = await import('../services/off-portal-page-fetch.js')
+  const { parseOffPortalPostingWithAi } = await import('../services/off-portal-ingest.service.js')
+  const { readFileSync } = await import('node:fs')
+  const url = 'https://jobs.ashbyhq.com/bjakcareer/57f33e54-bac9-411f-9125-8793025bfa24'
+  const html = readFileSync(new URL('./fixtures/off-portal-pages/ashby-bjakcareer-applied-ai-engineer.html', import.meta.url), 'utf8')
+  const before = parse({ sourceUrl: url, sourceType: 'off_portal_link' })
+  assert.equal(before.jobs[0].title, 'Lowongan Off-Portal')
+  assert.equal(before.jobs[0].company, 'Bjakcareer')
+  const pageFetch = createJobPageFetcher({
+    fetchImpl: (async () => new Response(html, { status: 200, headers: { 'content-type': 'text/html' } })) as unknown as typeof fetch,
+    dnsLookup: async () => [{ address: '93.184.216.34' }],
+  })
+  const after = await parseOffPortalPostingWithAi({ sourceUrl: url, sourceType: 'off_portal_link' }, NOW, { pageFetch })
+  assert.equal(after.jobs[0].title, 'Applied AI Engineer')
+  assert.equal(after.jobs[0].company, 'BJAK')
+})
