@@ -1,0 +1,954 @@
+{
+ "sumber": "GET https://dealls.com/loker/<slug>~<perusahaan>, halaman asli diambil 2026-12-04 (tiga permintaan, jeda 4 detik)",
+ "catatan": "Dipangkas dari 170 KB ke bagian yang dibaca parser: dehydratedState dan JSON-LD JobPosting utuh, plus objek terjemahan i18n jobDetail (umpan: punya kunci requirements berisi \"Kualifikasi\" tanpa role). Isi lowongan tidak diubah.",
+ "pages": {
+  "software-quality-assurance-engineer-4~dexa-group": {
+   "nextData": {
+    "props": {
+     "pageProps": {
+      "dehydratedState": {
+       "mutations": [],
+       "queries": [
+        {
+         "state": {
+          "data": {
+           "id": "6b093b0dd04492001263ac8f",
+           "companyId": "6699cbe523611900123e2a3f",
+           "role": "Software Quality Assurance Engineer",
+           "slugPrimarySegment": "software-quality-assurance-engineer",
+           "slugSecondarySegment": 4,
+           "slug": "software-quality-assurance-engineer-4",
+           "closed": false,
+           "category": null,
+           "saved": false,
+           "description": null,
+           "responsibilities": "<ul><li>Make test plan/test scenario for web and mobile apps</li><li>Run test cases (Manual) according to the test plan</li><li>Bug finding and update test result document</li><li>Ensure a good user experience when using the apps</li><li>Review content and language in apps</li><li>Work closely with development team to guide them on the findings to improve quality</li><li>Collaborate with other function in team</li></ul><p><br></p>",
+           "requirements": "<ul><li>Bachelor’s degree in Software/Information engineering, Information system, Comp science, IT related</li><li>Strong knowledge with programming language and algorithm (PHP, CSS, Javascript, MySQL database, Java)</li><li>Strong knowledge of Software QA Methodologies (manual and automation) with tool and processes (black box and white box)</li><li>Strong knowledge with Front end and back end product, web and mobile technology</li><li>Familiar with Product Development Cycle</li><li>Excellent logical and analytical thinking, have curiosity and desire to learn, detailed oriented</li><li>Placement: Bintaro, South Tangerang</li></ul><p><br></p>",
+           "employmentTypes": [
+            "fullTime"
+           ],
+           "workplaceType": "onSite",
+           "location": {
+            "country": {
+             "id": 102,
+             "name": "Indonesia"
+            },
+            "city": {
+             "id": 273,
+             "name": "Tangerang Selatan"
+            }
+           },
+           "salaryType": "paid",
+           "salaryRange": null,
+           "cvRequired": true,
+           "portofolioRequired": false,
+           "publishedAt": "2026-11-27T08:10:53.331Z",
+           "preScreeningQuestions": [
+            {
+             "id": "6b093b0dd04492001263ac90",
+             "type": "shortText",
+             "title": "Are you willing to work with full WFO arrangement in Bintaro?",
+             "question": "Are you willing to work with full WFO arrangement in Bintaro?",
+             "mandatory": true,
+             "description": null,
+             "dynamicItems": [],
+             "legacyIds": []
+            },
+            {
+             "id": "6b093b0dd04492001263ac91",
+             "type": "shortText",
+             "title": "Have you completed your Bachelor Degree?",
+             "question": "Have you completed your Bachelor Degree?",
+             "mandatory": true,
+             "description": null,
+             "dynamicItems": [],
+             "legacyIds": []
+            }
+           ],
+           "candidatePreference": {
+            "major": null,
+            "lastEducations": [
+             5,
+             6,
+             7
+            ],
+            "university": null,
+            "minimumGpa": null,
+            "skillIds": [
+             "63bbb8466e22b10013c6c01e"
+            ],
+            "skills": [
+             {
+              "id": "63bbb8466e22b10013c6c01e",
+              "name": "QA Automation",
+              "addedByUser": true,
+              "status": "notProcessed",
+              "count": 97,
+              "createdAt": "2023-01-09T06:46:30.518Z"
+             }
+            ],
+            "gender": "No Preference",
+            "age": {
+             "restriction": false,
+             "min": null,
+             "max": null
+            }
+           },
+           "status": "active",
+           "stats": {
+            "viewCount": 193,
+            "nonCuratedCount": 0
+           },
+           "eligibleToApply": null,
+           "jobApplication": null,
+           "company": {
+            "id": "6699cbe523611900123e2a3f",
+            "name": "Dexa Group",
+            "slug": "dexa-group",
+            "headline": null,
+            "insight": {
+             "fundingStage": null,
+             "fundingAmount": null,
+             "benefits": [
+              "competitiveSalary",
+              "bonusSystem",
+              "medicalLeave",
+              "freeLunch",
+              "internationalExposure",
+              "dentalInsurance",
+              "periodLeave",
+              "paidSickDays",
+              "maternityLeave",
+              "professionalDevelopment"
+             ]
+            },
+            "sector": "Pharmaceutical",
+            "logoUrl": "https://cdn.sejutacita.id/6699cb40c4368e0013623062/JobPortalCompanyLogo/e1b497bb-1c44-48f3-95b2-628667a3cc97.PNG",
+            "description": "<p>Dexa Group has evolved from a small company established in 1969 to one of Indonesia’s largest ethical pharmaceutical companies at the beginning of the 21st century and has become a prominent, well-respected player in the domestic pharmaceutical market.</p><p>Providing better health care by applying expertise was the foundation on which its founders built this Company. Honesty, trust, dedication and commitment to providing patients with the highest quality of ethical pharmaceutical products and OTC are preserved as the guiding principles, based upon which the highly professional management team and the motivated, competent staff of Dexa Group have developed the Company in the spirit of mutual respect, teamwork and innovation over more than four decades.</p><p>Serving as a good corporate citizen is one of our responsibilities and being a strategic asset of Indonesia is one of our foremost desires. For along time Dexa Group has worked together with governing institutions and the Indonesian Pharmaceutical Association – championing compliance and improving the industry standards.</p><p>Ir. Ferry A. Soetikno, M.Sc., M.B.A.</p><p>(President&nbsp;Director)</p>",
+            "website": "https://www.dexagroup.com/id/",
+            "size": {
+             "start": 100,
+             "end": null
+            },
+            "createdAt": "2024-07-19T02:13:57.116Z",
+            "updatedAt": "2026-12-04T09:14:04.443Z",
+            "location": {
+             "city": {
+              "id": 273,
+              "name": "Tangerang Selatan"
+             },
+             "country": {
+              "id": 102,
+              "name": "Indonesia"
+             }
+            },
+            "cultures": [],
+            "whatSpecial": null,
+            "jobCount": null,
+            "applicantCount": null,
+            "bestCompany": false,
+            "socialMedia": {
+             "instagram": null,
+             "twitter": null
+            },
+            "achievement": null,
+            "featuredMembers": [],
+            "selectedCompanyPhotoIds": [],
+            "selectedCompanyPhotos": [],
+            "highlights": [],
+            "adminSuggestedHighlights": [],
+            "useSuggestedHighlights": false,
+            "verified": true
+           },
+           "higherChance": false,
+           "recruitmentSteps": [],
+           "higherSalary": null,
+           "careerFair": false,
+           "createdAt": "2026-11-27T08:10:53.347Z",
+           "updatedAt": "2026-12-04T09:14:02.280Z",
+           "latestUpdatedAt": "2026-11-27T08:10:53.337Z",
+           "updatedAtByEmployer": "2026-12-04T07:55:38.645Z",
+           "urgentlyNeeded": false,
+           "externalPlatformApplyUrl": null,
+           "boosted": false,
+           "allowReapply": false,
+           "retail": false,
+           "lastAppliedAt": null,
+           "lastActivelyHiringAt": "2026-12-04T09:58:44.801Z",
+           "applicantCount": 7,
+           "applicantPrioritySlots": 8,
+           "thereAreStillFewApplicants": false
+          },
+          "dataUpdateCount": 1,
+          "dataUpdatedAt": 1796381323357,
+          "error": null,
+          "errorUpdateCount": 0,
+          "errorUpdatedAt": 0,
+          "fetchFailureCount": 0,
+          "fetchFailureReason": null,
+          "fetchMeta": null,
+          "isInvalidated": false,
+          "status": "success",
+          "fetchStatus": "idle"
+         },
+         "queryKey": [
+          "/v1/job-portal/job/slug",
+          "software-quality-assurance-engineer-4"
+         ],
+         "queryHash": "[\"/v1/job-portal/job/slug\",\"software-quality-assurance-engineer-4\"]"
+        },
+        {
+         "state": {
+          "data": [],
+          "dataUpdateCount": 1,
+          "dataUpdatedAt": 1796381323521,
+          "error": null,
+          "errorUpdateCount": 0,
+          "errorUpdatedAt": 0,
+          "fetchFailureCount": 0,
+          "fetchFailureReason": null,
+          "fetchMeta": null,
+          "isInvalidated": false,
+          "status": "success",
+          "fetchStatus": "idle"
+         },
+         "queryKey": [
+          "/v1/explore-job/job/:jobId/similar",
+          "6b093b0dd04492001263ac8f",
+          {
+           "limit": 6
+          }
+         ],
+         "queryHash": "[\"/v1/explore-job/job/:jobId/similar\",\"6b093b0dd04492001263ac8f\",{\"limit\":6}]"
+        }
+       ]
+      },
+      "_nextI18Next": {
+       "initialI18nStore": {
+        "idn": {
+         "jobDetail": {
+          "ApplyNowGetProcessedFaster": "Daftar sekarang dan diproses lebih cepat",
+          "about": "Tentang",
+          "allJobs": "Semua Pekerjaan",
+          "applied": "Terdaftar",
+          "applyAsPriority": "Daftar sebagai Prioritas",
+          "applyNow": "Lamar Sekarang",
+          "backToExploreJobs": "Eksplor Loker",
+          "backToHomepage": "Semua Loker",
+          "backToJobShelf": "Loker Untuk Anda",
+          "backToSavedJobs": "Loker Tersimpan",
+          "backToSearchResult": "Hasil Pencarian",
+          "benefits": "Benefit Perusahaan",
+          "closed": "Ditutup",
+          "companySize": "Ukuran Perusahaan",
+          "culture": "Budaya",
+          "easyApply": "Lamar Cepat",
+          "easyApplyWithoutSignUp": "Lamar Cepat (Tanpa Sign Up)",
+          "experienceRequirement": "Kualifikasi Pengalaman",
+          "exploreJobs": "Jelajahi Pekerjaan",
+          "fewerApplicantsHigherChance": "Pelamar masih sedikit, kesempatan lebih tinggi!",
+          "findOtherJobs": "Temukan Loker Lainnya",
+          "improveYourCV": "Tingkatkan CV Anda",
+          "industry": "Industri",
+          "jobActionSubtitle.exceeded": "Pekerjaan ini hanya memerlukan <1>{{jobEligibility}}</1> yang mungkin tidak cukup menantang bagi <3>{{studentYoe}}</3> Anda. Cobalah mencari pekerjaan yang lebih menarik?",
+          "jobActionSubtitle.notPassed": "Pekerjaan ini membutuhkan setidaknya <1>{{jobEligibility}}</1> dan kami melihat Anda saat ini adalah seorang <3>{{studentYoe}}</3>. Cobalah mencari pekerjaan yang lebih sesuai?",
+          "jobActionSubtitle.otherOrConditioned": "Dengan profil Anda saat ini, peluang diterima adalah 2.7%. Tingkatkan CV Anda untuk meningkatkan tingkat keberhasilan Anda.",
+          "jobDescription": "Deskripsi Pekerjaan",
+          "jobInformation": "Informasi Lowongan",
+          "jobType": "Tipe Lowongan",
+          "learnMore": "Selengkapnya",
+          "location": "Lokasi",
+          "meetTheTeam": "Kenali Lebih Lanjut",
+          "moreJobs": "Lowongan Serupa",
+          "noSignUpRequired": "Tidak Perlu Sign Up!",
+          "reapply": "Lamar Ulang",
+          "requirements": "Kualifikasi",
+          "salary": "Gaji",
+          "seo.description": "Lamar lowongan kerja {{role}} di {{companyName}}. Posisi {{employmentTypes}}, {{yoe}}, {{arrangement}} di {{city}}",
+          "seo.descriptionNoLocation": "Lamar lowongan kerja {{role}} di {{companyName}}. Posisi {{employmentTypes}}, {{yoe}}, remote/WFH",
+          "seo.title": "Lowongan Kerja {{role}} di {{companyName}} | Dealls",
+          "similarJobs": "Loker Serupa",
+          "skillsNeeded": "Keahlian",
+          "urgentlyNeededShort": "Butuh Cepat",
+          "youHaveHigherChance": "Kesempatan anda untuk diterima lebih besar"
+         }
+        }
+       }
+      },
+      "pathname": "/loker/software-quality-assurance-engineer-4~dexa-group"
+     }
+    }
+   },
+   "jobPostingLd": {
+    "@context": "https://schema.org",
+    "@type": "JobPosting",
+    "@id": "https://dealls.com/loker/software-quality-assurance-engineer-4~dexa-group#jobposting",
+    "title": "Software Quality Assurance Engineer",
+    "description": "Make test plan/test scenario for web and mobile apps\nRun test cases (Manual) according to the test plan\nBug finding and update test result document\nEnsure a good user experience when using the apps\nReview content and language in apps\nWork closely with development team to guide them on the findings to improve quality\nCollaborate with other function in team\nBachelor’s degree in Software/Information engineering, Information system, Comp science, IT related\nStrong knowledge with programming language and algorithm (PHP, CSS, Javascript, MySQL database, Java)\nStrong knowledge of Software QA Methodologies (manual and automation) with tool and processes (black box and white box)\nStrong knowledge with Front end and back end product, web and mobile technology\nFamiliar with Product Development Cycle\nExcellent logical and analytical thinking, have curiosity and desire to learn, detailed oriented\nPlacement: Bintaro, South Tangerang",
+    "identifier": {
+     "@type": "PropertyValue",
+     "name": "Dealls",
+     "value": "6b093b0dd04492001263ac8f"
+    },
+    "directApply": true,
+    "datePosted": "2026-11-27",
+    "employmentType": [
+     "FULL_TIME"
+    ],
+    "hiringOrganization": {
+     "@type": "Organization",
+     "name": "Dexa Group",
+     "sameAs": "https://www.dexagroup.com/id/",
+     "logo": "https://cdn.sejutacita.id/6699cb40c4368e0013623062/JobPortalCompanyLogo/e1b497bb-1c44-48f3-95b2-628667a3cc97.PNG"
+    },
+    "jobLocation": {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "ID",
+      "addressLocality": "Tangerang Selatan"
+     }
+    },
+    "experienceRequirements": {
+     "@type": "OccupationalExperienceRequirements",
+     "monthsOfExperience": 12
+    },
+    "experienceInPlaceOfEducation": true
+   }
+  },
+  "data-analyst-92~bithealth": {
+   "nextData": {
+    "props": {
+     "pageProps": {
+      "dehydratedState": {
+       "mutations": [],
+       "queries": [
+        {
+         "state": {
+          "data": {
+           "id": "6867bbe5754b49001225ffa3",
+           "companyId": "65e566d2db1bed0012d22018",
+           "categoryId": "630cfc029c338f0012830fb7",
+           "role": "Associate Data Analyst",
+           "slugPrimarySegment": "data-analyst",
+           "slugSecondarySegment": 92,
+           "slug": "data-analyst-92",
+           "closed": false,
+           "category": {
+            "id": "630cfc029c338f0012830fb7",
+            "name": "Data & Product",
+            "createdAt": "2022-08-29T17:48:50.228Z"
+           },
+           "saved": false,
+           "description": null,
+           "responsibilities": "<p><br></p><ul><li>Analyze and interpret complex datasets to generate actionable business insights.</li><li>Develop and maintain dashboards and reports for data-driven decision-making.</li><li>Perform data cleaning, transformation, and validation to ensure accuracy.</li><li>Optimize SQL queries and database performance for efficient data retrieval.</li><li>Work with cross-functional teams to understand business needs and translate them into data solutions.</li></ul>",
+           "requirements": "<p><br></p><ul><li>Experience in data analysis, reporting, and business intelligence.</li><li>Strong understanding of data analytics concepts, data visualization, and statistical analysis.</li><li>Proficiency in SQL (BigQuery, PostgreSQL, SQLServer).</li><li>Experience with data visualization tools (Power BI, Looker, Super Set).</li><li>Familiarity with cloud platforms (GCP/AWS).</li></ul>",
+           "employmentTypes": [
+            "fullTime"
+           ],
+           "workplaceType": "hybrid",
+           "location": {
+            "country": {
+             "id": 102,
+             "name": "Indonesia"
+            },
+            "city": {
+             "id": 272,
+             "name": "Tangerang"
+            }
+           },
+           "salaryType": "paid",
+           "salaryRange": null,
+           "cvRequired": true,
+           "portofolioRequired": false,
+           "publishedAt": "2025-07-04T11:32:53.075Z",
+           "preScreeningQuestions": [
+            {
+             "id": "686b704c907f050012530c74",
+             "type": "radio",
+             "title": "Are you willing to work in Karawaci, Tangerang?",
+             "question": "Are you willing to work in Karawaci, Tangerang?",
+             "mandatory": true,
+             "description": null,
+             "dynamicItems": [],
+             "radio": {
+              "options": [
+               {
+                "id": "696f3b11f9e0d100133727ec",
+                "value": "Yes"
+               },
+               {
+                "id": "696f3b11f9e0d100133727ed",
+                "value": "No"
+               }
+              ]
+             },
+             "legacyIds": []
+            },
+            {
+             "id": "694ffb70ea03e0001218b70b",
+             "type": "shortText",
+             "title": "Current Salary:",
+             "question": "Current Salary:",
+             "mandatory": false,
+             "description": null,
+             "dynamicItems": [],
+             "legacyIds": []
+            },
+            {
+             "id": "694ffb70ea03e0001218b70c",
+             "type": "shortText",
+             "title": "Expected Salary:",
+             "question": "Expected Salary:",
+             "mandatory": false,
+             "description": null,
+             "dynamicItems": [],
+             "legacyIds": []
+            }
+           ],
+           "candidatePreference": {
+            "major": null,
+            "lastEducations": [
+             5,
+             0
+            ],
+            "university": null,
+            "minimumGpa": null,
+            "skillIds": [],
+            "skills": [],
+            "gender": null,
+            "age": {
+             "restriction": false,
+             "min": null,
+             "max": null
+            }
+           },
+           "status": "active",
+           "stats": {
+            "viewCount": 9867,
+            "nonCuratedCount": 1893
+           },
+           "eligibleToApply": null,
+           "jobApplication": null,
+           "company": {
+            "id": "65e566d2db1bed0012d22018",
+            "name": "BitHealth",
+            "slug": "bithealth",
+            "headline": null,
+            "insight": {
+             "fundingStage": null,
+             "fundingAmount": null,
+             "benefits": [
+              "competitiveSalary",
+              "professionalDevelopment"
+             ]
+            },
+            "sector": "Healthcare Technology",
+            "logoUrl": "https://cdn.sejutacita.id/65e566199e50c300135ad962/JobPortalCompanyLogo/648d3b12-bd47-4e84-8002-21eec85f1520.jpg",
+            "description": "<p>BitHealth is the digital health solution provider company in Indonesia that specializes in digital health technology and transformation partner to healthcare organization.</p><p>Established since 2020, we will continue on developing various breakthroughs which could escalate the effectiveness and efficiency of our health industry in the future.</p><p>Our Vision is to be the Indonesia Largest Digital Services Provider in Healthcare with the Mission to help our clients transforming patient experience, operation excellence, and clinical outcome through innovative digital technology.</p>",
+            "website": null,
+            "size": {
+             "start": null,
+             "end": null
+            },
+            "createdAt": "2024-03-04T06:14:42.221Z",
+            "updatedAt": "2026-12-04T10:31:55.662Z",
+            "location": {
+             "city": {
+              "id": 272,
+              "name": "Tangerang"
+             },
+             "country": {
+              "id": 102,
+              "name": "Indonesia"
+             }
+            },
+            "cultures": [],
+            "whatSpecial": null,
+            "jobCount": null,
+            "applicantCount": null,
+            "bestCompany": false,
+            "socialMedia": {
+             "instagram": "https://www.instagram.com/bithealth_id/",
+             "twitter": null
+            },
+            "achievement": null,
+            "featuredMembers": [],
+            "selectedCompanyPhotoIds": [],
+            "selectedCompanyPhotos": [],
+            "highlights": [],
+            "adminSuggestedHighlights": [],
+            "useSuggestedHighlights": false,
+            "verified": true
+           },
+           "higherChance": false,
+           "recruitmentSteps": [],
+           "higherSalary": null,
+           "careerFair": false,
+           "createdAt": "2025-07-04T11:32:53.087Z",
+           "updatedAt": "2026-12-04T09:45:50.987Z",
+           "latestUpdatedAt": "2026-10-15T03:35:40.819Z",
+           "updatedAtByEmployer": "2026-11-13T07:26:28.934Z",
+           "urgentlyNeeded": false,
+           "externalPlatformApplyUrl": null,
+           "boosted": false,
+           "allowReapply": false,
+           "retail": false,
+           "lastAppliedAt": null,
+           "lastActivelyHiringAt": "2026-12-04T07:47:06.161Z",
+           "applicantCount": 7,
+           "applicantPrioritySlots": 1,
+           "thereAreStillFewApplicants": false
+          },
+          "dataUpdateCount": 1,
+          "dataUpdatedAt": 1796381328181,
+          "error": null,
+          "errorUpdateCount": 0,
+          "errorUpdatedAt": 0,
+          "fetchFailureCount": 0,
+          "fetchFailureReason": null,
+          "fetchMeta": null,
+          "isInvalidated": false,
+          "status": "success",
+          "fetchStatus": "idle"
+         },
+         "queryKey": [
+          "/v1/job-portal/job/slug",
+          "data-analyst-92"
+         ],
+         "queryHash": "[\"/v1/job-portal/job/slug\",\"data-analyst-92\"]"
+        },
+        {
+         "state": {
+          "data": [],
+          "dataUpdateCount": 1,
+          "dataUpdatedAt": 1796381328272,
+          "error": null,
+          "errorUpdateCount": 0,
+          "errorUpdatedAt": 0,
+          "fetchFailureCount": 0,
+          "fetchFailureReason": null,
+          "fetchMeta": null,
+          "isInvalidated": false,
+          "status": "success",
+          "fetchStatus": "idle"
+         },
+         "queryKey": [
+          "/v1/explore-job/job/:jobId/similar",
+          "6867bbe5754b49001225ffa3",
+          {
+           "limit": 6
+          }
+         ],
+         "queryHash": "[\"/v1/explore-job/job/:jobId/similar\",\"6867bbe5754b49001225ffa3\",{\"limit\":6}]"
+        }
+       ]
+      },
+      "_nextI18Next": {
+       "initialI18nStore": {
+        "idn": {
+         "jobDetail": {
+          "ApplyNowGetProcessedFaster": "Daftar sekarang dan diproses lebih cepat",
+          "about": "Tentang",
+          "allJobs": "Semua Pekerjaan",
+          "applied": "Terdaftar",
+          "applyAsPriority": "Daftar sebagai Prioritas",
+          "applyNow": "Lamar Sekarang",
+          "backToExploreJobs": "Eksplor Loker",
+          "backToHomepage": "Semua Loker",
+          "backToJobShelf": "Loker Untuk Anda",
+          "backToSavedJobs": "Loker Tersimpan",
+          "backToSearchResult": "Hasil Pencarian",
+          "benefits": "Benefit Perusahaan",
+          "closed": "Ditutup",
+          "companySize": "Ukuran Perusahaan",
+          "culture": "Budaya",
+          "easyApply": "Lamar Cepat",
+          "easyApplyWithoutSignUp": "Lamar Cepat (Tanpa Sign Up)",
+          "experienceRequirement": "Kualifikasi Pengalaman",
+          "exploreJobs": "Jelajahi Pekerjaan",
+          "fewerApplicantsHigherChance": "Pelamar masih sedikit, kesempatan lebih tinggi!",
+          "findOtherJobs": "Temukan Loker Lainnya",
+          "improveYourCV": "Tingkatkan CV Anda",
+          "industry": "Industri",
+          "jobActionSubtitle.exceeded": "Pekerjaan ini hanya memerlukan <1>{{jobEligibility}}</1> yang mungkin tidak cukup menantang bagi <3>{{studentYoe}}</3> Anda. Cobalah mencari pekerjaan yang lebih menarik?",
+          "jobActionSubtitle.notPassed": "Pekerjaan ini membutuhkan setidaknya <1>{{jobEligibility}}</1> dan kami melihat Anda saat ini adalah seorang <3>{{studentYoe}}</3>. Cobalah mencari pekerjaan yang lebih sesuai?",
+          "jobActionSubtitle.otherOrConditioned": "Dengan profil Anda saat ini, peluang diterima adalah 2.7%. Tingkatkan CV Anda untuk meningkatkan tingkat keberhasilan Anda.",
+          "jobDescription": "Deskripsi Pekerjaan",
+          "jobInformation": "Informasi Lowongan",
+          "jobType": "Tipe Lowongan",
+          "learnMore": "Selengkapnya",
+          "location": "Lokasi",
+          "meetTheTeam": "Kenali Lebih Lanjut",
+          "moreJobs": "Lowongan Serupa",
+          "noSignUpRequired": "Tidak Perlu Sign Up!",
+          "reapply": "Lamar Ulang",
+          "requirements": "Kualifikasi",
+          "salary": "Gaji",
+          "seo.description": "Lamar lowongan kerja {{role}} di {{companyName}}. Posisi {{employmentTypes}}, {{yoe}}, {{arrangement}} di {{city}}",
+          "seo.descriptionNoLocation": "Lamar lowongan kerja {{role}} di {{companyName}}. Posisi {{employmentTypes}}, {{yoe}}, remote/WFH",
+          "seo.title": "Lowongan Kerja {{role}} di {{companyName}} | Dealls",
+          "similarJobs": "Loker Serupa",
+          "skillsNeeded": "Keahlian",
+          "urgentlyNeededShort": "Butuh Cepat",
+          "youHaveHigherChance": "Kesempatan anda untuk diterima lebih besar"
+         }
+        }
+       }
+      },
+      "pathname": "/loker/data-analyst-92~bithealth"
+     }
+    }
+   },
+   "jobPostingLd": {
+    "@context": "https://schema.org",
+    "@type": "JobPosting",
+    "@id": "https://dealls.com/loker/data-analyst-92~bithealth#jobposting",
+    "title": "Associate Data Analyst",
+    "description": "Analyze and interpret complex datasets to generate actionable business insights.\nDevelop and maintain dashboards and reports for data-driven decision-making.\nPerform data cleaning, transformation, and validation to ensure accuracy.\nOptimize SQL queries and database performance for efficient data retrieval.\nWork with cross-functional teams to understand business needs and translate them into data solutions.\nExperience in data analysis, reporting, and business intelligence.\nStrong understanding of data analytics concepts, data visualization, and statistical analysis.\nProficiency in SQL (BigQuery, PostgreSQL, SQLServer).\nExperience with data visualization tools (Power BI, Looker, Super Set).\nFamiliarity with cloud platforms (GCP/AWS).",
+    "identifier": {
+     "@type": "PropertyValue",
+     "name": "Dealls",
+     "value": "6867bbe5754b49001225ffa3"
+    },
+    "directApply": true,
+    "datePosted": "2025-07-04",
+    "employmentType": [
+     "FULL_TIME"
+    ],
+    "hiringOrganization": {
+     "@type": "Organization",
+     "name": "BitHealth",
+     "logo": "https://cdn.sejutacita.id/65e566199e50c300135ad962/JobPortalCompanyLogo/648d3b12-bd47-4e84-8002-21eec85f1520.jpg"
+    },
+    "jobLocation": {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "ID",
+      "addressLocality": "Tangerang"
+     }
+    },
+    "experienceRequirements": {
+     "@type": "OccupationalExperienceRequirements",
+     "monthsOfExperience": 0
+    },
+    "experienceInPlaceOfEducation": true
+   }
+  },
+  "senior-ai-engineer-1~bithealth": {
+   "nextData": {
+    "props": {
+     "pageProps": {
+      "dehydratedState": {
+       "mutations": [],
+       "queries": [
+        {
+         "state": {
+          "data": {
+           "id": "6909c7571995d30012b0202f",
+           "companyId": "65e566d2db1bed0012d22018",
+           "role": "Senior AI Engineer (Jogja)",
+           "slugPrimarySegment": "senior-ai-engineer",
+           "slugSecondarySegment": 1,
+           "slug": "senior-ai-engineer-1",
+           "closed": false,
+           "category": null,
+           "saved": false,
+           "description": null,
+           "responsibilities": "<p><br></p><ul><li>Design and implement scalable machine learning models for real-world applications (e.g., NLP, computer vision, recommendation systems)</li><li>Lead end-to-end AI solution development: data preprocessing, model training, evaluation, deployment, and monitoring</li><li>Collaborate with cross-functional teams including Data Science, Product, and Engineering to integrate AI into products</li><li>Research and prototype new algorithms and techniques to solve complex problems</li><li>Optimize models for performance, accuracy, and efficiency in production environments</li><li>Mentor and guide junior AI engineers and data scientists</li><li>Stay current with the latest AI trends, tools, and technologies</li></ul>",
+           "requirements": "<p><br></p><ul><li>Bachelor's or Master's degree in Computer Science, AI, Machine Learning, or related field (PhD preferred)</li><li>5+ years of experience in AI/ML or software engineering with a strong portfolio of deployed models</li><li>Proficiency in Python and ML frameworks (e.g., TensorFlow, PyTorch, Scikit-learn)</li><li>Deep understanding of supervised, unsupervised, and reinforcement learning techniques</li><li>Experience with cloud platforms (AWS, Azure, GCP) and MLOps tools (e.g., MLflow, Kubeflow)</li><li>Strong knowledge of data structures, algorithms, and software engineering principles</li><li>Excellent problem-solving, communication, and leadership skills</li></ul>",
+           "employmentTypes": [
+            "fullTime"
+           ],
+           "workplaceType": "hybrid",
+           "location": {
+            "country": {
+             "id": 102,
+             "name": "Indonesia"
+            },
+            "city": {
+             "id": 272,
+             "name": "Tangerang"
+            }
+           },
+           "salaryType": "paid",
+           "salaryRange": null,
+           "cvRequired": true,
+           "portofolioRequired": false,
+           "publishedAt": "2025-11-04T09:28:55.783Z",
+           "preScreeningQuestions": [
+            {
+             "id": "6909c7571995d30012b02030",
+             "type": "shortText",
+             "title": "Are you willing to work from Yogyakarta?",
+             "question": "Are you willing to work from Yogyakarta?",
+             "mandatory": false,
+             "description": null,
+             "dynamicItems": [],
+             "legacyIds": []
+            },
+            {
+             "id": "690b12761995d30012cbc042",
+             "type": "shortText",
+             "title": "Current salary:",
+             "question": "Current salary:",
+             "mandatory": false,
+             "description": null,
+             "dynamicItems": [],
+             "legacyIds": []
+            },
+            {
+             "id": "69189d957098350012658233",
+             "type": "shortText",
+             "title": "Expected salary:",
+             "question": "Expected salary:",
+             "mandatory": false,
+             "description": null,
+             "dynamicItems": [],
+             "legacyIds": []
+            }
+           ],
+           "candidatePreference": {
+            "major": null,
+            "lastEducations": [
+             6,
+             7
+            ],
+            "university": null,
+            "minimumGpa": null,
+            "skillIds": [
+             "640d95eeccf48a0012e8d626"
+            ],
+            "skills": [
+             {
+              "id": "640d95eeccf48a0012e8d626",
+              "name": "Business Analyst",
+              "addedByUser": true,
+              "status": "notProcessed",
+              "count": 1321,
+              "createdAt": "2023-03-12T09:05:50.084Z"
+             }
+            ],
+            "gender": "No Preference",
+            "age": {
+             "restriction": false,
+             "min": null,
+             "max": null
+            }
+           },
+           "status": "active",
+           "stats": {
+            "viewCount": 2691,
+            "nonCuratedCount": 38
+           },
+           "eligibleToApply": null,
+           "jobApplication": null,
+           "company": {
+            "id": "65e566d2db1bed0012d22018",
+            "name": "BitHealth",
+            "slug": "bithealth",
+            "headline": null,
+            "insight": {
+             "fundingStage": null,
+             "fundingAmount": null,
+             "benefits": [
+              "competitiveSalary",
+              "professionalDevelopment"
+             ]
+            },
+            "sector": "Healthcare Technology",
+            "logoUrl": "https://cdn.sejutacita.id/65e566199e50c300135ad962/JobPortalCompanyLogo/648d3b12-bd47-4e84-8002-21eec85f1520.jpg",
+            "description": "<p>BitHealth is the digital health solution provider company in Indonesia that specializes in digital health technology and transformation partner to healthcare organization.</p><p>Established since 2020, we will continue on developing various breakthroughs which could escalate the effectiveness and efficiency of our health industry in the future.</p><p>Our Vision is to be the Indonesia Largest Digital Services Provider in Healthcare with the Mission to help our clients transforming patient experience, operation excellence, and clinical outcome through innovative digital technology.</p>",
+            "website": null,
+            "size": {
+             "start": null,
+             "end": null
+            },
+            "createdAt": "2024-03-04T06:14:42.221Z",
+            "updatedAt": "2026-12-04T10:31:55.662Z",
+            "location": {
+             "city": {
+              "id": 272,
+              "name": "Tangerang"
+             },
+             "country": {
+              "id": 102,
+              "name": "Indonesia"
+             }
+            },
+            "cultures": [],
+            "whatSpecial": null,
+            "jobCount": null,
+            "applicantCount": null,
+            "bestCompany": false,
+            "socialMedia": {
+             "instagram": "https://www.instagram.com/bithealth_id/",
+             "twitter": null
+            },
+            "achievement": null,
+            "featuredMembers": [],
+            "selectedCompanyPhotoIds": [],
+            "selectedCompanyPhotos": [],
+            "highlights": [],
+            "adminSuggestedHighlights": [],
+            "useSuggestedHighlights": false,
+            "verified": true
+           },
+           "higherChance": false,
+           "recruitmentSteps": [],
+           "higherSalary": null,
+           "careerFair": false,
+           "createdAt": "2025-11-04T09:28:55.795Z",
+           "updatedAt": "2026-12-03T17:24:58.267Z",
+           "latestUpdatedAt": "2026-11-02T02:36:02.835Z",
+           "updatedAtByEmployer": "2026-11-18T07:37:28.387Z",
+           "urgentlyNeeded": false,
+           "externalPlatformApplyUrl": null,
+           "boosted": false,
+           "allowReapply": false,
+           "retail": false,
+           "lastAppliedAt": null,
+           "lastActivelyHiringAt": "2026-12-04T07:47:06.161Z",
+           "applicantCount": 7,
+           "applicantPrioritySlots": 8,
+           "thereAreStillFewApplicants": false
+          },
+          "dataUpdateCount": 1,
+          "dataUpdatedAt": 1796381333011,
+          "error": null,
+          "errorUpdateCount": 0,
+          "errorUpdatedAt": 0,
+          "fetchFailureCount": 0,
+          "fetchFailureReason": null,
+          "fetchMeta": null,
+          "isInvalidated": false,
+          "status": "success",
+          "fetchStatus": "idle"
+         },
+         "queryKey": [
+          "/v1/job-portal/job/slug",
+          "senior-ai-engineer-1"
+         ],
+         "queryHash": "[\"/v1/job-portal/job/slug\",\"senior-ai-engineer-1\"]"
+        },
+        {
+         "state": {
+          "data": [],
+          "dataUpdateCount": 1,
+          "dataUpdatedAt": 1796381333069,
+          "error": null,
+          "errorUpdateCount": 0,
+          "errorUpdatedAt": 0,
+          "fetchFailureCount": 0,
+          "fetchFailureReason": null,
+          "fetchMeta": null,
+          "isInvalidated": false,
+          "status": "success",
+          "fetchStatus": "idle"
+         },
+         "queryKey": [
+          "/v1/explore-job/job/:jobId/similar",
+          "6909c7571995d30012b0202f",
+          {
+           "limit": 6
+          }
+         ],
+         "queryHash": "[\"/v1/explore-job/job/:jobId/similar\",\"6909c7571995d30012b0202f\",{\"limit\":6}]"
+        }
+       ]
+      },
+      "_nextI18Next": {
+       "initialI18nStore": {
+        "idn": {
+         "jobDetail": {
+          "ApplyNowGetProcessedFaster": "Daftar sekarang dan diproses lebih cepat",
+          "about": "Tentang",
+          "allJobs": "Semua Pekerjaan",
+          "applied": "Terdaftar",
+          "applyAsPriority": "Daftar sebagai Prioritas",
+          "applyNow": "Lamar Sekarang",
+          "backToExploreJobs": "Eksplor Loker",
+          "backToHomepage": "Semua Loker",
+          "backToJobShelf": "Loker Untuk Anda",
+          "backToSavedJobs": "Loker Tersimpan",
+          "backToSearchResult": "Hasil Pencarian",
+          "benefits": "Benefit Perusahaan",
+          "closed": "Ditutup",
+          "companySize": "Ukuran Perusahaan",
+          "culture": "Budaya",
+          "easyApply": "Lamar Cepat",
+          "easyApplyWithoutSignUp": "Lamar Cepat (Tanpa Sign Up)",
+          "experienceRequirement": "Kualifikasi Pengalaman",
+          "exploreJobs": "Jelajahi Pekerjaan",
+          "fewerApplicantsHigherChance": "Pelamar masih sedikit, kesempatan lebih tinggi!",
+          "findOtherJobs": "Temukan Loker Lainnya",
+          "improveYourCV": "Tingkatkan CV Anda",
+          "industry": "Industri",
+          "jobActionSubtitle.exceeded": "Pekerjaan ini hanya memerlukan <1>{{jobEligibility}}</1> yang mungkin tidak cukup menantang bagi <3>{{studentYoe}}</3> Anda. Cobalah mencari pekerjaan yang lebih menarik?",
+          "jobActionSubtitle.notPassed": "Pekerjaan ini membutuhkan setidaknya <1>{{jobEligibility}}</1> dan kami melihat Anda saat ini adalah seorang <3>{{studentYoe}}</3>. Cobalah mencari pekerjaan yang lebih sesuai?",
+          "jobActionSubtitle.otherOrConditioned": "Dengan profil Anda saat ini, peluang diterima adalah 2.7%. Tingkatkan CV Anda untuk meningkatkan tingkat keberhasilan Anda.",
+          "jobDescription": "Deskripsi Pekerjaan",
+          "jobInformation": "Informasi Lowongan",
+          "jobType": "Tipe Lowongan",
+          "learnMore": "Selengkapnya",
+          "location": "Lokasi",
+          "meetTheTeam": "Kenali Lebih Lanjut",
+          "moreJobs": "Lowongan Serupa",
+          "noSignUpRequired": "Tidak Perlu Sign Up!",
+          "reapply": "Lamar Ulang",
+          "requirements": "Kualifikasi",
+          "salary": "Gaji",
+          "seo.description": "Lamar lowongan kerja {{role}} di {{companyName}}. Posisi {{employmentTypes}}, {{yoe}}, {{arrangement}} di {{city}}",
+          "seo.descriptionNoLocation": "Lamar lowongan kerja {{role}} di {{companyName}}. Posisi {{employmentTypes}}, {{yoe}}, remote/WFH",
+          "seo.title": "Lowongan Kerja {{role}} di {{companyName}} | Dealls",
+          "similarJobs": "Loker Serupa",
+          "skillsNeeded": "Keahlian",
+          "urgentlyNeededShort": "Butuh Cepat",
+          "youHaveHigherChance": "Kesempatan anda untuk diterima lebih besar"
+         }
+        }
+       }
+      },
+      "pathname": "/loker/senior-ai-engineer-1~bithealth"
+     }
+    }
+   },
+   "jobPostingLd": {
+    "@context": "https://schema.org",
+    "@type": "JobPosting",
+    "@id": "https://dealls.com/loker/senior-ai-engineer-1~bithealth#jobposting",
+    "title": "Senior AI Engineer (Jogja)",
+    "description": "Design and implement scalable machine learning models for real-world applications (e.g., NLP, computer vision, recommendation systems)\nLead end-to-end AI solution development: data preprocessing, model training, evaluation, deployment, and monitoring\nCollaborate with cross-functional teams including Data Science, Product, and Engineering to integrate AI into products\nResearch and prototype new algorithms and techniques to solve complex problems\nOptimize models for performance, accuracy, and efficiency in production environments\nMentor and guide junior AI engineers and data scientists\nStay current with the latest AI trends, tools, and technologies\nBachelor's or Master's degree in Computer Science, AI, Machine Learning, or related field (PhD preferred)\n5+ years of experience in AI/ML or software engineering with a strong portfolio of deployed models\nProficiency in Python and ML frameworks (e.g., TensorFlow, PyTorch, Scikit-learn)\nDeep understanding of supervised, unsupervised, and reinforcement learning techniques\nExperience with cloud platforms (AWS, Azure, GCP) and MLOps tools (e.g., MLflow, Kubeflow)\nStrong knowledge of data structures, algorithms, and software engineering principles\nExcellent problem-solving, communication, and leadership skills",
+    "identifier": {
+     "@type": "PropertyValue",
+     "name": "Dealls",
+     "value": "6909c7571995d30012b0202f"
+    },
+    "directApply": true,
+    "datePosted": "2025-11-04",
+    "employmentType": [
+     "FULL_TIME"
+    ],
+    "hiringOrganization": {
+     "@type": "Organization",
+     "name": "BitHealth",
+     "logo": "https://cdn.sejutacita.id/65e566199e50c300135ad962/JobPortalCompanyLogo/648d3b12-bd47-4e84-8002-21eec85f1520.jpg"
+    },
+    "jobLocation": {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "ID",
+      "addressLocality": "Tangerang"
+     }
+    },
+    "experienceRequirements": {
+     "@type": "OccupationalExperienceRequirements",
+     "monthsOfExperience": 36
+    },
+    "experienceInPlaceOfEducation": true
+   }
+  }
+ }
+}

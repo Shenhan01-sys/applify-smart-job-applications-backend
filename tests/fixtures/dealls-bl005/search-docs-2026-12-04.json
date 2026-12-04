@@ -1,0 +1,281 @@
+{
+ "sumber": "GET https://api.sejutacita.id/v1/explore-job/job?page=1&limit=20&sortParam=mostRelevant&sortBy=asc&search=<kata>, jawaban asli apa adanya (doc tidak diubah), diambil 2026-12-04",
+ "catatan": "Dexa: skills berisi satu tag. BitHealth Associate Data Analyst (data-analyst-92): skills KOSONG, kasus BL-022. BitHealth Senior AI Engineer: satu tag \"Business Analyst\" yang tidak menggambarkan syaratnya.",
+ "docs": [
+  {
+   "id": "6b093b0dd04492001263ac8f",
+   "slug": "software-quality-assurance-engineer-4",
+   "role": "Software Quality Assurance Engineer",
+   "stats": {
+    "viewCount": 192,
+    "nonCuratedCount": 0,
+    "applicantCount": 192
+   },
+   "employmentTypes": [
+    "fullTime"
+   ],
+   "workplaceType": "onSite",
+   "publishedAt": "2026-11-27T08:10:53.331Z",
+   "status": "active",
+   "salaryType": "paid",
+   "salaryRange": null,
+   "candidatePreference": {
+    "lastEducations": [
+     5,
+     6,
+     7
+    ],
+    "major": null,
+    "university": null,
+    "minimumGpa": null,
+    "skillIds": [
+     "63bbb8466e22b10013c6c01e"
+    ],
+    "gender": "No Preference",
+    "age": {
+     "restriction": false,
+     "min": null,
+     "max": null
+    }
+   },
+   "country": {
+    "id": 102,
+    "name": "Indonesia"
+   },
+   "city": {
+    "id": 273,
+    "name": "Tangerang Selatan"
+   },
+   "companyId": "6699cbe523611900123e2a3f",
+   "categoryId": null,
+   "categorySlug": null,
+   "jobRoleCategorySlug": "it-and-software-engineering",
+   "jobRoleId": "6a3e5b89634c57001289cc30",
+   "jobRoleCategoryId": "693466050fafa100127216a7",
+   "jobRoleSubCategoryId": "6936842a4f8fcd5d0df6eabd",
+   "company": {
+    "insight": {
+     "fundingStage": "revenue",
+     "fundingAmount": null,
+     "benefits": [
+      "competitiveSalary",
+      "bonusSystem",
+      "medicalLeave",
+      "freeLunch",
+      "internationalExposure",
+      "dentalInsurance",
+      "periodLeave",
+      "paidSickDays",
+      "maternityLeave",
+      "professionalDevelopment"
+     ],
+     "workingPolicies": [
+      "onSite"
+     ]
+    },
+    "logoUrl": "https://cdn.sejutacita.id/6699cb40c4368e0013623062/JobPortalCompanyLogo/e1b497bb-1c44-48f3-95b2-628667a3cc97.PNG",
+    "name": "Dexa Group",
+    "sector": "Pharmaceutical",
+    "slug": "dexa-group",
+    "id": "6699cbe523611900123e2a3f",
+    "verified": true
+   },
+   "skills": [
+    {
+     "name": "QA Automation"
+    }
+   ],
+   "deletedAt": null,
+   "createdAt": "2026-11-27T08:10:53.347Z",
+   "updatedAt": "2026-12-04T09:14:02.280Z",
+   "updatedAtByEmployer": "2026-12-04T07:55:38.645Z",
+   "latestUpdatedAt": "2026-11-27T08:10:53.337Z",
+   "urgentlyNeeded": false,
+   "externalPlatformApplyUrl": null,
+   "boosted": false,
+   "_score": 0,
+   "saved": false,
+   "applied": false,
+   "waitListed": false,
+   "applicantPrioritySlots": 8,
+   "higherSalary": null,
+   "eligibleToApply": true,
+   "thereAreStillFewApplicants": false,
+   "lastActivelyHiringAt": "2026-12-04T09:58:44.801Z"
+  },
+  {
+   "id": "6867bbe5754b49001225ffa3",
+   "slug": "data-analyst-92",
+   "role": "Associate Data Analyst",
+   "stats": {
+    "viewCount": 9866,
+    "nonCuratedCount": 1893,
+    "applicantCount": 3231
+   },
+   "employmentTypes": [
+    "fullTime"
+   ],
+   "workplaceType": "hybrid",
+   "publishedAt": "2025-07-04T11:32:53.075Z",
+   "status": "active",
+   "salaryType": "paid",
+   "salaryRange": null,
+   "candidatePreference": {
+    "lastEducations": [
+     5,
+     0
+    ],
+    "major": null,
+    "university": null,
+    "minimumGpa": null,
+    "skillIds": []
+   },
+   "country": {
+    "id": 102,
+    "name": "Indonesia"
+   },
+   "city": {
+    "id": 272,
+    "name": "Tangerang"
+   },
+   "companyId": "65e566d2db1bed0012d22018",
+   "categoryId": "630cfc029c338f0012830fb7",
+   "categorySlug": "data-and-product",
+   "jobRoleCategorySlug": "data-and-analytics",
+   "jobRoleId": "698ff5fcf49651b7aff3c6d5",
+   "jobRoleCategoryId": "6934fdbd2622eadf60779988",
+   "jobRoleSubCategoryId": "6937b8783a700c001ef47381",
+   "company": {
+    "insight": {
+     "fundingStage": "Others",
+     "fundingAmount": null,
+     "benefits": [
+      "competitiveSalary",
+      "professionalDevelopment"
+     ],
+     "workingPolicies": [
+      "onSite",
+      "hybrid"
+     ]
+    },
+    "logoUrl": "https://cdn.sejutacita.id/65e566199e50c300135ad962/JobPortalCompanyLogo/648d3b12-bd47-4e84-8002-21eec85f1520.jpg",
+    "name": "BitHealth",
+    "sector": "Healthcare Technology",
+    "slug": "bithealth",
+    "id": "65e566d2db1bed0012d22018",
+    "verified": true
+   },
+   "skills": [],
+   "deletedAt": null,
+   "createdAt": "2025-07-04T11:32:53.087Z",
+   "updatedAt": "2026-12-04T09:45:50.987Z",
+   "updatedAtByEmployer": "2026-11-13T07:26:28.934Z",
+   "latestUpdatedAt": "2026-10-15T03:35:40.819Z",
+   "urgentlyNeeded": false,
+   "externalPlatformApplyUrl": null,
+   "boosted": false,
+   "_score": 0,
+   "saved": false,
+   "applied": false,
+   "waitListed": false,
+   "applicantPrioritySlots": 1,
+   "higherSalary": null,
+   "eligibleToApply": true,
+   "thereAreStillFewApplicants": false,
+   "lastActivelyHiringAt": "2026-12-04T07:47:06.161Z"
+  },
+  {
+   "id": "6909c7571995d30012b0202f",
+   "slug": "senior-ai-engineer-1",
+   "role": "Senior AI Engineer (Jogja)",
+   "stats": {
+    "viewCount": 2690,
+    "nonCuratedCount": 38,
+    "applicantCount": 114
+   },
+   "employmentTypes": [
+    "fullTime"
+   ],
+   "workplaceType": "hybrid",
+   "publishedAt": "2025-11-04T09:28:55.783Z",
+   "status": "active",
+   "salaryType": "paid",
+   "salaryRange": null,
+   "candidatePreference": {
+    "minimumGpa": null,
+    "major": null,
+    "gender": "No Preference",
+    "skillIds": [
+     "640d95eeccf48a0012e8d626"
+    ],
+    "university": null,
+    "lastEducations": [
+     6,
+     7
+    ],
+    "age": {
+     "min": null,
+     "max": null,
+     "restriction": false
+    }
+   },
+   "country": {
+    "name": "Indonesia",
+    "id": 102
+   },
+   "city": {
+    "name": "Tangerang",
+    "id": 272
+   },
+   "companyId": "65e566d2db1bed0012d22018",
+   "categoryId": null,
+   "categorySlug": null,
+   "jobRoleCategorySlug": "data-and-analytics",
+   "jobRoleId": "698ff5fff49651b7aff3c812",
+   "jobRoleCategoryId": "6934fdbd2622eadf60779988",
+   "jobRoleSubCategoryId": "6937b8783a700c001ef47381",
+   "company": {
+    "insight": {
+     "benefits": [
+      "competitiveSalary",
+      "professionalDevelopment"
+     ],
+     "workingPolicies": [
+      "onSite",
+      "hybrid"
+     ],
+     "fundingStage": "Others",
+     "fundingAmount": null
+    },
+    "name": "BitHealth",
+    "id": "65e566d2db1bed0012d22018",
+    "sector": "Healthcare Technology",
+    "logoUrl": "https://cdn.sejutacita.id/65e566199e50c300135ad962/JobPortalCompanyLogo/648d3b12-bd47-4e84-8002-21eec85f1520.jpg",
+    "slug": "bithealth",
+    "verified": true
+   },
+   "skills": [
+    {
+     "name": "Business Analyst"
+    }
+   ],
+   "deletedAt": null,
+   "createdAt": "2025-11-04T09:28:55.795Z",
+   "updatedAt": "2026-12-03T17:24:58.267Z",
+   "updatedAtByEmployer": "2026-11-18T07:37:28.387Z",
+   "latestUpdatedAt": "2026-11-02T02:36:02.835Z",
+   "urgentlyNeeded": false,
+   "externalPlatformApplyUrl": null,
+   "boosted": false,
+   "_score": 0,
+   "saved": false,
+   "applied": false,
+   "waitListed": false,
+   "applicantPrioritySlots": 8,
+   "higherSalary": null,
+   "eligibleToApply": true,
+   "thereAreStillFewApplicants": false,
+   "lastActivelyHiringAt": "2026-12-04T07:47:04.789Z"
+  }
+ ]
+}

@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { aggregateJobs, AggregateResult, buildSearchHints } from './job-aggregation.service.js'
 import { DEFAULT_SEARCH_LOCATION } from '../mcp/shared/utils.js'
 import { ingestJobs, IngestSummary } from './job-ingest.service.js'
+// STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-ingest-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+import { enqueueDetailEnrichment, type DetailEnrichSummary } from './job-detail-ingest.service.js'
 import { isSearchableSkill, searchableSkillName } from './profile-search-terms.js'
 import { titleSkillPriority, type ProfileSearchTerms } from './profile-relevance.js'
 
@@ -132,12 +134,28 @@ export function deriveProfileSearchTerms(
   return { title, skills }
 }
 
+// STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-ingest-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+/** Pelengkap detail lowongan ringkasan sesudah penyimpanan (lihat job-detail-ingest.service.ts). Harus langsung kembali. */
+export type DetailEnrichFn = (db: SupabaseClient, jobs: Array<{ platform?: string; url?: string; apply_url?: string }>) => Promise<DetailEnrichSummary>
+
 export class AutomationService {
+  // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-ingest-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
   /**
    * `client` hanya diisi di tes. Tanpa itu, klien Supabase milik server dimuat saat pertama dipakai
    * (bukan saat modul di-import, supaya modul ini bisa di-import tanpa menyalakan server).
+   *
+   * `opts.detailEnrich`: pelengkap detail lowongan ringkasan di latar (BL-005). Tanpa isian, aktif di server sungguhan dan
+   * mati bila `client` diisi (tes tidak boleh membuka halaman portal); `null` mematikannya; fungsi sendiri dipakai tes yang mengujinya.
    */
-  constructor(private readonly client?: SupabaseClient) {}
+  constructor(
+    private readonly client?: SupabaseClient,
+    private readonly opts: { detailEnrich?: DetailEnrichFn | null } = {},
+  ) {}
+
+  private detailEnrichFn(): DetailEnrichFn | null {
+    if (this.opts.detailEnrich !== undefined) return this.opts.detailEnrich
+    return this.client ? null : enqueueDetailEnrichment
+  }
 
   private async db(): Promise<SupabaseClient> {
     return this.client ?? ((await import('../api/index.js')).supabase as SupabaseClient)
@@ -246,6 +264,16 @@ export class AutomationService {
     })
 
     const ingest = params.persist === false ? null : await ingestJobs(supabase, result.jobs)
+    // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-ingest-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+    // Jawaban pencarian menunggu pemilihan kandidat yang dibatasi waktunya. Detail dari portal menyusul di latar.
+    const detailEnrich = ingest ? this.detailEnrichFn() : null
+    if (ingest && detailEnrich) {
+      try {
+        ingest.detail = await detailEnrich(supabase, result.jobs)
+      } catch (err) {
+        console.warn('[search] pelengkapan detail lowongan gagal dijadwalkan:', String((err as any)?.message ?? err).slice(0, 160))
+      }
+    }
 
     await this.logAction(userId, 'scan', 'multiple', '', '', 'success', {
       keywords,
@@ -260,8 +288,16 @@ export class AutomationService {
       results_count: result.total,
       hints: result.hints.map((h) => h.code),
       stats: result.stats.map((s) => ({ platform: s.platform, fetched: s.fetched, kept: s.afterFilter, errors: s.errors.length, ...(s.queries ? { queries: s.queries } : {}), ...(s.droppedByProfile ? { dropped_profile: s.droppedByProfile } : {}) })),
+      // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-ingest-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
       ingest: ingest
-        ? { inserted: ingest.inserted, duplicates: ingest.duplicates, failed: ingest.failed, backfilled: ingest.backfilled, enriched: ingest.enriched }
+        ? {
+            inserted: ingest.inserted,
+            duplicates: ingest.duplicates,
+            failed: ingest.failed,
+            backfilled: ingest.backfilled,
+            enriched: ingest.enriched,
+            ...(ingest.detail ? { detail: ingest.detail } : {}),
+          }
         : null,
     })
 
