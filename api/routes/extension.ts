@@ -29,6 +29,7 @@ import { isExtDocumentKind, loadExtensionDocument } from '../../services/extensi
 import { saveExtensionAnswers } from '../../services/extension-answers.js'
 import { editedInterestAnswer } from '../../services/approval-answer-edit.js'
 import { claimNextExtensionJob, heartbeatExtensionJob, releaseExtensionJob } from '../../services/extension-queue.js'
+import { recordExtensionSeen } from '../../services/extension-presence.js'
 import { aiGuardService } from '../../services/ai-guard.service.js'
 import {
   clampSubmitText,
@@ -426,6 +427,9 @@ export async function extensionRoutes(app: FastifyInstance, opts: ExtensionRoute
     const userId = await requireExtensionUser(request, reply)
     if (!userId) return reply
     const body = (request.body ?? {}) as Record<string, unknown>
+    // STATUS REQ-056: DIPERBAIKI 2026-12-05 | unit+integrasi LOLOS (tests/extension-presence.test.ts) | E2E BELUM
+    // Polling klaim = tanda ekstensi pengguna hidup (dibatasi 30 detik per pengguna, tidak pernah menggagalkan klaim).
+    await recordExtensionSeen(await getDb(), userId, new Date(now()))
     try {
       // Respons `job.lease_id` = kepemilikan tugas; kirim kembali pada heartbeat, release, dan report-run.
       const job = await claimNextExtensionJob(await getDb(), userId, { now: new Date(now()) })
@@ -444,6 +448,8 @@ export async function extensionRoutes(app: FastifyInstance, opts: ExtensionRoute
     if (!userId) return reply
     const { id } = request.params as { id: string }
     const body = (request.body ?? {}) as Record<string, unknown>
+    // STATUS REQ-056: DIPERBAIKI 2026-12-05 | unit+integrasi LOLOS (tests/extension-presence.test.ts) | E2E BELUM
+    await recordExtensionSeen(await getDb(), userId, new Date(now()))
     try {
       return await heartbeatExtensionJob(await getDb(), userId, id, new Date(now()), body.lease_id)
     } catch (err: any) {
