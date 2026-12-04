@@ -89,7 +89,7 @@ const WORD_SUFFIXES = new Set(['s', 'es', 'ed', 'er', 'ers', 'ing', 'ings', 'shi
  *  - Sengaja tidak ada ai ~ machine learning: di job-ranking keduanya kelompok terpisah.
  * Bentuk berakhiran ikut lewat sameWord ("developers", "internship").
  */
-// STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+// STATUS UAT-022: SELESAI | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru: "QA intern" Dealls 5 dari 5 kartu QA; "QA Engineer" Remote Greenhouse 0 hasil dengan petunjuk lokasi, bukti vault 51) | BEKU: jangan ubah
 // Keluarga QA: judul nyata memakai "QA", "Quality Assurance" (sudah disamakan jadi qa oleh canonicalKeywordText), "Tester",
 // "SDET", "Test Engineer", "Software Quality Engineer", "Software Engineer in Test", dan "Penguji Perangkat Lunak". Sengaja TIDAK memuat
 // "quality control" dan "quality engineer" tanpa kata software: di portal Indonesia itu hampir selalu QC produksi/manufaktur atau
@@ -240,7 +240,7 @@ export function compareKeywordScore(a: Pick<KeywordScore, 'all' | 'score'>, b: P
 /** Kueri sependek ini dianggap jabatan yang diketik pengguna: SEMUA katanya harus ada di judul. */
 export const MAX_TITLE_ONLY_TOKENS = 3
 
-// STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+// STATUS UAT-022: SELESAI | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru: "QA intern" Dealls 5 dari 5 kartu QA; "QA Engineer" Remote Greenhouse 0 hasil dengan petunjuk lokasi, bukti vault 51) | BEKU: jangan ubah
 /**
  * Kata penentu jenjang atau jenis kerja yang menyertai jabatan ("QA intern", "Senior Backend", "Data Analyst remote").
  * Kata ini mengurutkan hasil (lowongan yang memuatnya naik, lihat keywordScore) tetapi tidak menggugurkan lowongan: pencari
@@ -304,7 +304,7 @@ export function matchesKeywords(job: { title?: string; description?: string }, k
   return keywordHits(job, required).any >= Math.ceil(required.length / 2)
 }
 
-// STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+// STATUS UAT-022: SELESAI | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru: "QA intern" Dealls 5 dari 5 kartu QA; "QA Engineer" Remote Greenhouse 0 hasil dengan petunjuk lokasi, bukti vault 51) | BEKU: jangan ubah
 /**
  * Saringan kata kunci untuk portal lowongan (Dealls, Kalibrr, JobStreet, LinkedIn). Portal mencocokkan kueri di server secara
  * longgar, termasuk di isi deskripsi: uji langsung 4 Des 2026 untuk "QA intern" di Kalibrr membawa "Campaign Operations Intern"
@@ -445,7 +445,7 @@ export function matchesLocation(jobLocation: string | undefined, wanted?: string
   return places.length > 1 && places.some((p) => INDONESIAN_PLACES.has(p)) && isCountryLevelLocation(loc)
 }
 
-// STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+// STATUS UAT-022: SELESAI | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru: "QA intern" Dealls 5 dari 5 kartu QA; "QA Engineer" Remote Greenhouse 0 hasil dengan petunjuk lokasi, bukti vault 51) | BEKU: jangan ubah
 /**
  * Pisahkan lowongan yang sudah lolos kata kunci menjadi yang cocok lokasi dan yang tidak. Klien ATS memakainya supaya
  * jumlah lowongan "cocok kata kunci tetapi di luar lokasi" ikut dilaporkan (data.droppedByLocation) dan pengguna yang mendapat

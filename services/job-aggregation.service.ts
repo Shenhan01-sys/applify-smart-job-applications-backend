@@ -337,7 +337,7 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
     // profil hanya bila portal sudah jatuh ke pencarian per kata (hasilnya cocok satu kata saja menurut desain).
     // Mode 'title': kata jabatan harus ada di judul. Mode 'relevance': satu token di mana saja (judul atau deskripsi).
     // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
-    // STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+    // STATUS UAT-022: SELESAI | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru: "QA intern" Dealls 5 dari 5 kartu QA; "QA Engineer" Remote Greenhouse 0 hasil dengan petunjuk lokasi, bukti vault 51) | BEKU: jangan ubah
     const filterKeywordsLocally =
       client.kind === 'ats' || platform === 'glints' || keywordMode === 'title' || stat.tokenFallback === true
     const matchKeywords = client.kind === 'ats' || platform === 'glints' ? matchesKeywords : matchesPortalKeywords

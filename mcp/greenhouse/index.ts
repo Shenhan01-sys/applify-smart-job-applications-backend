@@ -122,7 +122,7 @@ export class GreenhouseMCPClient extends BaseMCPClient {
       // Tahap 1: judul dan lokasi dari daftar ringan. Kandidat diurutkan menurut skor judul, lalu yang terbaru dulu.
       // Lowongan yang cocok judul tetapi di luar lokasi dihitung dan dilaporkan (droppedByLocation), bukan hilang diam-diam.
       const titleMatched = listing.filter((j) => matchesTitleKeywords(j.title, keywords, keywordMode))
-      // STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+      // STATUS UAT-022: SELESAI | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru: "QA intern" Dealls 5 dari 5 kartu QA; "QA Engineer" Remote Greenhouse 0 hasil dengan petunjuk lokasi, bukti vault 51) | BEKU: jangan ubah
       // Lowongan yang cocok kata kunci tetapi dibuang lokasi dihitung dan dilaporkan (data.droppedByLocation) untuk petunjuk pencarian.
       const byLocation = partitionByLocation(titleMatched, (j) => j.location?.name, location)
       const candidates = byLocation.kept
