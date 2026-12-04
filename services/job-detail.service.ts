@@ -566,6 +566,29 @@ export function hasRealRequirements(items: string[]): boolean {
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
+// STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts) | E2E BELUM
+/** Deskripsi sependek ini atau lebih (dan syarat nyata) dianggap detail lengkap; di bawahnya baris masih ringkasan hasil pencarian. */
+export const DETAIL_COMPLETE_MIN_DESCRIPTION = 600
+
+/**
+ * Nilai kolom `jobs.detail_state` (migrasi DRAFT_2026-12-04_jobs_detail_state.sql). Kolomnya boleh belum ada di skema live;
+ * kode hanya menulisnya bila kolom itu ikut terbaca di baris (select '*'), jadi skema lama tidak pernah menerima kolom asing.
+ *  - pending     : halaman lowongan belum dibaca. Skor kecocokan di kartu masih perkiraan dari ringkasan pencarian.
+ *  - complete    : halaman sudah dibaca dan semua yang tersedia di sana sudah tersimpan (atau baris sudah lengkap sejak awal).
+ *  - unavailable : halaman tidak bisa dibaca (dihapus, tidak dikenali, atau situsnya tidak didukung). Tidak dicoba otomatis lagi.
+ */
+export const DETAIL_STATES = ['pending', 'complete', 'unavailable'] as const
+export type DetailState = (typeof DETAIL_STATES)[number]
+
+/**
+ * Baris `jobs` yang detailnya sudah lengkap: deskripsi cukup panjang DAN ada syarat nyata (bukan sekadar daftar tag).
+ * Satu aturan untuk enrichJob, penyimpanan hasil pencarian, dan pemilihan lowongan yang perlu dilengkapi.
+ */
+export function isDetailComplete(row: { description?: unknown; requirements?: unknown }): boolean {
+  const description = typeof row.description === 'string' ? row.description : ''
+  return description.length >= DETAIL_COMPLETE_MIN_DESCRIPTION && hasRealRequirements(requirementsList(row.requirements))
+}
+
 export async function enrichJob(db: SupabaseClient, jobId: string, deps: EnrichDeps = {}): Promise<EnrichResult> {
   const R = ENRICH_REASONS
   const fail = (status: EnrichResult['status'], reason: string): EnrichResult => ({ job: null, enriched: false, reason, status })
@@ -589,7 +612,32 @@ export async function enrichJob(db: SupabaseClient, jobId: string, deps: EnrichD
 
   const description = typeof row.description === 'string' ? row.description : ''
   const currentReqs = requirementsList(row.requirements)
-  const complete = description.length >= 600 && hasRealRequirements(currentReqs)
+  // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+  const complete = isDetailComplete(row)
+
+  // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts) | E2E BELUM
+  // detail_state hanya ditulis bila kolomnya ada di baris yang terbaca. Skema live sebelum migrasi tidak punya kolom itu, dan
+  // menulisnya akan menggagalkan seluruh pembaruan detail.
+  const hasStateColumn = 'detail_state' in row
+  const saveDetail = async (patch: Record<string, unknown>, state: DetailState) => {
+    const save = (values: Record<string, unknown>) => db.from('jobs').update(values).eq('id', jobId).select('*').maybeSingle()
+    if (!hasStateColumn) return save(patch)
+
+    // PostgREST dapat membaca kolom lewat select('*') saat cache skema untuk PATCH masih lama.
+    const result = await save({ ...patch, detail_state: state })
+    const { error } = result
+    if (error && (error.code === 'PGRST204' || error.code === '42703') && /detail_state/i.test(error.message)) {
+      return save(patch)
+    }
+    return result
+  }
+
+  const stateOnly = async (state: DetailState, reason: string): Promise<EnrichResult> => {
+    if (!hasStateColumn || row.detail_state === state) return unchanged(reason)
+    // Gagal menyimpan penanda tidak boleh mengubah hasil: isi lowongan tidak berubah, hanya catatan kemajuannya.
+    const { error } = await db.from('jobs').update({ detail_state: state }).eq('id', jobId)
+    return error ? unchanged(reason) : { job: { ...row, detail_state: state }, enriched: false, reason, status: 'ok' }
+  }
 
   const platform = platformForUrl(row.external_url) ?? String(row.platform_source ?? '').toLowerCase()
   const supported = Boolean(row.external_url && DETAIL_HOSTS[platform])
@@ -600,15 +648,19 @@ export async function enrichJob(db: SupabaseClient, jobId: string, deps: EnrichD
     timeoutMs: deps.timeoutMs,
     maxBytes: deps.maxBytes,
   })
+  // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
   if (!res.ok && res.reason === 'gone') {
     // Ditandai ditutup supaya tidak tampil lagi di daftar lowongan dan tidak dilamar. Hanya satu baris ini yang diubah.
     const patch = { status: CLOSED_JOB_STATUS, updated_at: (deps.now?.() ?? new Date()).toISOString() }
-    const { data: saved, error: upErr } = await db.from('jobs').update(patch).eq('id', jobId).select('*').maybeSingle()
+    const { data: saved, error: upErr } = await saveDetail(patch, 'unavailable')
     return { job: upErr ? row : (saved ?? { ...row, ...patch }), enriched: false, reason: R.closed, status: 'ok' }
   }
-  if (complete) return unchanged(R.complete)
+  if (complete) return stateOnly('complete', R.complete)
   if (!res.ok) {
-    return unchanged(res.reason === 'unsupported' ? R.unsupported : res.reason === 'not_found' ? R.detailNotFound : R.fetchFailed)
+    // Gagal sementara (jaringan, HTTP 5xx) tidak mengubah penanda: dicoba lagi lain kali. Halaman yang tidak ada atau tidak dikenali ditandai tak tersedia.
+    if (res.reason === 'unsupported') return stateOnly('unavailable', R.unsupported)
+    if (res.reason === 'not_found') return stateOnly('unavailable', R.detailNotFound)
+    return unchanged(R.fetchFailed)
   }
   const detail = res.detail!
 
@@ -625,10 +677,11 @@ export async function enrichJob(db: SupabaseClient, jobId: string, deps: EnrichD
 
   if (row.salary_min == null && row.salary_max == null && detail.salary) Object.assign(patch, toDbSalary(detail.salary))
 
-  if (Object.keys(patch).length === 0) return unchanged(R.nothingNew)
+  // STATUS BL-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+  // Halaman sudah dibaca: apa pun yang tersedia di sana sudah dipakai, jadi penandanya complete walau syaratnya memang kosong.
+  if (Object.keys(patch).length === 0) return stateOnly('complete', R.nothingNew)
   patch.updated_at = (deps.now?.() ?? new Date()).toISOString()
-
-  const { data: saved, error: upErr } = await db.from('jobs').update(patch).eq('id', jobId).select('*').maybeSingle()
+  const { data: saved, error: upErr } = await saveDetail(patch, 'complete')
   if (upErr) return unchanged(R.saveFailed)
   return { job: saved ?? { ...row, ...patch }, enriched: true, reason: R.updated, status: 'ok' }
 }

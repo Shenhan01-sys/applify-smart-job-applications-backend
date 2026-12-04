@@ -3,6 +3,9 @@ import type { RankedJob } from './job-aggregation.service.js'
 import { salaryOfPosting, toDbSalary } from './salary.js'
 import { isPublicHttpUrl } from './apply-channel.js'
 import { verifyPublicUrlDns, type DnsLookupFn } from './public-url-dns.service.js'
+// STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+import { DETAIL_HOSTS, isDetailComplete, type DetailState } from './job-detail.service.js'
+import type { DetailEnrichSummary } from './job-detail-ingest.service.js'
 
 /**
  * Job Ingest Service — menyimpan hasil agregasi ke tabel `jobs` (Supabase).
@@ -30,6 +33,7 @@ const MAX_REQUIREMENTS = 20
 const MAX_REQUIREMENT_CHARS = 200
 const COLUMN_ERROR = /column|schema cache|PGRST204|does not exist/i
 
+// STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
 export interface IngestSummary {
   attempted: number
   inserted: number
@@ -41,6 +45,8 @@ export interface IngestSummary {
   enriched: number
   errors: string[]
   byPlatform: Record<string, { inserted: number; duplicates: number; failed: number }>
+  /** Pelengkapan detail lowongan ringkasan (syarat, deskripsi) di latar sesudah penyimpanan; diisi AutomationService, bukan ingestJobs. */
+  detail?: DetailEnrichSummary
 }
 
 /**
@@ -90,6 +96,7 @@ export function requirementsOf(job: { requirements?: unknown; skills?: unknown }
   )
 }
 
+// STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
 interface Flags {
   /** posted_at, from_ats */
   extras: boolean
@@ -97,6 +104,19 @@ interface Flags {
   score: boolean
   /** salary_*, requirements */
   detail: boolean
+  /** detail_state (BL-005); kolomnya belum ada sebelum migrasi jobs_detail_state dijalankan */
+  state: boolean
+}
+
+// STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts) | E2E BELUM
+/**
+ * Penanda kemajuan detail untuk baris baru. Hanya sumber yang halamannya bisa dibaca server (DETAIL_HOSTS: JobStreet, Dealls)
+ * yang diberi penanda: 'pending' bila yang tersimpan masih ringkasan, 'complete' bila sudah lengkap sejak pencarian.
+ * Sumber lain tanpa penanda (null), karena detailnya tidak akan datang dari server.
+ */
+export function initialDetailState(job: RankedJob): DetailState | null {
+  if (!DETAIL_HOSTS[String(job.platform ?? '').toLowerCase()]) return null
+  return isDetailComplete({ description: job.description?.trim(), requirements: requirementsOf(job) }) ? 'complete' : 'pending'
 }
 
 function toRow(job: RankedJob, f: Flags) {
@@ -121,6 +141,11 @@ function toRow(job: RankedJob, f: Flags) {
   if (f.extras) {
     if (job.posted_at && !Number.isNaN(Date.parse(job.posted_at))) row.posted_at = new Date(job.posted_at).toISOString()
     row.from_ats = ['greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'breezy'].includes(job.platform)
+  }
+  // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+  if (f.state && f.detail) {
+    const state = initialDetailState(job)
+    if (state) row.detail_state = state
   }
   // STATUS REQ-059: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/teamtailor-manatal-discovery.test.ts) | E2E BELUM
   // ATS terbuka REQ-059 (papan perusahaan lewat feed publik) juga bertanda from_ats. Blok terpisah dari daftar di atas.
@@ -163,7 +188,8 @@ const LOOKUP_COLS = ['id, match_score, description, requirements, salary_min', '
 
 export async function ingestJobs(supabase: SupabaseClient, jobs: RankedJob[]): Promise<IngestSummary> {
   const summary: IngestSummary = { attempted: jobs.length, inserted: 0, duplicates: 0, failed: 0, backfilled: 0, enriched: 0, errors: [], byPlatform: {} }
-  const flags: Flags = { extras: true, score: true, detail: true }
+  // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+  const flags: Flags = { extras: true, score: true, detail: true, state: true }
   let level = 0
   let hasVisibility = true
 
@@ -256,10 +282,12 @@ export async function ingestJobs(supabase: SupabaseClient, jobs: RankedJob[]): P
     }
 
     let { error } = await supabase.from('jobs').insert(toRow(job, flags))
-    // Skema live belum punya kolom yang dikirim -> lepas kolom itu dan ulangi (paling banyak tiga kali).
-    for (let attempt = 0; error && attempt < 3 && /column|schema cache|PGRST204/i.test(`${error.message} ${error.code ?? ''}`); attempt++) {
+    // STATUS BL-005: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/job-ingest-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E BELUM
+    // Setiap pengulangan melepas salah satu dari empat kelompok kolom opsional.
+    while (error && COLUMN_ERROR.test([error.message, error.code].join(" "))) {
       const msg = error.message ?? ''
       if (flags.score && /match_score/i.test(msg)) flags.score = false
+      else if (flags.state && /detail_state/i.test(msg)) flags.state = false
       else if (flags.detail && /salary_|requirements/i.test(msg)) flags.detail = false
       else if (flags.extras) flags.extras = false
       else break
