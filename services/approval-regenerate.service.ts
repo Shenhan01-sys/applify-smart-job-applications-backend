@@ -100,13 +100,34 @@ export async function regenerateApprovalCoverLetter(
   // Otomasi/profil. Surat hasil tulis ulang diperiksa terhadap angka itu; yang menyimpang dicoba ulang sekali.
   const storedAnswers: ApprovalAnswer[] | null = Array.isArray(row.answers) && row.answers.length > 0 ? row.answers : null
   const figureYears = (storedAnswers ? experienceYearsFromAnswers(storedAnswers) : null) ?? (await loadDeclaredYears(db, args.userId))
+  // STATUS UAT-064: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/integration/uat064-claims.test.ts) | E2E BELUM
   let claimFacts: ClaimFacts | undefined
   try {
-    const [work, education] = await Promise.all([
-      db.from('work_experiences').select('role_title, description, start_date, end_date, is_current').eq('user_id', args.userId).limit(100),
-      db.from('education').select('degree, end_year, is_current').eq('user_id', args.userId).limit(20),
+    const safeQuery = async (fn: () => Promise<any>) => {
+      try {
+        return await fn()
+      } catch {
+        return null
+      }
+    }
+    const [work, education, skills, achievements] = await Promise.all([
+      safeQuery(() => db.from('work_experiences').select('role_title, description, start_date, end_date, is_current').eq('user_id', args.userId).limit(100)),
+      safeQuery(() => db.from('education').select('degree, field_of_study, institution, start_year, end_year, is_current, gpa, max_gpa').eq('user_id', args.userId).limit(20)),
+      safeQuery(() => db.from('user_skills').select('name, category, proficiency_level').eq('user_id', args.userId).limit(100)),
+      safeQuery(() => db.from('achievements').select('title, issuer, achievement_date, description').eq('user_id', args.userId).limit(50)),
     ])
-    if (!work.error && !education.error && (Array.isArray(work.data) || Array.isArray(education.data))) claimFacts = buildClaimFacts({ workExperiences: work.data, education: education.data })
+    if (work && !work.error && education && !education.error && (Array.isArray(work.data) || Array.isArray(education.data))) {
+      const hasSkills = Boolean(skills && !skills.error && Array.isArray(skills.data))
+      const hasAchievements = Boolean(achievements && !achievements.error && Array.isArray(achievements.data))
+      claimFacts = buildClaimFacts({
+        workExperiences: work.data,
+        education: education.data,
+        ...(hasSkills ? { skills: skills.data } : {}),
+        ...(hasAchievements ? { achievements: achievements.data } : {}),
+      })
+      if (!hasSkills) claimFacts.languages = null
+      if (!hasAchievements) claimFacts.achievements = null
+    }
   } catch { /* Legacy callers without profile access keep their existing behavior. */ }
 
   // STATUS BL-017: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/experience-figure-regenerate.test.ts) | E2E BELUM
