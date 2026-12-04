@@ -83,7 +83,9 @@ test('aggregateJobs: filter lokasi & kata kunci, dedupe, ranking, error per papa
 
   const board = r.stats.find((s) => s.platform === 'fakeboard')!
   assert.equal(board.fetched, 4)
-  assert.equal(board.afterFilter, 3) // Singapore dibuang
+  // Singapore dibuang (lokasi). "Business Intelligence" (kata kunci hanya di deskripsi) dibuang juga: portal kini disaring di
+  // judul seperti ATS (UAT-022; uji langsung "QA intern" di Kalibrr membawa lowongan yang deskripsinya sekadar menyebut QA).
+  assert.equal(board.afterFilter, 2)
 
   const ats = r.stats.find((s) => s.platform === 'fakeats')!
   assert.deepEqual(ats.boards, ['acme', 'rusak'])
@@ -92,9 +94,9 @@ test('aggregateJobs: filter lokasi & kata kunci, dedupe, ranking, error per papa
   assert.equal(ats.errors.length, 1)
   assert.match(ats.errors[0], /404/)
 
-  // 3 (board) + 2 (ats) - 1 duplikat URL = 4
-  assert.equal(r.total, 4)
-  assert.equal(new Set(r.jobs.map((j) => j.url.toLowerCase())).size, 4)
+  // 2 (board) + 2 (ats) - 1 duplikat URL = 3
+  assert.equal(r.total, 3)
+  assert.equal(new Set(r.jobs.map((j) => j.url.toLowerCase())).size, 3)
 
   // terurut menurun menurut relevansi; lowongan berjudul "Data Analyst" + SQL di atas
   for (let i = 1; i < r.jobs.length; i++) assert.ok(r.jobs[i - 1].relevance >= r.jobs[i].relevance)

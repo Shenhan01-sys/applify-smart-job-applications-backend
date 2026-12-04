@@ -4,8 +4,8 @@ import {
   experienceFields,
   htmlToText,
   matchesKeywords,
-  matchesLocation,
   matchesTitleKeywords,
+  partitionByLocation,
   normalizeJobType,
   workTypeFields,
 } from '../shared/utils.js'
@@ -158,11 +158,15 @@ export class TeamtailorMCPClient extends BaseMCPClient {
     const slug = company.toLowerCase()
     try {
       const { title: feedTitle, items } = await this.listing(slug)
-      const jobs = items
+      const keywordMatched = items
         .filter((i) => matchesTitleKeywords(i.title, keywords, keywordMode))
         .map((i) => normalizeTeamtailorJob(i, slug, feedTitle))
-        .filter((j: JobPosting | null): j is JobPosting => !!j && matchesLocation(j.location, location) && matchesKeywords(j, keywords, keywordMode))
-      return { success: true, data: { jobs, total: jobs.length, totalOnBoard: items.length } }
+        .filter((j: JobPosting | null): j is JobPosting => !!j && matchesKeywords(j, keywords, keywordMode))
+      // STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+      // Lowongan yang cocok kata kunci tetapi dibuang lokasi dihitung dan dilaporkan (data.droppedByLocation) untuk petunjuk pencarian.
+      const byLocation = partitionByLocation(keywordMatched, (j) => j.location, location)
+      const jobs = byLocation.kept
+      return { success: true, data: { jobs, total: jobs.length, totalOnBoard: items.length, droppedByLocation: byLocation.dropped, droppedLocationSamples: byLocation.samples } }
     } catch (error: any) {
       return { success: false, error: `teamtailor(${slug}): ${error.message}` }
     }

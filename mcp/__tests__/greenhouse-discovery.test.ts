@@ -235,7 +235,7 @@ test('Greenhouse searchJobs: satu daftar ringan, deskripsi hanya untuk kandidat,
 test('Greenhouse searchJobs: tanpa hasil adalah sukses kosong yang hanya memakai satu permintaan', async () => {
   const gh = new FixtureGreenhouse()
   const res = await gh.searchJobs({ company: 'acommerce', keywords: 'Backend', location: '' })
-  assert.deepEqual(res, { success: true, data: { jobs: [], total: 0, totalOnBoard: 84 } })
+  assert.deepEqual(res, { success: true, data: { jobs: [], total: 0, totalOnBoard: 84, droppedByLocation: 0, droppedLocationSamples: [] } })
   assert.equal(gh.calls.length, 1, 'tidak ada permintaan detail')
 })
 
@@ -244,6 +244,9 @@ test('Greenhouse searchJobs: filter lokasi dijalankan sebelum mengunduh detail',
   const none = await gh.searchJobs({ company: 'acommerce', keywords: 'Intern', location: 'Singapore' })
   assert.equal(none.data.jobs.length, 0)
   assert.equal(gh.detailCalls.length, 0)
+  // REQ-071: dua magang cocok kata kunci tetapi di luar lokasi dilaporkan, supaya pencarian kosong bisa dijelaskan (buildSearchHints).
+  assert.equal(none.data.droppedByLocation, 2)
+  assert.ok(none.data.droppedLocationSamples.length > 0)
   const jkt = await gh.searchJobs({ company: 'acommerce', keywords: 'Intern', location: 'Indonesia' })
   assert.deepEqual(titles(jkt.data.jobs).sort(), ['Intern - Channel & Partner Operations', 'Intern - Live Streaming (Content & Creative)'])
   assert.ok(jkt.data.jobs.every((j: JobPosting) => j.job_type === 'internship'))

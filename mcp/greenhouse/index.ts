@@ -8,8 +8,8 @@ import {
   keywordScore,
   mapWithConcurrency,
   matchesKeywords,
-  matchesLocation,
   matchesTitleKeywords,
+  partitionByLocation,
   workTypeFields,
 } from '../shared/utils.js'
 
@@ -120,9 +120,12 @@ export class GreenhouseMCPClient extends BaseMCPClient {
       })
 
       // Tahap 1: judul dan lokasi dari daftar ringan. Kandidat diurutkan menurut skor judul, lalu yang terbaru dulu.
-      const candidates = listing
-        .filter((j) => matchesTitleKeywords(j.title, keywords, keywordMode))
-        .filter((j) => matchesLocation(j.location?.name, location))
+      // Lowongan yang cocok judul tetapi di luar lokasi dihitung dan dilaporkan (droppedByLocation), bukan hilang diam-diam.
+      const titleMatched = listing.filter((j) => matchesTitleKeywords(j.title, keywords, keywordMode))
+      // STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+      // Lowongan yang cocok kata kunci tetapi dibuang lokasi dihitung dan dilaporkan (data.droppedByLocation) untuk petunjuk pencarian.
+      const byLocation = partitionByLocation(titleMatched, (j) => j.location?.name, location)
+      const candidates = byLocation.kept
         .map((j) => ({ j, k: keywordScore({ title: j.title }, keywords) }))
         .sort((a, b) => compareKeywordScore(a.k, b.k) || updatedAtMs(b.j) - updatedAtMs(a.j))
         .slice(0, GREENHOUSE_DETAILS_PER_BOARD)
@@ -145,7 +148,7 @@ export class GreenhouseMCPClient extends BaseMCPClient {
       const jobs = withContent
         .map((j) => normalizeGreenhouseJob(j, company))
         .filter((j: JobPosting | null): j is JobPosting => !!j && matchesKeywords(j, keywords, keywordMode))
-      return { success: true, data: { jobs, total: jobs.length, totalOnBoard: listing.length } }
+      return { success: true, data: { jobs, total: jobs.length, totalOnBoard: listing.length, droppedByLocation: byLocation.dropped, droppedLocationSamples: byLocation.samples } }
     } catch (error: any) {
       return { success: false, error: `greenhouse(${company}): ${error.message}` }
     }

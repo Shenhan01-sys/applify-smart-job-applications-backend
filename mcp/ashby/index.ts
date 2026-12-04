@@ -4,8 +4,8 @@ import {
   experienceFields,
   htmlToText,
   matchesKeywords,
-  matchesLocation,
   matchesTitleKeywords,
+  partitionByLocation,
   normalizeJobType,
   workTypeFields,
 } from '../shared/utils.js'
@@ -132,15 +132,20 @@ export class AshbyMCPClient extends BaseMCPClient {
         return (Array.isArray(data?.jobs) ? data.jobs : []).filter((j: any) => j && j.title && j.isListed !== false).map(slimAshbyJob)
       })
       const mode = keywordMode ?? 'title'
-      const jobs = listing
-        // Lokasi dan judul disaring sebelum dinormalkan (seperti tahap 1 Greenhouse). Prasaring judul hanya untuk mode 'title':
-        // di mode 'relevance' lowongan yang cocok lewat deskripsi tetap lolos, dan deskripsi Ashby sudah ada di tangan.
-        .filter((j) => matchesLocation(ashbyLocationText(j), location))
-        .filter((j) => mode === 'relevance' || matchesTitleKeywords(j.title, keywords, 'title'))
+      // Lokasi dan judul disaring sebelum dinormalkan (seperti tahap 1 Greenhouse). Prasaring judul hanya untuk mode 'title':
+      // di mode 'relevance' lowongan yang cocok lewat deskripsi tetap lolos, dan deskripsi Ashby sudah ada di tangan.
+      // Hitungan "cocok judul tetapi di luar lokasi" hanya dilaporkan di mode 'title' (di mode 'relevance' kecocokan ditentukan
+      // deskripsi, jadi lowongan yang dibuang lokasi belum tentu cocok kata kunci).
+      const titleMatched = listing.filter((j) => mode === 'relevance' || matchesTitleKeywords(j.title, keywords, 'title'))
+      // STATUS UAT-022: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+      // Lowongan yang cocok kata kunci tetapi dibuang lokasi dihitung dan dilaporkan (data.droppedByLocation) untuk petunjuk pencarian.
+      const byLocation = partitionByLocation(titleMatched, (j) => ashbyLocationText(j), location)
+      const jobs = byLocation.kept
         .map((j) => normalizeAshbyJob(j, company))
         // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
         .filter((j: JobPosting | null): j is JobPosting => !!j && matchesKeywords(j, keywords, mode))
-      return { success: true, data: { jobs, total: jobs.length, totalOnBoard: listing.length } }
+      const reported = mode === 'title' ? byLocation : { dropped: 0, samples: [] as string[] }
+      return { success: true, data: { jobs, total: jobs.length, totalOnBoard: listing.length, droppedByLocation: reported.dropped, droppedLocationSamples: reported.samples } }
     } catch (error: any) {
       return { success: false, error: `ashby(${company}): ${error.message}` }
     }

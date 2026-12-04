@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { aggregateJobs, AggregateResult } from './job-aggregation.service.js'
+import { aggregateJobs, AggregateResult, buildSearchHints } from './job-aggregation.service.js'
 import { DEFAULT_SEARCH_LOCATION } from '../mcp/shared/utils.js'
 import { ingestJobs, IngestSummary } from './job-ingest.service.js'
+import { isSearchableSkill, searchableSkillName } from './profile-search-terms.js'
 
 export interface SearchParams {
   keywords?: string
@@ -32,13 +33,10 @@ export const KEYWORDS_REQUIRED_MESSAGE =
   'Kata kunci pencarian belum ada. Isi jabatan di profil atau kata kunci di Pengaturan Otomasi, lalu coba lagi.'
 
 const MAX_DERIVED_TITLE_LENGTH = 60
-
-/**
- * Skill bahasa (Indonesian, English, Mandarin, ...) bukan kata kunci lowongan: "Indonesian" mencocokkan nama perusahaan
- * seperti "PT Indonesian People Power" dan memenuhi hasil dengan lowongan pelayan dan koki (uji production 1 Des 2026).
- */
-const LANGUAGE_SKILL_RE =
-  /^(?:bahasa\s+)?(?:indonesia|indonesian|english|inggris|mandarin|chinese|cina|japanese|jepang|korean|korea|arabic|arab|german|jerman|french|perancis|prancis|spanish|spanyol|javanese|jawa|sundanese|sunda|dutch|belanda|thai|vietnamese|malay|melayu|hindi|tagalog)(?:\s+(?:language|native|fluent))?$/i
+/** Jabatan lebih dari ini hampir pasti nama proyek atau kalimat ("Keamanan Pengembang Sistem Deteksi Phishing"), bukan jabatan. */
+const MAX_DERIVED_TITLE_WORDS = 4
+/** Banyak skill yang ikut kata kunci cadangan. */
+const DERIVED_SKILL_COUNT = 3
 
 /**
  * Jabatan yang layak jadi kata kunci: bagian sebelum keterangan ("Fullstack Developer (Magang) — ERP Pantau Dapur"
@@ -47,26 +45,35 @@ const LANGUAGE_SKILL_RE =
 export function cleanDerivedTitle(raw: unknown): string {
   if (typeof raw !== 'string') return ''
   const head = raw.replace(/\s+/g, ' ').split(/\s+[—–|]\s+|\s+-\s+|\s*\(|\s*,\s*/)[0].trim()
-  return head.length > 0 && head.length <= MAX_DERIVED_TITLE_LENGTH ? head : ''
+  return head.length > 0 && head.length <= MAX_DERIVED_TITLE_LENGTH && head.split(' ').filter((w) => /[\p{L}\p{N}]/u.test(w)).length <= MAX_DERIVED_TITLE_WORDS ? head : ''
 }
 
 /**
  * Kata kunci cadangan dari profil untuk pengguna yang belum mengisi kata kunci: jabatan sekarang (`profiles.current_title`),
- * atau jabatan pengalaman kerja terbaru bila kosong, lalu tiga skill dengan tingkat kemahiran tertinggi (skill bahasa
- * dilewati). Kosong bila profil belum memuat salah satunya.
+ * atau jabatan pengalaman kerja terbaru bila kosong, lalu tiga skill dengan tingkat kemahiran tertinggi (nama teknologi atau
+ * perkakas didahulukan bila tingkatnya sama; bahasa, kemampuan umum, dan skill terlalu panjang dilewati; lihat profile-search-terms.ts).
+ * Kosong bila profil belum memuat salah satunya.
  */
 export function deriveKeywordsFromProfile(
   profile: { current_title?: unknown } | null | undefined,
   skillRows: Array<{ name?: unknown; proficiency_level?: unknown }> | null | undefined,
   latestRoleTitle?: unknown
 ): string {
-  const clean = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '')
   const title = cleanDerivedTitle(profile?.current_title) || cleanDerivedTitle(latestRoleTitle)
+  // STATUS UAT-003: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E BELUM
+  // Skill dibersihkan dari hiasan ("SQL Dasar" jadi "SQL"), kemampuan umum dan bahasa dibuang, dan skill yang dikenal sebagai
+  // teknologi atau perkakas didahulukan di antara skill dengan tingkat kemahiran yang sama (tingkat tetap yang utama; di data
+  // production tingkat 3, 4, dan 5 terpakai, jadi bukan seri semua). Satu kata umum ("flow", "layout",
+  // "team") cukup untuk meloloskan ribuan lowongan, sehingga kueri "Staf Admin User-Centered Flow Canva Responsive Layout" dulu
+  // memberi hasil yang tidak nyambung dengan profil.
   const topSkills = (skillRows ?? [])
-    .map((r, index) => ({ name: clean(r?.name), level: Number(r?.proficiency_level ?? 0) || 0, index }))
-    .filter((r) => r.name && !LANGUAGE_SKILL_RE.test(r.name))
-    .sort((a, b) => b.level - a.level || a.index - b.index)
-    .slice(0, 3)
+    .map((r, index) => {
+      const name = searchableSkillName(r?.name)
+      return { name, level: Number(r?.proficiency_level ?? 0) || 0, known: name ? isSearchableSkill(name) : false, index }
+    })
+    .filter((r) => r.name)
+    .sort((a, b) => b.level - a.level || Number(b.known) - Number(a.known) || a.index - b.index)
+    .slice(0, DERIVED_SKILL_COUNT)
     .map((r) => r.name)
   const seen = new Set<string>()
   const parts: string[] = []
@@ -178,6 +185,13 @@ export class AutomationService {
       return true
     })
     result.total = result.jobs.length
+    // Petunjuk dihitung ulang sesudah blacklist dan filter pengguna, supaya jumlah hasil yang dipakai sama dengan yang tampil.
+    result.hints = buildSearchHints({
+      keywords,
+      locFilter: result.query.location === 'any' ? '' : result.query.location,
+      jobsKept: result.jobs.length,
+      stats: result.stats,
+    })
 
     const ingest = params.persist === false ? null : await ingestJobs(supabase, result.jobs)
 
@@ -192,6 +206,7 @@ export class AutomationService {
       // Portal yang kueri utuhnya kosong sehingga pencarian diulang per kata.
       token_fallback: result.stats.filter((s) => s.tokenFallback).map((s) => s.platform),
       results_count: result.total,
+      hints: result.hints.map((h) => h.code),
       stats: result.stats.map((s) => ({ platform: s.platform, fetched: s.fetched, kept: s.afterFilter, errors: s.errors.length })),
       ingest: ingest
         ? { inserted: ingest.inserted, duplicates: ingest.duplicates, failed: ingest.failed, backfilled: ingest.backfilled, enriched: ingest.enriched }

@@ -10,6 +10,8 @@
     "Papan Ashby besar (bjakcareer 18 MB, openai 15 MB, airwallex 8,6 MB karena membawa semua deskripsi), jadi urutan Ashby: papan terberat dulu supaya pengunduhannya tumpang tindih dengan papan ringan (6 papan serentak). Batas waktu per papan 30 detik (ASHBY_BOARD_TIMEOUT_MS) dan satu papan paling banyak seperlima batas hasil per sumber (perBoardCap).",
     "Pemindai membatasi 30 papan per sumber dan 45 detik per sumber (services/job-aggregation.service.ts); urutan papan di bawah = urutan pemindaian."
   ,
+    "Lever, Workable, SmartRecruiters (REQ-071 gelombang 2, 4 Des 2026): dari 206 slug kandidat perusahaan Indonesia dan Asia Tenggara dicoba GET ke API publik masing-masing; yang menjawab 200 dengan lowongan dan berlokasi Indonesia ditambahkan. Lever: lamudi 12 lowongan (10 Indonesia), lalamove 138 (4), ninjavan 122 (2), nium 38 (2). Workable: ajaib 98 (56 Indonesia), fundingsocieties 87 (16). SmartRecruiters: alodokter 9 (9 Indonesia, termasuk posisi fresh graduate), stockbit 2, logisly 2. Papan SmartRecruiters dengan 1 lowongan (sayurbox, julo, dekoruma) tidak dimasukkan. Lowongan remote pada papan ini bisa dibatasi negara tertentu di deskripsinya."
+  ,
     "Breezy (REQ-059, 3 Des 2026): 4 papan. Dicek GET https://{slug}.breezy.hr/json pada 2026-12-03: kredivo-group 71 lowongan (66 berlokasi Indonesia), inallmedia-llc 92 (86 remote), contrarian-thinking 16 (3 remote), boldare 6 (4 remote). Lowongan remote bisa dibatasi negara tertentu di deskripsinya."
   ],
   "breezy": [
@@ -54,7 +56,11 @@
     { "slug": "insiderone", "name": "Insider One", "source": "https://jobs.lever.co/insiderone" },
     { "slug": "payjoy", "name": "PayJoy", "source": "https://jobs.lever.co/payjoy?location=Jakarta" },
     { "slug": "binance", "name": "Binance", "source": "https://jobs.lever.co/binance?location=Indonesia%2C+Jakarta" },
-    { "slug": "crypto", "name": "Crypto.com", "source": "https://jobs.lever.co/crypto?location=Jakarta,+Indonesia" }
+    { "slug": "crypto", "name": "Crypto.com", "source": "https://jobs.lever.co/crypto?location=Jakarta,+Indonesia" },
+    { "slug": "lamudi", "name": "Lamudi", "source": "https://jobs.lever.co/lamudi" },
+    { "slug": "lalamove", "name": "Lalamove", "source": "https://jobs.lever.co/lalamove" },
+    { "slug": "ninjavan", "name": "Ninja Van", "source": "https://jobs.lever.co/ninjavan" },
+    { "slug": "nium", "name": "Nium", "source": "https://jobs.lever.co/nium" }
   ],
   "ashby": [
     { "slug": "bjakcareer", "name": "Bjak", "source": "https://jobs.ashbyhq.com/bjakcareer" },
@@ -82,7 +88,9 @@
   "workable": [
     { "slug": "amartha", "name": "Amartha", "source": "https://apply.workable.com/amartha/" },
     { "slug": "decathlon-indonesia", "name": "Decathlon Indonesia", "source": "https://apply.workable.com/decathlon-indonesia/j/3B3CF2F4DF/" },
-    { "slug": "midplaza", "name": "Midplaza Holding", "source": "https://apply.workable.com/midplaza/" }
+    { "slug": "midplaza", "name": "Midplaza Holding", "source": "https://apply.workable.com/midplaza/" },
+    { "slug": "ajaib", "name": "Ajaib", "source": "https://apply.workable.com/ajaib/" },
+    { "slug": "fundingsocieties", "name": "Funding Societies", "source": "https://apply.workable.com/fundingsocieties/" }
   ],
   "smartrecruiters": [
     { "slug": "Grab", "name": "Grab", "source": "https://careers.smartrecruiters.com/Grab?search=Indonesia" },
@@ -91,7 +99,10 @@
     { "slug": "PusatInovasiGlobal", "name": "Pusat Inovasi Global", "source": "https://jobs.smartrecruiters.com/PusatInovasiGlobal/743999710971575-ios-engineers" },
     { "slug": "VeoliaEnvironnementSA", "name": "Veolia", "source": "https://jobs.smartrecruiters.com/VeoliaEnvironnementSA/744000145229486-sales-engineer-based-in-jakarta-indonesia-" },
     { "slug": "WallStreetEnglish5", "name": "Wall Street English", "source": "https://jobs.smartrecruiters.com/WallStreetEnglish5/743999775460805-sales-executive-personal-consultant-" },
-    { "slug": "Qraved", "name": "Qraved", "source": "https://careers.smartrecruiters.com/Qraved" }
+    { "slug": "Qraved", "name": "Qraved", "source": "https://careers.smartrecruiters.com/Qraved" },
+    { "slug": "alodokter", "name": "Alodokter", "source": "https://careers.smartrecruiters.com/alodokter" },
+    { "slug": "stockbit", "name": "Stockbit", "source": "https://careers.smartrecruiters.com/stockbit" },
+    { "slug": "logisly", "name": "Logisly", "source": "https://careers.smartrecruiters.com/logisly" }
   ],
   "_readme_portal_terbuka": [
     "Teamtailor dan Manatal (REQ-059, 3 Des 2026). Diperiksa dengan GET pada 2026-12-03; catatan tiap papan di bawah.",
