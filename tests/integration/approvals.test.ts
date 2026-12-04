@@ -356,7 +356,7 @@ test('BL-008 integrasi: tugas extension_apply pending nyasar ("Gagal membuka tab
   // 1. Tugas extension_apply pending sejak 20 menit lalu dengan galat "Gagal membuka tab." -> Coba lagi & Tutup berhasil.
   const stray = seedApproval({
     job: { platform_source: 'jobstreet', external_url: 'https://id.jobstreet.com/id/job/96011760' },
-    approval: { platform: 'jobstreet', expires_at: future() },
+    approval: { platform: 'jobstreet', apply_channel: 'extension', expires_at: future() },
   })
   const strayQueueId = uuid('c001')
   fake.seed('automation_queue', {
@@ -386,7 +386,7 @@ test('BL-008 integrasi: tugas extension_apply pending nyasar ("Gagal membuka tab
   //    ekstensi mengklaim tugas sehat sambil menyapu tugas nyasar via sweepExtensionJobs.
   const closed = seedApproval({
     job: { platform_source: 'dealls', external_url: 'https://dealls.com/loker/backend~acme' },
-    approval: { platform: 'dealls', expires_at: future() },
+    approval: { platform: 'dealls', apply_channel: 'extension', expires_at: future() },
   })
   const staleOtherId = uuid('c002')
   fake.seed('automation_queue', {
