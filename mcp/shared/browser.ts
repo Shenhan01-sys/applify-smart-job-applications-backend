@@ -34,9 +34,12 @@
  * Nilai kembali: path (sudah di-trim) atau `undefined` bila env kosong. `|| undefined` mengubah teks kosong menjadi undefined.
  */
 export function chromiumExecutablePath(env: Record<string, string | undefined> = process.env): string | undefined {
+  // Baca path Chromium kustom dari env PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH; `?? ''` mengganti nilai kosong dengan teks
+  // kosong lalu dirapikan.
   const p = (env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ?? '').trim()
+  // Kembalikan path itu bila terisi, selain itu undefined (Playwright memakai Chromium bawaan).
   return p || undefined
-}
+}  // akhir: export function chromiumExecutablePath(env: Record<stri...
 
 /**
  * Menggabungkan opsi peluncuran dasar dengan `executablePath` bila ada.
@@ -45,9 +48,12 @@ export function chromiumExecutablePath(env: Record<string, string | undefined> =
  * Kalau diubah: bila `executablePath` selalu ditambahkan walau kosong, Playwright mencoba menjalankan path kosong dan gagal di mesin lokal.
  */
 export function chromiumLaunchOptions<T extends Record<string, unknown>>(
-  base: T,
-  env: Record<string, string | undefined> = process.env,
+  base: T,  // opsi peluncuran dasar dari pemanggil
+  env: Record<string, string | undefined> = process.env,  // variabel lingkungan (bawaan process.env)
 ): T & { executablePath?: string } {
+  // Ambil path Chromium kustom bila ada.
   const executablePath = chromiumExecutablePath(env)
+  // Ada path: salin opsi dasar lalu tambahkan executablePath (spread `...base` menyalin semua opsi). Tidak ada:
+  // kembalikan salinan opsi dasar saja.
   return executablePath ? { ...base, executablePath } : { ...base }
-}
+}  // akhir: : T & { executablePath?: string }

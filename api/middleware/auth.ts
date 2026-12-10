@@ -58,8 +58,8 @@ type GetUser = (token: string) => Promise<{ data: { user: any | null }; error: {
 // Tipe gabungan (discriminated union): kalau `ok` bernilai true, ada `user`; kalau false, ada `status` (401 atau 503) dan `error`.
 // Lihat `'status' in check` di authMiddleware untuk cara TypeScript membedakan keduanya.
 export type TokenCheck =
-  | { ok: true; user: any }
-  | { ok: false; status: 401 | 503; error: string }
+  | { ok: true; user: any }  // berhasil: membawa objek pengguna
+  | { ok: false; status: 401 | 503; error: string }  // gagal: status 401 (token tidak sah) atau 503 (Supabase Auth tidak terjangkau) beserta pesan
 
 // Penjelasan tambahan `verifyToken`.
 // Parameter: `getUser` = fungsi pencari pengguna (di produksi membungkus `sb.auth.getUser`), `token` = JWT mentah tanpa kata
@@ -86,24 +86,31 @@ export type TokenCheck =
  */
 // `for (let attempt...)` = loop percobaan. `data?.user` = optional chaining: aman bila `data` undefined (tidak melempar galat).
 export async function verifyToken(getUser: GetUser, token: string, retryDelayMs = 300): Promise<TokenCheck> {
+  // Maksimal dua percobaan memanggil Supabase Auth (percobaan kedua hanya untuk galat sementara).
   for (let attempt = 0; attempt < 2; attempt++) {
+    // Percobaan dibungkus try: galat jaringan yang dilempar ditangkap di catch lalu dicoba lagi.
     try {
+      // Minta Supabase Auth mengembalikan pengguna untuk token ini.
       const { data, error } = await getUser(token)
+      // Ada pengguna dan tidak ada galat: token sah, kembalikan.
       if (data?.user && !error) return { ok: true, user: data.user }
       // Galat dari server auth (5xx) atau galat jaringan yang dibungkus auth-js: boleh dicoba lagi.
       // `!!error` mengubah objek error menjadi boolean (true bila ada error). `&&` lalu memeriksa status; operator `||` memberi tiga
       // alasan "sementara": tidak ada status, status 0, atau status >= 500.
       const transient = !!error && (error.status === undefined || error.status === 0 || error.status >= 500)
+      // Galat bukan sementara (mis. token ditolak): langsung balas 401.
       if (!transient) return { ok: false, status: 401, error: 'Invalid token' }
+    // Galat jaringan yang dilempar (bukan balasan error): diabaikan, lanjut ke percobaan berikutnya.
     } catch {
       // galat jaringan yang dilempar (TypeError: fetch failed): coba lagi
     }
     // Jeda sebelum percobaan kedua: `new Promise((r) => setTimeout(r, ms))` adalah cara menulis "sleep" di JavaScript. `await` menunggunya.
     // Hanya setelah percobaan pertama (`attempt === 0`); setelah percobaan terakhir tidak perlu menunggu.
     if (attempt === 0) await new Promise((r) => setTimeout(r, retryDelayMs))
-  }
+  }  // akhir: for (let attempt = 0; attempt < 2; attempt++)
+  // Dua percobaan gagal karena gangguan: balas 503, bukan 401, karena token belum tentu salah.
   return { ok: false, status: 503, error: 'Layanan login sedang tidak terjangkau. Coba lagi sebentar.' }
-}
+}  // akhir: export async function verifyToken(getUser: GetUser, tok...
 
 // Klien Supabase untuk auth disimpan di variabel modul agar dibuat sekali saja (singleton), mirip binding singleton di service container Laravel.
 let client: SupabaseClient | null = null
@@ -119,11 +126,13 @@ let client: SupabaseClient | null = null
  * Alasan pastinya tidak tercatat di kode.
  */
 function authClient(): SupabaseClient {
+  // Buat klien sekali saja: `??=` mengisi variabel hanya bila masih null.
   client ??= createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
+    auth: { persistSession: false, autoRefreshToken: false },  // jangan simpan sesi dan jangan perbarui token otomatis (klien ini hanya untuk memverifikasi)
   })
+  // Kembalikan klien tunggal.
   return client
-}
+}  // akhir: function authClient(): SupabaseClient
 
 /**
  * Hook Fastify untuk melindungi rute. Dipasang sebagai `preHandler` di api/index.ts.
@@ -146,23 +155,30 @@ function authClient(): SupabaseClient {
  * membuat `substring(7)` memotong token yang salah. Menghapus hook ini dari api/index.ts membuat semua rute /api/* terbuka.
  */
 export async function authMiddleware(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  // Ambil header Authorization dari permintaan.
   const authHeader = request.headers.authorization
 
   // `authHeader?.startsWith(...)`: tanda `?.` mencegah galat bila header tidak ada (hasilnya undefined, dianggap false setelah `!`).
   if (!authHeader?.startsWith('Bearer ')) {
+    // Header tidak ada atau bukan 'Bearer': balas 401.
     return reply.status(401).send({ error: 'Missing or invalid authorization header' })
   }
 
+  // Ambil token: buang 7 karakter pertama ("Bearer ").
   const token = authHeader.substring(7)
+  // Ambil klien Supabase untuk verifikasi.
   const sb = authClient()
+  // Verifikasi token (verifyToken di atas); hasilnya objek pengguna atau status galat.
   const check = await verifyToken((t) => sb.auth.getUser(t) as any, token)
   // `'status' in` dipakai karena tsconfig tidak strict, sehingga `!check.ok` tidak mempersempit tipe.
   if ('status' in check) {
+    // Supabase Auth tidak terjangkau sesudah dua percobaan: catat peringatan di log.
     if (check.status === 503) request.log.warn('[auth] Supabase Auth tidak terjangkau sesudah dua percobaan')
+    // Balas 401 atau 503 sesuai hasil pemeriksaan.
     return reply.status(check.status).send({ error: check.error })
-  }
+  }  // akhir: if ('status' in check)
   // `;` di awal baris sengaja: gaya kode tanpa titik koma di proyek ini memakai `;` pelindung ketika baris diawali tanda kurung
   // (`(`) supaya JavaScript tidak menyambungnya dengan baris sebelumnya. `(request as any)` = melewati pengecekan tipe karena
   // properti `user` tidak dideklarasikan pada tipe FastifyRequest.
   ;(request as any).user = check.user
-}
+}  // akhir: export async function authMiddleware(request: FastifyRe...

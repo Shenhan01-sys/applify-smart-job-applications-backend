@@ -43,18 +43,21 @@ export const MAX_FALLBACK_TOKENS = 3
  * token, karena mengulang satu kata yang sama dengan kueri awal hanya membuang satu permintaan.
  */
 export function fallbackTokens(keywords?: string, max = MAX_FALLBACK_TOKENS): string[] {
+  // Pecah kueri menjadi kata bermakna dan buang duplikat (Set), lalu ubah kembali menjadi array.
   const tokens = [...new Set(tokenize(keywords))]
+  // Hanya bila ada lebih dari satu kata: kembalikan paling banyak `max` kata pertama; selain itu array kosong (tidak ada
+  // gunanya mengulang).
   return tokens.length > 1 ? tokens.slice(0, max) : []
-}
+}  // akhir: export function fallbackTokens(keywords?: string, max =...
 
 // Hasil pencarian: `jobs` (daftar hasil), `mode` ('full' bila kueri utuh dipakai apa adanya, 'tokens' bila beralih ke pencarian per kata), `tokens` (kata yang dicoba pada mode 'tokens'). `<T>` = generics tipe item lowongan.
 export interface TokenFallbackResult<T> {
-  jobs: T[]
+  jobs: T[]  // daftar hasil pencarian
   /** 'full' = kueri utuh dipakai apa adanya; 'tokens' = kueri utuh kosong sehingga pencarian per kata dijalankan. */
   mode: 'full' | 'tokens'
   /** Kata yang dicoba pada mode 'tokens'. */
   tokens: string[]
-}
+}  // akhir: export interface TokenFallbackResult<T>
 
 // (Penjelasan tambahan.) Parameter: `keywords` (kueri utuh), `run` (fungsi yang menjalankan SATU pencarian ke portal dan mengembalikan daftar item), `canRetry` (bawaan selalu true).
 // `T extends { url?: string; id?: string }`: item boleh bertipe apa saja asal punya `url` dan/atau `id` opsional (dipakai sebagai kunci deduplikasi).
@@ -73,32 +76,52 @@ export interface TokenFallbackResult<T> {
  * browser yang mahal).
  */
 export async function searchWithTokenFallback<T extends { url?: string; id?: string }>(
-  keywords: string | undefined,
-  run: (query: string | undefined) => Promise<T[]>,
-  canRetry: () => boolean = () => true,
-): Promise<TokenFallbackResult<T>> {
+  keywords: string | undefined,  // kueri utuh dari pengguna
+  run: (query: string | undefined) => Promise<T[]>,  // fungsi yang menjalankan satu pencarian ke portal
+  canRetry: () => boolean = () => true,  // pengatur apakah boleh mencoba per kata (bawaan boleh)
+): Promise<TokenFallbackResult<T>> {  // hasil: daftar, mode, dan kata yang dicoba
+  // Coba dulu kueri utuh.
   const full = await run(keywords)
+  // Ada hasil: kembalikan apa adanya (mode 'full').
   if (full.length > 0) return { jobs: full, mode: 'full', tokens: [] }
+  // Kueri utuh kosong: ambil kata-kata cadangan bila boleh mengulang.
   const tokens = canRetry() ? fallbackTokens(keywords) : []
+  // Tidak ada kata cadangan: kembalikan hasil kosong dari kueri utuh.
   if (tokens.length === 0) return { jobs: full, mode: 'full', tokens: [] }
 
+  // Hasil gabungan dari semua kata.
   const merged: T[] = []
+  // Kunci yang sudah dilihat, untuk membuang duplikat.
   const seen = new Set<string>()
+  // Hitungan pencarian per kata yang gagal.
   let failures = 0
+  // Galat pertama yang terjadi (untuk dilempar bila semua gagal).
   let firstError: unknown
+  // Coba tiap kata satu per satu.
   for (const token of tokens) {
+    // Satu kata dicoba dalam try supaya kegagalannya tidak menghentikan kata lain.
     try {
+      // Jalankan pencarian untuk kata itu dan telusuri tiap lowongan.
       for (const job of await run(token)) {
+        // Kunci duplikat: URL atau id dalam huruf kecil.
         const key = String(job.url || job.id || '').toLowerCase()
+        // Kunci sudah pernah dilihat: lewati lowongan ini.
         if (key && seen.has(key)) continue
+        // Catat kunci baru.
         if (key) seen.add(key)
+        // Tambahkan lowongan ke hasil gabungan.
         merged.push(job)
-      }
+      }  // akhir: for (const job of await run(token))
+    // Pencarian satu kata gagal:
     } catch (err) {
+      // Hitung kegagalan.
       failures++
+      // Simpan galat pertama (`??=` mengisi hanya bila masih kosong).
       firstError ??= err
-    }
-  }
+    }  // akhir: catch (err)
+  }  // akhir: for (const token of tokens)
+  // Semua kata gagal: lempar galat pertama supaya pemanggil tahu pencarian gagal total.
   if (failures === tokens.length) throw firstError
+  // Kembalikan hasil gabungan dengan mode 'tokens'.
   return { jobs: merged, mode: 'tokens', tokens }
 }

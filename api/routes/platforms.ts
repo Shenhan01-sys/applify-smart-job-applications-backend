@@ -48,44 +48,56 @@ import { supabase } from '../index.js'
  * membuat platform nonaktif ikut tampil di daftar.
  */
 export async function platformRoutes(
-  app: FastifyInstance,
-  _opts: FastifyPluginOptions
+  app: FastifyInstance,  // instance Fastify tempat rute dipasang
+  _opts: FastifyPluginOptions  // opsi plugin (tidak dipakai di sini)
 ) {
   // GET /api/platforms : daftar semua platform AKTIF, diurutkan menurut nama tampilan. Jawaban sukses = array baris (Fastify
   // mengubah array menjadi JSON). Galat database dijawab 500 dengan pesan Supabase.
   // Tanda `{ data, error }` = destructuring: Supabase tidak melempar galat, melainkan mengembalikan objek berisi `data` atau `error`.
   // List all platforms
+  // Auth: rute publik (didaftarkan di luar blok authMiddleware di api/index.ts), jadi tanpa pemeriksaan login. Validasi:
+  // tidak ada masukan yang dibaca.
   app.get('/', async (_request, reply) => {
+    // Query: SELECT * FROM job_platforms WHERE is_active = true ORDER BY display_name. Hasil dipecah menjadi `data` dan
+    // `error`.
     const { data, error } = await supabase
-      .from('job_platforms')
-      .select('*')
-      .eq('is_active', true)
-      .order('display_name')
+      .from('job_platforms')  // FROM job_platforms
+      .select('*')  // SELECT * (semua kolom)
+      .eq('is_active', true)  // WHERE is_active = true (hanya platform aktif)
+      .order('display_name')  // ORDER BY display_name
 
+    // Galat database: balas 500.
     if (error) {
-      return reply.status(500).send({ error: error.message })
+      return reply.status(500).send({ error: error.message })  // 500 dengan pesan dari database
     }
 
+    // Kembalikan daftar platform aktif.
     return data
-  })
+  })  // akhir: app.get('/', async (_request, reply) =>
 
   // GET /api/platforms/:name : satu platform menurut kolom `name` (mis. 'linkedin'). `:name` = parameter path, dibaca dari `request.params`.
   // `as { name: string }` = pernyataan tipe TypeScript (type assertion), tanpa validasi saat runtime.
   // `.single()` = harapkan tepat satu baris; bila nol atau lebih dari satu, Supabase mengembalikan galat.
   // Get platform by name
+  // Auth: rute publik, tanpa pemeriksaan login. Validasi: tidak ada skema; `name` dari URL langsung dipakai sebagai
+  // filter query.
   app.get('/:name', async (request, reply) => {
+    // Ambil nama platform dari parameter URL `/:name`.
     const { name } = request.params as { name: string }
 
+    // Query: SELECT * FROM job_platforms WHERE name = :name (tepat satu baris).
     const { data, error } = await supabase
-      .from('job_platforms')
-      .select('*')
-      .eq('name', name)
-      .single()
+      .from('job_platforms')  // FROM job_platforms
+      .select('*')  // SELECT *
+      .eq('name', name)  // WHERE name = :name
+      .single()  // tepat satu baris; kosong dihitung galat
 
+    // Tidak ditemukan: balas 404.
     if (error) {
-      return reply.status(404).send({ error: 'Platform not found' })
+      return reply.status(404).send({ error: 'Platform not found' })  // 404 Not Found
     }
 
+    // Kembalikan baris platform.
     return data
-  })
-}
+  })  // akhir: app.get('/:name', async (request, reply) =>
+}  // akhir: 

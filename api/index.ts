@@ -81,7 +81,7 @@ import Fastify from 'fastify'
 import cors from '@fastify/cors'
 // @fastify/swagger + swagger-ui = membuat dokumentasi API otomatis (halaman /docs), mirip paket L5-Swagger di Laravel.
 import swagger from '@fastify/swagger'
-import swaggerUi from '@fastify/swagger-ui'
+import swaggerUi from '@fastify/swagger-ui'  // tampilan HTML dokumentasi (dipasang di /docs bila docs dinyalakan)
 // supabase-js = pustaka resmi untuk berbicara dengan Supabase (Postgres + Auth + Storage) lewat HTTP.
 // `createClient` membuat satu objek klien yang dipakai memanggil `.from('tabel').select()...` (mirip Query Builder / Eloquent).
 import { createClient } from '@supabase/supabase-js'
@@ -90,21 +90,21 @@ import { createClient } from '@supabase/supabase-js'
 // kelompok). Ini mirip satu file Controller + potongan routes/api.php di Laravel. Prefix URL-nya ditentukan di bagian register.
 // Akhiran `.js` pada path wajib karena proyek memakai ES Modules (`"type": "module"`) walau file aslinya `.ts`.
 import { automationRoutes } from './routes/automation.js'
-import { platformRoutes } from './routes/platforms.js'
-import { sessionRoutes } from './routes/sessions.js'
-import { aiRoutes } from './routes/ai.js'
-import { queueRoutes } from './routes/queue.js'
-import { approvalRoutes } from './routes/approval.js'
-import { rateLimitRoutes } from './routes/rate-limit.js'
-import { linkedinSessionRoutes } from './routes/linkedin-session.js'
-import { oauthRoutes } from './routes/oauth.js'
-import { internalNotificationRoutes, notificationRoutes, whatsappWebhookRoutes } from './routes/notifications.js'
-import { jobRoutes } from './routes/jobs.js'
-import { profileImportRoutes } from './routes/profile-import.js'
-import { agentCodeRoutes } from './routes/agent-code.js'
-import { llmKeysRoutes } from './routes/llm-keys.js'
-import { extensionRoutes } from './routes/extension.js'
-import { agentRunUserRoutes, extensionAgentRoutes } from './routes/extension-agent.js'
+import { platformRoutes } from './routes/platforms.js'  // rute platform pencari kerja (publik)
+import { sessionRoutes } from './routes/sessions.js'  // rute sesi login portal terenkripsi
+import { aiRoutes } from './routes/ai.js'  // rute fitur AI (kecocokan lowongan, draf jawaban, surat)
+import { queueRoutes } from './routes/queue.js'  // rute antrean tugas untuk worker
+import { approvalRoutes } from './routes/approval.js'  // rute persetujuan lamaran
+import { rateLimitRoutes } from './routes/rate-limit.js'  // rute batas lamaran per hari
+import { linkedinSessionRoutes } from './routes/linkedin-session.js'  // rute sesi LinkedIn
+import { oauthRoutes } from './routes/oauth.js'  // rute OAuth Google (publik)
+import { internalNotificationRoutes, notificationRoutes, whatsappWebhookRoutes } from './routes/notifications.js'  // tiga plugin notifikasi: milik pengguna, webhook WhatsApp, dan panggilan internal worker
+import { jobRoutes } from './routes/jobs.js'  // rute lowongan
+import { profileImportRoutes } from './routes/profile-import.js'  // rute impor profil dari CV atau LinkedIn
+import { agentCodeRoutes } from './routes/agent-code.js'  // rute kode agen
+import { llmKeysRoutes } from './routes/llm-keys.js'  // rute kunci LLM milik pengguna
+import { extensionRoutes } from './routes/extension.js'  // rute ekstensi Chrome (token khusus ekstensi)
+import { agentRunUserRoutes, extensionAgentRoutes } from './routes/extension-agent.js'  // rute agen ekstensi dan balasan pengguna ke agen
 // authMiddleware = fungsi hook yang memeriksa header `Authorization: Bearer <token>` ke Supabase Auth (api/middleware/auth.ts).
 import { authMiddleware } from './middleware/auth.js'
 // Utilitas dari folder services/ yang dipakai saat merakit server:
@@ -116,12 +116,12 @@ import { authMiddleware } from './middleware/auth.js'
 // - graceful-shutdown : menutup server dengan rapi saat redeploy.
 // - security-headers : header keamanan HTTP dan konfigurasi trustProxy.
 import { sessionKeyProblem } from '../services/session-crypto.js'
-import { deployConfigWarnings, parseAllowedOrigins, shouldEnableApiDocs } from '../services/deploy-config.js'
-import { buildCorsOptions } from '../services/cors-options.js'
-import { installEmptyJsonBodyGuard } from '../services/empty-json-body.js'
-import { requestLogSerializers } from '../services/log-redact.js'
-import { installGracefulShutdown, installProcessGuards } from '../services/graceful-shutdown.js'
-import { installSecurityHeaders, trustProxyFromEnv } from '../services/security-headers.js'
+import { deployConfigWarnings, parseAllowedOrigins, shouldEnableApiDocs } from '../services/deploy-config.js'  // peringatan konfigurasi, daftar origin dari FRONTEND_URL, dan status docs
+import { buildCorsOptions } from '../services/cors-options.js'  // merakit opsi CORS dari daftar origin yang diizinkan
+import { installEmptyJsonBodyGuard } from '../services/empty-json-body.js'  // penjaga POST/PUT JSON tanpa isi
+import { requestLogSerializers } from '../services/log-redact.js'  // penyamar token dan kode di URL pada log
+import { installGracefulShutdown, installProcessGuards } from '../services/graceful-shutdown.js'  // penutupan server rapi dan penjaga galat tingkat proses
+import { installSecurityHeaders, trustProxyFromEnv } from '../services/security-headers.js'  // header keamanan HTTP dan pembacaan opsi trustProxy dari env
 
 // `app` = server Fastify. Opsi yang dipasang:
 // - trustProxy : kalau true, Fastify memercayai header X-Forwarded-For dari reverse proxy (Railway/nginx) sehingga
@@ -132,20 +132,20 @@ import { installSecurityHeaders, trustProxyFromEnv } from '../services/security-
 // Lokal: pino-pretty berwarna.
 // serializers.req menyamarkan ?code=, ?state=, ?ticket=, dan ?token= di URL permintaan (H-01, services/log-redact.ts).
 const app = Fastify({
-  trustProxy: trustProxyFromEnv(process.env),
-  logger:
-    process.env.NODE_ENV === 'production'
-      ? { serializers: requestLogSerializers }
-      : {
-          serializers: requestLogSerializers,
-          transport: {
-            target: 'pino-pretty',
-            options: {
-              colorize: true,
+  trustProxy: trustProxyFromEnv(process.env),  // memercayai header X-Forwarded-For dari proxy bila env mengizinkan
+  logger:  // pengaturan logger pino
+    process.env.NODE_ENV === 'production'  // mode produksi?
+      ? { serializers: requestLogSerializers }  // ya: log JSON polos, token di URL disamarkan
+      : {  // tidak (lokal):
+          serializers: requestLogSerializers,  // penyamar token yang sama
+          transport: {  // keluaran diformat supaya enak dibaca
+            target: 'pino-pretty',  // memakai pustaka pino-pretty
+            options: {  // opsi pino-pretty
+              colorize: true,  // beri warna
             },
           },
         },
-})
+})  // akhir: const app = Fastify(
 // Hook onRequest: menghapus Content-Type bila POST/PUT JSON memang kosong, supaya Fastify tidak menjawab 400.
 // POST/PUT JSON tanpa isi tidak lagi ditolak 400 (services/empty-json-body.ts).
 installEmptyJsonBodyGuard(app)
@@ -159,8 +159,8 @@ installSecurityHeaders(app)
 // `export` dipakai oleh api/routes/platforms.ts (`import { supabase } from '../index.js'`).
 // Supabase client
 export const supabase = createClient(
-  process.env.SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.SUPABASE_URL!,  // alamat proyek Supabase dari env
+  process.env.SUPABASE_SERVICE_ROLE_KEY!  // kunci service-role dari env (melewati RLS, hanya untuk server)
 )
 
 // Plugin dipasang dengan `await app.register(...)`. `await` di level atas file boleh karena ES Module.
@@ -175,32 +175,34 @@ await app.register(cors, buildCorsOptions(allowedOrigins))
 
 // Swagger hanya dinyalakan bila shouldEnableApiDocs(process.env) benar (bawaan: nyala di lokal, mati di produksi).
 const apiDocsEnabled = shouldEnableApiDocs(process.env)
+// Pasang dokumentasi Swagger hanya bila konfigurasi mengizinkan (lihat apiDocsEnabled di atas).
 if (apiDocsEnabled) {
-  await app.register(swagger, {
-    openapi: {
-      info: {
-        title: 'Applify Automation API',
-        description: 'API for Applify job automation platform',
-        version: '1.0.0',
+  await app.register(swagger, {  // pasang plugin swagger (membuat spesifikasi OpenAPI)
+    openapi: {  // isi spesifikasi OpenAPI
+      info: {  // info dokumen
+        title: 'Applify Automation API',  // judul dokumentasi
+        description: 'API for Applify job automation platform',  // deskripsi singkat
+        version: '1.0.0',  // versi API
       },
       // URL relatif: "Try it out" di /docs menembak host yang sama dengan halaman docs (lokal maupun Railway).
       servers: [
-        {
-          url: '/',
+        {  // satu entri server
+          url: '/',  // URL relatif (host sama dengan halaman docs)
         },
-      ],
+      ],  // akhir: servers:
     },
   })
 
-  await app.register(swaggerUi, {
-    routePrefix: '/docs',
+  await app.register(swaggerUi, {  // pasang tampilan Swagger UI
+    routePrefix: '/docs',  // tampil di alamat /docs
   })
-}
+}  // akhir: if (apiDocsEnabled)
 
 // Endpoint cek-hidup untuk Railway/Docker/load balancer. Tanpa auth, tanpa akses database.
 // Handler `async () => {...}` cukup me-return objek; Fastify mengubahnya jadi JSON otomatis (padanan `return response()->json([...])`).
 // Health check
 app.get('/health', async () => {
+  // Kembalikan status ok dan waktu server (format ISO); Fastify mengubahnya menjadi JSON.
   return { status: 'ok', timestamp: new Date().toISOString() }
 })
 
@@ -222,20 +224,20 @@ await app.register(async (app) => {
   // /api/agent -> agent-code.ts (kode agen)                                       /api/llm-keys -> llm-keys.ts (kunci LLM milik pengguna)
   // /api/agent-runs -> extension-agent.ts bagian agentRunUserRoutes (balasan pengguna ke agen ekstensi)
   await app.register(automationRoutes, { prefix: '/api/automation' })
-  await app.register(sessionRoutes, { prefix: '/api/sessions' })
-  await app.register(aiRoutes, { prefix: '/api/ai' })
-  await app.register(queueRoutes, { prefix: '/api/queue' })
-  await app.register(approvalRoutes, { prefix: '/api/approvals' })
-  await app.register(rateLimitRoutes, { prefix: '/api/rate-limits' })
-  await app.register(linkedinSessionRoutes, { prefix: '/api/linkedin' })
-  await app.register(notificationRoutes, { prefix: '/api/notifications' })
-  await app.register(jobRoutes, { prefix: '/api/jobs' })
-  await app.register(profileImportRoutes, { prefix: '/api/profile' })
-  await app.register(agentCodeRoutes, { prefix: '/api/agent' })
-  await app.register(llmKeysRoutes, { prefix: '/api/llm-keys' })
+  await app.register(sessionRoutes, { prefix: '/api/sessions' })  // sesi login portal
+  await app.register(aiRoutes, { prefix: '/api/ai' })  // fitur AI
+  await app.register(queueRoutes, { prefix: '/api/queue' })  // antrean tugas
+  await app.register(approvalRoutes, { prefix: '/api/approvals' })  // persetujuan lamaran
+  await app.register(rateLimitRoutes, { prefix: '/api/rate-limits' })  // batas laju
+  await app.register(linkedinSessionRoutes, { prefix: '/api/linkedin' })  // sesi LinkedIn
+  await app.register(notificationRoutes, { prefix: '/api/notifications' })  // notifikasi pengguna
+  await app.register(jobRoutes, { prefix: '/api/jobs' })  // lowongan
+  await app.register(profileImportRoutes, { prefix: '/api/profile' })  // impor profil
+  await app.register(agentCodeRoutes, { prefix: '/api/agent' })  // kode agen
+  await app.register(llmKeysRoutes, { prefix: '/api/llm-keys' })  // kunci LLM pengguna
   // REQ-048: balasan pengguna atas ask_user agen ekstensi (kartu /approvals).
   await app.register(agentRunUserRoutes, { prefix: '/api/agent-runs' })
-})
+})  // akhir: await app.register(async (app) =>
 
 // Kelompok rute PUBLIK (di luar blok ber-auth). Masing-masing memverifikasi dirinya sendiri atau memang tidak butuh login.
 // Public routes
@@ -277,21 +279,29 @@ installProcessGuards(app.log)
  * proses tampak hidup padahal tidak melayani permintaan.
  */
 const start = async () => {
+  // Seluruh proses start dibungkus try: galat apa pun saat menyalakan server ditangkap di catch.
   try {
+    // Port dari env PORT; `|| 4000` memakai 4000 bila kosong atau bukan angka.
     const port = Number(process.env.PORT) || 4000
+    // Mulai mendengarkan permintaan di semua antarmuka (0.0.0.0) pada port itu; `await` menunggu sampai server siap.
     await app.listen({ port, host: '0.0.0.0' })
+    // Catat alamat server di log; keterangan docs mengikuti apakah Swagger menyala.
     app.log.info(`Server listening on 0.0.0.0:${port} (health: /health${apiDocsEnabled ? ', docs: /docs' : ', docs: disabled'})`)
+    // Catat daftar origin CORS yang diizinkan.
     app.log.info(`CORS origins: ${allowedOrigins.join(', ')}`)
+    // Cetak tiap peringatan konfigurasi deploy (mis. FRONTEND_URL belum diisi) sebagai log peringatan.
     for (const w of deployConfigWarnings()) app.log.warn(`[config] ${w}`)
     // Kunci enkripsi sesi platform: tanpa kunci yang sah (tidak ada kunci bawaan) rute sesi menjawab 503.
     // Server tetap berjalan supaya fitur lain tidak ikut mati; galatnya dicatat sekali di sini dan di tiap permintaan.
     const keyProblem = sessionKeyProblem()
+    // Bila kunci enkripsi sesi bermasalah, catat sebagai galat (server tetap berjalan).
     if (keyProblem) app.log.error(`[config] ${keyProblem}`)
+  // Tangkap galat saat menyalakan server.
   } catch (err) {
-    app.log.error(err)
-    process.exit(1)
+    app.log.error(err)  // catat galat
+    process.exit(1)  // matikan proses dengan kode 1 supaya Railway atau pm2 menjalankan ulang
   }
-}
+}  // akhir: const start = async () =>
 
 // Panggil start() tanpa `await`: fungsi ini mengurus galatnya sendiri lewat try/catch di dalamnya.
 start()

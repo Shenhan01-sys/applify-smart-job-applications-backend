@@ -72,11 +72,11 @@ import type { ModelReply, ModelRequest } from '../../services/agent-loop.js'
 
 // Opsi plugin; semuanya hanya diisi tes: `db` (database tiruan), `now` (jam tiruan, mengembalikan milidetik), `env` (variabel lingkungan tiruan), `model` (model AI tiruan).
 export interface ExtensionAgentRoutesOptions extends FastifyPluginOptions {
-  db?: any
-  now?: () => number
-  env?: Record<string, string | undefined>
-  model?: (req: ModelRequest) => Promise<ModelReply>
-}
+  db?: any  // klien database tiruan (tes); bila kosong dipakai Supabase produksi
+  now?: () => number  // jam tiruan (tes), dalam milidetik
+  env?: Record<string, string | undefined>  // variabel lingkungan tiruan (tes)
+  model?: (req: ModelRequest) => Promise<ModelReply>  // fungsi model AI tiruan (tes) supaya tidak memanggil API sungguhan
+}  // akhir: export interface ExtensionAgentRoutesOptions extends Fa...
 
 /**
  * Memetakan galat service menjadi jawaban HTTP.
@@ -85,10 +85,13 @@ export interface ExtensionAgentRoutesOptions extends FastifyPluginOptions {
  * Nilai kembali: objek `reply` yang sudah dikirim.
  */
 function sendError(reply: FastifyReply, err: any, fallback: string) {
+  // Galat jalan agen (AgentRunError): kirim status dan kode dari galat itu.
   if (err instanceof AgentRunError) return reply.status(err.statusCode).send({ error: err.message, code: err.code })
+  // Galat dari pemanggilan model AI (AgentModelError): balas 503.
   if (err instanceof AgentModelError) return reply.status(503).send({ error: err.message, code: err.code })
+  // Galat lain: balas 500 dengan pesan cadangan; detail tidak dibocorkan.
   return reply.status(500).send({ error: fallback })
-}
+}  // akhir: function sendError(reply: FastifyReply, err: any, fallb...
 
 /**
  * Plugin untuk rute yang dipanggil ekstensi (prefix `/api/extension/agent`, didaftarkan di api/index.ts tanpa authMiddleware).
@@ -97,6 +100,7 @@ function sendError(reply: FastifyReply, err: any, fallback: string) {
 export async function extensionAgentRoutes(app: FastifyInstance, opts: ExtensionAgentRoutesOptions) {
   // `now` = fungsi jam (milidetik); bawaan `Date.now`, bisa diganti jam tiruan di tes. `env` = variabel lingkungan (bawaan `process.env`).
   const now = opts.now ?? Date.now
+  // Variabel lingkungan: dari opsi tes, kalau tidak pakai process.env.
   const env = opts.env ?? process.env
   // Klien Supabase malas: `opts.db` bila ada (tes), kalau tidak muat klien asli dengan dynamic import agar modul aman di-import tanpa menyalakan server.
   const getDb = async (): Promise<any> => opts.db ?? (await import('../index.js')).supabase
@@ -115,100 +119,160 @@ export async function extensionAgentRoutes(app: FastifyInstance, opts: Extension
    * Kalau diubah: menghapus langkah 3 membuat token yang sudah dicabut tetap berlaku sampai kedaluwarsa (maksimal 8 jam menurut services/extension-token.ts).
    */
   async function requireExtensionUser(request: FastifyRequest, reply: FastifyReply): Promise<string | null> {
+    // Ambil token dari header Authorization (`Bearer <token>`).
     const bearer = extractBearerToken(request.headers.authorization)
+    // Header tidak ada atau bukan Bearer:
     if (!bearer) {
+      // Balas 401: token ekstensi diperlukan.
       reply.status(401).send({ error: 'Token ekstensi diperlukan' })
+      // Kembalikan null supaya pemanggil berhenti.
       return null
-    }
+    }  // akhir: if (!bearer)
+    // Verifikasi token dibungkus try karena kunci penandatangan bisa belum diatur.
     try {
+      // Periksa tanda tangan, masa berlaku, dan scope token (verifyExtensionToken di services/extension-token.ts).
       const verified = verifyExtensionToken(bearer, { now: new Date(now()), env })
       // `'reason' in verified` = type guard TypeScript: hanya hasil gagal yang punya properti `reason`, jadi blok ini membedakan hasil gagal dari sukses.
       if ('reason' in verified) {
+        // Token tidak sah atau kedaluwarsa: balas 401 dengan alasannya.
         reply.status(401).send({ error: 'Token ekstensi tidak sah atau sudah kedaluwarsa', code: verified.reason })
+        // Kembalikan null.
         return null
-      }
+      }  // akhir: if ('reason' in verified)
+      // Versi token lebih kecil dari versi minimum pengguna berarti token sudah dicabut dari Pengaturan.
       if (verified.tokenVersion < (await getUserMinTokenVersion(await getDb(), verified.userId))) {
+        // Balas 401 dengan kode token_revoked.
         reply.status(401).send({ error: 'Token ekstensi sudah dicabut dari Pengaturan.', code: 'token_revoked' })
+        // Kembalikan null.
         return null
-      }
+      }  // akhir: if (verified.tokenVersion < (await getUserMinTokenVersi...
+      // Token sah: kembalikan id pengguna pemilik token.
       return verified.userId
+    // Tangkap galat dari verifikasi atau pembacaan versi token.
     } catch (err: any) {
+      // Kunci penandatangan belum diatur di server:
       if (err instanceof ExtensionTokenConfigError) {
+        // Balas 503 dengan pesan galat.
         reply.status(503).send({ error: err.message, code: err.code })
+        // Kembalikan null.
         return null
-      }
+      }  // akhir: if (err instanceof ExtensionTokenConfigError)
+      // Galat dari modul runner ekstensi:
       if (err instanceof ExtensionRunnerError) {
+        // Balas dengan status dan kode dari galat itu.
         reply.status(err.statusCode).send({ error: err.message, code: err.code })
+        // Kembalikan null.
         return null
-      }
+      }  // akhir: if (err instanceof ExtensionRunnerError)
+      // Galat lain dilempar ulang.
       throw err
-    }
-  }
+    }  // akhir: catch (err: any)
+  }  // akhir: async function requireExtensionUser(request: FastifyReq...
 
   // POST /api/extension/agent/start
   // Badan: `{ approvalId, jobUrl, goal? }`. Jawaban: `{ runId }`.
   // Memulai satu "jalan agen" untuk persetujuan yang sudah disetujui milik pengguna (satu jalan aktif per persetujuan). Efek samping: INSERT baris extension_agent_runs.
   // `if (!userId) return reply` : bila token gagal, jawaban sudah terkirim di `requireExtensionUser`; `return reply` memberi tahu Fastify bahwa jawaban sudah ditangani.
+  // Auth: tidak memakai authMiddleware (rute ini di luar blok ber-auth di api/index.ts); requireExtensionUser
+  // memverifikasi token ekstensi di awal handler. Validasi: badan diperiksa di service (startAgentRun), tanpa skema JSON
+  // Fastify.
   app.post('/start', async (request, reply) => {
+    // Verifikasi token ekstensi; hasilnya id pengguna atau null (jawaban 401 sudah terkirim).
     const userId = await requireExtensionUser(request, reply)
+    // Tidak lolos: hentikan di sini (balasan sudah dikirim).
     if (!userId) return reply
     // Badan dibaca sebagai objek bernilai `unknown` (bukan `any`): service wajib memeriksa tipe sendiri. `?? {}` mencegah galat bila badan kosong.
     const body = (request.body ?? {}) as Record<string, unknown>
+    // Pembuatan jalan agen dibungkus try.
     try {
+      // Buat jalan agen baru dari persetujuan dan URL lowongan (startAgentRun di services/agent-run.service.ts).
+      // Kembalikan `{ runId }`.
       return await startAgentRun(await getDb(), userId, { approvalId: body.approvalId, jobUrl: body.jobUrl, goal: body.goal }, new Date(now()))
+    // Tangkap galat dari service.
     } catch (err) {
-      return sendError(reply, err, 'Gagal memulai jalan agen')
+      return sendError(reply, err, 'Gagal memulai jalan agen')  // terjemahkan lewat sendError
     }
-  })
+  })  // akhir: app.post('/start', async (request, reply) =>
 
   // POST /api/extension/agent/step
   // Badan: `{ runId, result? }` dengan batas 512 KB (hasil halaman bisa besar). Jawaban: langkah berikutnya, salah satu `execute` (jalankan alat di halaman),
   // `ask_user` (tanya pengguna), atau `finished`. Service menyimpan jumlah token yang terpakai dan memberi batas.
   // `createProfileFact(db, userId)` = fungsi pencari fakta profil milik pengguna yang dipakai agen untuk mengisi formulir, bukan mengarang.
+  // Auth: sama seperti /start (token ekstensi lewat requireExtensionUser). Validasi: badan dibatasi 512 KB lewat opsi
+  // bodyLimit; isinya diperiksa di service (agentRunStep).
   app.post('/step', { bodyLimit: 512 * 1024 }, async (request, reply) => {
+    // Verifikasi token ekstensi.
     const userId = await requireExtensionUser(request, reply)
+    // Tidak lolos: hentikan di sini.
     if (!userId) return reply
+    // Badan sebagai objek bebas yang belum divalidasi.
     const body = (request.body ?? {}) as Record<string, unknown>
+    // Langkah dibungkus try.
     try {
+      // Klien database.
       const db = await getDb()
+      // Hitung langkah berikutnya (agentRunStep di services/agent-run.service.ts): model, pencari fakta profil, dan jam
+      // dipasang di sini.
       return await agentRunStep(db, userId, { runId: body.runId, result: body.result }, { model, profileFact: createProfileFact(db, userId), now })
+    // Tangkap galat dari service.
     } catch (err) {
-      return sendError(reply, err, 'Gagal menjalankan langkah agen')
+      return sendError(reply, err, 'Gagal menjalankan langkah agen')  // terjemahkan lewat sendError
     }
-  })
+  })  // akhir: app.post('/step', { bodyLimit: 512 * 1024 }, async (req...
 
   // POST /api/extension/agent/stop
   // Badan: `{ runId, reason }`; `reason` harus salah satu dari daftar tetap (`EXTENSION_STOP_REASONS` di service). Menutup jalan agen. Jawaban `{ ok: true }`.
+  // Auth: token ekstensi lewat requireExtensionUser. Validasi: runId dan reason diperiksa di service (stopAgentRun),
+  // tanpa skema JSON Fastify.
   app.post('/stop', async (request, reply) => {
+    // Verifikasi token ekstensi.
     const userId = await requireExtensionUser(request, reply)
+    // Tidak lolos: hentikan di sini.
     if (!userId) return reply
+    // Badan sebagai objek bebas yang belum divalidasi.
     const body = (request.body ?? {}) as Record<string, unknown>
+    // Penutupan dibungkus try.
     try {
+      // Tutup jalan agen (stopAgentRun di services/agent-run.service.ts).
       return await stopAgentRun(await getDb(), userId, body.runId, body.reason, new Date(now()))
+    // Tangkap galat dari service.
     } catch (err) {
-      return sendError(reply, err, 'Gagal menutup jalan agen')
+      return sendError(reply, err, 'Gagal menutup jalan agen')  // terjemahkan lewat sendError
     }
-  })
-}
+  })  // akhir: app.post('/stop', async (request, reply) =>
+}  // akhir: export async function extensionAgentRoutes(app: Fastify...
 
 // Plugin untuk frontend (prefix `/api/agent-runs`, didaftarkan DI DALAM blok ber-auth di api/index.ts), sehingga `request.user` diisi authMiddleware.
 // Parameter: `app`, `opts` (opsi tes). Nilai kembali: Promise kosong. Efek samping: mendaftarkan satu rute POST.
 /** Rute JWT pengguna (didaftarkan di dalam lingkup `authMiddleware`). */
 export async function agentRunUserRoutes(app: FastifyInstance, opts: ExtensionAgentRoutesOptions) {
+  // Jam (milidetik): dari opsi tes atau Date.now.
   const now = opts.now ?? Date.now
+  // Klien Supabase malas: db tiruan dari tes, kalau tidak dimuat dengan dynamic import.
   const getDb = async (): Promise<any> => opts.db ?? (await import('../index.js')).supabase
   // POST /api/agent-runs/:id/reply
   // Badan: `{ reply? }`. Menyimpan jawaban pengguna atas pertanyaan agen (kartu /approvals) supaya loop agen bisa dilanjutkan. Jawaban: `{ ok: true }`.
   // `:id` = id jalan agen, dibaca dari `request.params`. Service memastikan jalan itu milik `userId` ini.
+  // Auth dan validasi: authMiddleware (api/index.ts) sudah mengisi request.user; handler memeriksa ulang userId. Isi
+  // badan divalidasi di service (replyToAgentRun), tanpa skema JSON Fastify.
   app.post('/:id/reply', async (request, reply) => {
+    // Ambil id pengguna yang diisi authMiddleware di request.user. `(request as any)` melewati pengecekan tipe
+    // TypeScript, dan `?.` aman bila user kosong.
     const userId = (request as any).user?.id
+    // Belum login: balas 401.
     if (!userId) return reply.status(401).send({ error: 'Unauthorized' })
+    // Ambil id jalan agen dari parameter URL `/:id`.
     const { id } = request.params as { id: string }
+    // Badan sebagai objek bebas yang belum divalidasi.
     const body = (request.body ?? {}) as Record<string, unknown>
+    // Penyimpanan jawaban dibungkus try.
     try {
+      // Simpan jawaban pengguna untuk jalan agen itu (replyToAgentRun di services/agent-run.service.ts); service
+      // memastikan jalan itu milik pengguna ini.
       return await replyToAgentRun(await getDb(), userId, id, { reply: body.reply }, new Date(now()))
+    // Tangkap galat dari service.
     } catch (err) {
-      return sendError(reply, err, 'Gagal menyimpan jawaban')
+      return sendError(reply, err, 'Gagal menyimpan jawaban')  // terjemahkan lewat sendError
     }
-  })
-}
+  })  // akhir: app.post('/:id/reply', async (request, reply) =>
+}  // akhir: export async function agentRunUserRoutes(app: FastifyIn...

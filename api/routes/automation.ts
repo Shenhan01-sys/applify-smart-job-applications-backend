@@ -60,9 +60,9 @@ import { invalidatePlannerContextCache } from '../../services/extension-planner.
 // `OPTIONAL_SETTINGS_COLUMNS` = kolom yang baru ada setelah migrasi tertentu (saat ini `extension_auto_use`);
 // `sanitizeSettingsPatch` = menyaring badan permintaan menjadi objek yang hanya berisi kolom boleh-edit dengan tipe yang benar.
 import {
-  isMissingColumnError,
-  OPTIONAL_SETTINGS_COLUMNS,
-  sanitizeSettingsPatch,
+  isMissingColumnError,  // cek apakah galat database berarti "kolom belum ada"
+  OPTIONAL_SETTINGS_COLUMNS,  // daftar kolom opsional yang baru ada setelah migrasi
+  sanitizeSettingsPatch,  // saring badan permintaan menjadi objek kolom yang boleh diedit
 } from '../../services/automation-settings.js'
 
 // Opsi plugin. Menambah dua properti opsional ke `FastifyPluginOptions` (kata kunci `extends`). Dua-duanya hanya diisi tes
@@ -72,7 +72,7 @@ export interface AutomationRoutesOptions extends FastifyPluginOptions {
   db?: any
   /** Hanya tes yang mengisinya. Produksi memakai automationService. */
   service?: { searchJobs: (params: any) => Promise<any> }
-}
+}  // akhir: export interface AutomationRoutesOptions extends Fastif...
 
 /**
  * Plugin Fastify untuk kelompok /api/automation (didaftarkan di api/index.ts dengan prefix itu).
@@ -81,8 +81,8 @@ export interface AutomationRoutesOptions extends FastifyPluginOptions {
  * Efek samping saat plugin dimuat: tidak ada. Efek baru terjadi saat tiap rute dipanggil (baca/tulis Supabase).
  */
 export async function automationRoutes(
-  app: FastifyInstance,
-  opts: AutomationRoutesOptions = {}
+  app: FastifyInstance,  // instance Fastify tempat rute dipasang
+  opts: AutomationRoutesOptions = {}  // opsi untuk tes
 ) {
   // Dimuat di dalam handler agar meng-import file ini di tes tidak menyalakan server.
   // `getDb` = fungsi kecil untuk mendapat klien Supabase. `opts.db ?? ...` : pakai `db` tiruan bila diberikan (tes); bila tidak,
@@ -95,33 +95,41 @@ export async function automationRoutes(
   // Padanan SQL: SELECT * FROM user_automation_settings WHERE user_id = :userId LIMIT 1.
   // Galat 500 dengan `code: 'settings_load_failed'` bila database bermasalah.
   // Get user's automation settings
+  // Auth dan validasi rute ini: authMiddleware (hook preHandler di api/index.ts) sudah memverifikasi token dan mengisi
+  // request.user sebelum handler jalan; handler memeriksa ulang userId. Tidak ada skema JSON Fastify, semua validasi
+  // dilakukan manual di dalam handler.
   app.get('/settings', async (request, reply) => {
     // Setiap handler di file ini mulai dengan pola yang sama: ambil id pengguna dari `request.user` (diisi authMiddleware), tolak 401 bila
     // kosong. `(request as any)` melewati pengecekan tipe karena `user` ditambahkan manual. Pola ini lalu dipakai sebagai filter `user_id` pada semua query.
     const userId = (request as any).user?.id
+    // Kalau userId kosong berarti pengguna belum login (token tidak sah), jadi hentikan di sini.
     if (!userId) {
-      return reply.status(401).send({ error: 'Unauthorized' })
+      return reply.status(401).send({ error: 'Unauthorized' })  // balas 401 Unauthorized
     }
 
+    // Klien Supabase; di file ini variabelnya bernama `supabase`.
     const supabase = await getDb()
+    // Query: SELECT * FROM user_automation_settings WHERE user_id = :u LIMIT 1. Hasilnya dipecah menjadi `data` (baris)
+    // dan `error`.
     const { data, error } = await supabase
-      .from('user_automation_settings')
-      .select('*')
-      .eq('user_id', userId)
+      .from('user_automation_settings')  // FROM user_automation_settings
+      .select('*')  // SELECT * (semua kolom)
+      .eq('user_id', userId)  // WHERE user_id = :userId (hanya milik pengguna ini)
       // `.maybeSingle()` = harapkan 0 atau 1 baris: bila tidak ada, `data` bernilai null tanpa galat (berbeda dengan `.single()` yang menganggap 0 baris sebagai galat).
       .maybeSingle()
 
     // PGRST116 = kode galat PostgREST untuk "hasil bukan tepat satu baris". Kode itu diabaikan di sini (dianggap "belum ada pengaturan"), galat lain dicatat dan dijawab 500.
     if (error && error.code !== 'PGRST116') {
+      // Galat database selain "bukan tepat satu baris": catat kode Postgres dan pesannya ke log.
       request.log.error({ dbCode: error.code, err: String(error.message ?? '') }, 'automation settings read failed')
-      return reply.status(500).send({ error: 'Pengaturan belum bisa dimuat. Coba lagi.', code: 'settings_load_failed' })
-    }
+      return reply.status(500).send({ error: 'Pengaturan belum bisa dimuat. Coba lagi.', code: 'settings_load_failed' })  // 500 settings_load_failed
+    }  // akhir: if (error && error.code !== 'PGRST116')
 
     // Sebelum migrasi DRAFT_2026-11-24b kolom `extension_auto_use` belum ada: dianggap mati.
     // Spread `...data` menyalin semua kolom baris; `extension_auto_use: false` ditaruh DI DEPAN sebagai nilai bawaan, sehingga bila kolomnya
     // ada di `data`, nilai database yang menang. Berguna bila kolom itu belum ada di database lama.
     return data ? { extension_auto_use: false, ...data } : {}
-  })
+  })  // akhir: app.get('/settings', async (request, reply) =>
 
   // PUT /api/automation/settings
   // Parameter: badan JSON berisi kolom pengaturan. Jawaban: baris pengaturan terbaru (atau `{}`).
@@ -137,39 +145,50 @@ export async function automationRoutes(
   // Update automation settings.
   // Hanya kolom yang boleh diedit pengguna yang ditulis (daftar putih di automation-settings.ts): badan permintaan
   // tidak pernah disebar ke insert/update, karena penulisan memakai kunci service-role.
+  // Auth dan validasi rute ini: authMiddleware (hook preHandler di api/index.ts) sudah memverifikasi token dan mengisi
+  // request.user sebelum handler jalan; handler memeriksa ulang userId. Tidak ada skema JSON Fastify, semua validasi
+  // dilakukan manual di dalam handler.
   app.put('/settings', async (request, reply) => {
+    // Ambil id pengguna yang diisi authMiddleware di request.user. `(request as any)` melewati pengecekan tipe
+    // TypeScript, dan `?.` aman bila user kosong.
     const userId = (request as any).user?.id
+    // Kalau userId kosong berarti pengguna belum login (token tidak sah), jadi hentikan di sini.
     if (!userId) {
-      return reply.status(401).send({ error: 'Unauthorized' })
+      return reply.status(401).send({ error: 'Unauthorized' })  // balas 401 Unauthorized
     }
 
+    // Klien Supabase.
     const supabase = await getDb()
+    // Saring badan permintaan (sanitizeSettingsPatch di services/automation-settings.ts) menjadi kolom yang boleh diedit
+    // dengan tipe benar.
     const patch = sanitizeSettingsPatch(request.body)
 
+    // Cek apakah pengguna sudah punya baris pengaturan: SELECT id FROM user_automation_settings WHERE user_id = :u.
     const { data: existing, error: lookupError } = await supabase
-      .from('user_automation_settings')
-      .select('id')
-      .eq('user_id', userId)
-      .maybeSingle()
+      .from('user_automation_settings')  // FROM user_automation_settings
+      .select('id')  // SELECT id
+      .eq('user_id', userId)  // WHERE user_id = :userId
+      .maybeSingle()  // 0 atau 1 baris
+    // Galat pencarian (selain "bukan tepat satu baris"): catat lalu balas 500.
     if (lookupError && lookupError.code !== 'PGRST116') {
-      request.log.error({ dbCode: lookupError.code, err: String(lookupError.message ?? '') }, 'automation settings lookup failed')
-      return reply.status(500).send({ error: 'Pengaturan belum bisa disimpan. Coba lagi.', code: 'settings_save_failed' })
+      request.log.error({ dbCode: lookupError.code, err: String(lookupError.message ?? '') }, 'automation settings lookup failed')  // catat galat dengan kode Postgres
+      return reply.status(500).send({ error: 'Pengaturan belum bisa disimpan. Coba lagi.', code: 'settings_save_failed' })  // 500 settings_save_failed
     }
 
     // `write` = fungsi penolong (closure) yang menangkap `existing`, `supabase`, dan `userId`. `Record<string, unknown>` = objek dengan kunci string dan nilai apa pun.
     // Setara SQL: `UPDATE user_automation_settings SET ..., updated_at = now() WHERE user_id = :userId` bila baris ada,
     // atau `INSERT INTO user_automation_settings (..., user_id) VALUES (...)` bila belum. `.select()` di ujung membuat Supabase mengembalikan baris hasilnya.
     const write = (values: Record<string, unknown>) =>
-      existing
-        ? supabase
-            .from('user_automation_settings')
-            .update({ ...values, updated_at: new Date().toISOString() })
-            .eq('user_id', userId)
-            .select()
-        : supabase
-            .from('user_automation_settings')
-            .insert({ ...values, user_id: userId })
-            .select()
+      existing  // baris pengaturan sudah ada?
+        ? supabase  // ya: UPDATE
+            .from('user_automation_settings')  // tabel user_automation_settings
+            .update({ ...values, updated_at: new Date().toISOString() })  // SET kolom dari values + updated_at = sekarang
+            .eq('user_id', userId)  // WHERE user_id = :userId
+            .select()  // RETURNING * (lewat .select)
+        : supabase  // belum: INSERT
+            .from('user_automation_settings')  // tabel user_automation_settings
+            .insert({ ...values, user_id: userId })  // VALUES kolom dari values + user_id
+            .select()  // RETURNING *
 
     // `let` karena hasilnya mungkin diganti oleh percobaan ulang di bawah.
     let result = await write(patch)
@@ -177,19 +196,24 @@ export async function automationRoutes(
     if (result.error && isMissingColumnError(result.error)) {
       // Salin objek (spread) agar `patch` asli tidak berubah, lalu hapus kolom opsional satu per satu dengan `delete`.
       const withoutOptional = { ...patch }
+      // Penanda apakah ada kolom opsional yang dibuang.
       let dropped = false
+      // Telusuri tiap nama kolom opsional (saat ini extension_auto_use).
       for (const col of OPTIONAL_SETTINGS_COLUMNS) {
+        // Kalau kolom itu ada di patch, buang dari salinan.
         if (col in withoutOptional) {
-          delete withoutOptional[col]
-          dropped = true
+          delete withoutOptional[col]  // buang kolom dari salinan patch
+          dropped = true  // catat bahwa ada yang dibuang
         }
-      }
+      }  // akhir: for (const col of OPTIONAL_SETTINGS_COLUMNS)
+      // Ada yang dibuang: tulis ulang tanpa kolom itu. Bila tidak ada yang dibuang, galat aslinya tetap dipakai.
       if (dropped) result = await write(withoutOptional)
-    }
+    }  // akhir: if (result.error && isMissingColumnError(result.error))
 
+    // Penulisan tetap gagal: catat lalu balas 500.
     if (result.error) {
-      request.log.error({ dbCode: result.error.code, err: String(result.error.message ?? '') }, 'automation settings save failed')
-      return reply.status(500).send({ error: 'Pengaturan belum bisa disimpan. Coba lagi.', code: 'settings_save_failed' })
+      request.log.error({ dbCode: result.error.code, err: String(result.error.message ?? '') }, 'automation settings save failed')  // catat galat
+      return reply.status(500).send({ error: 'Pengaturan belum bisa disimpan. Coba lagi.', code: 'settings_save_failed' })  // 500 settings_save_failed
     }
 
     // STATUS REQ-053: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/automation-settings.test.ts) | E2E BELUM
@@ -197,9 +221,11 @@ export async function automationRoutes(
     // ekstensi, bukan menunggu cache konteks 90 detik habis.
     invalidatePlannerContextCache(userId)
 
+    // Baris hasil tulis (elemen pertama array); `?.` aman bila kosong.
     const row = result.data?.[0]
+    // Kembalikan baris itu, dengan extension_auto_use = false bila kolomnya belum ada; `{}` bila tidak ada baris.
     return row ? { extension_auto_use: false, ...row } : {}
-  })
+  })  // akhir: app.put('/settings', async (request, reply) =>
 
   // GET /api/automation/logs
   // Query string: `limit` (bawaan 50), `offset` (bawaan 0), `action`, `status` (filter opsional). Jawaban: array baris application_logs terbaru lebih dulu.
@@ -207,68 +233,94 @@ export async function automationRoutes(
   // ORDER BY created_at DESC LIMIT :limit OFFSET :offset.
   // Catatan: `limit` dari klien tidak dibatasi nilai maksimumnya di kode ini.
   // Get application logs
+  // Auth dan validasi rute ini: authMiddleware (hook preHandler di api/index.ts) sudah memverifikasi token dan mengisi
+  // request.user sebelum handler jalan; handler memeriksa ulang userId. Tidak ada skema JSON Fastify, semua validasi
+  // dilakukan manual di dalam handler.
   app.get('/logs', async (request, reply) => {
+    // Ambil id pengguna yang diisi authMiddleware di request.user. `(request as any)` melewati pengecekan tipe
+    // TypeScript, dan `?.` aman bila user kosong.
     const userId = (request as any).user?.id
+    // Kalau userId kosong berarti pengguna belum login (token tidak sah), jadi hentikan di sini.
     if (!userId) {
-      return reply.status(401).send({ error: 'Unauthorized' })
+      return reply.status(401).send({ error: 'Unauthorized' })  // balas 401 Unauthorized
     }
 
     // Destructuring dengan nilai bawaan: bila `limit` tidak dikirim, jadi 50. Nilai dari query string selalu berupa teks, maka dikonversi dengan `Number(...)` di bawah.
     const { limit = 50, offset = 0, action, status } = request.query as any
 
+    // Klien Supabase.
     const supabase = await getDb()
+    // Mulai merakit query (`let` karena filter bisa ditambah di bawah): SELECT * FROM application_logs WHERE user_id =
+    // :u ORDER BY created_at DESC LIMIT/OFFSET.
     let query = supabase
-      .from('application_logs')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
+      .from('application_logs')  // FROM application_logs
+      .select('*')  // SELECT *
+      .eq('user_id', userId)  // WHERE user_id = :userId
+      .order('created_at', { ascending: false })  // ORDER BY created_at DESC (terbaru dulu)
       // `.range(from, to)` memakai indeks inklusif: offset 0 dan limit 50 menjadi range(0, 49) = 50 baris pertama.
       .range(Number(offset), Number(offset) + Number(limit) - 1)
 
     // Query dirakit bertahap (query builder): filter hanya ditambahkan bila parameternya dikirim. Mirip `->when($action, fn($q) => $q->where('action', $action))` di Laravel.
     if (action) query = query.eq('action', action)
+    // Filter status: AND status = :status, hanya bila dikirim.
     if (status) query = query.eq('status', status)
 
+    // Jalankan query yang sudah dirakit.
     const { data, error } = await query
 
+    // Galat database: catat lalu balas 500.
     if (error) {
-      request.log.error({ dbCode: error.code, err: String(error.message ?? '') }, 'application logs read failed')
-      return reply.status(500).send({ error: 'Log belum bisa dimuat. Coba lagi.', code: 'logs_load_failed' })
+      request.log.error({ dbCode: error.code, err: String(error.message ?? '') }, 'application logs read failed')  // catat galat
+      return reply.status(500).send({ error: 'Log belum bisa dimuat. Coba lagi.', code: 'logs_load_failed' })  // 500 logs_load_failed
     }
 
+    // Kembalikan array log.
     return data
-  })
+  })  // akhir: app.get('/logs', async (request, reply) =>
 
   // GET /api/automation/queue
   // Query string: `status` (opsional). Jawaban: tugas antrean milik pengguna, diurut menurut `scheduled_at` naik.
   // Padanan SQL: SELECT * FROM automation_queue WHERE user_id = :userId [AND status = :status] ORDER BY scheduled_at ASC.
   // Get queue status
+  // Auth dan validasi rute ini: authMiddleware (hook preHandler di api/index.ts) sudah memverifikasi token dan mengisi
+  // request.user sebelum handler jalan; handler memeriksa ulang userId. Tidak ada skema JSON Fastify, semua validasi
+  // dilakukan manual di dalam handler.
   app.get('/queue', async (request, reply) => {
+    // Ambil id pengguna yang diisi authMiddleware di request.user. `(request as any)` melewati pengecekan tipe
+    // TypeScript, dan `?.` aman bila user kosong.
     const userId = (request as any).user?.id
+    // Kalau userId kosong berarti pengguna belum login (token tidak sah), jadi hentikan di sini.
     if (!userId) {
-      return reply.status(401).send({ error: 'Unauthorized' })
+      return reply.status(401).send({ error: 'Unauthorized' })  // balas 401 Unauthorized
     }
 
+    // Ambil filter status dari query string (opsional).
     const { status } = request.query as any
 
+    // Klien Supabase.
     const supabase = await getDb()
+    // Mulai merakit query: SELECT * FROM automation_queue WHERE user_id = :u ORDER BY scheduled_at ASC.
     let query = supabase
-      .from('automation_queue')
-      .select('*')
-      .eq('user_id', userId)
-      .order('scheduled_at', { ascending: true })
+      .from('automation_queue')  // FROM automation_queue
+      .select('*')  // SELECT *
+      .eq('user_id', userId)  // WHERE user_id = :userId
+      .order('scheduled_at', { ascending: true })  // ORDER BY scheduled_at ASC (yang paling awal dijadwalkan dulu)
 
+    // Filter status: AND status = :status, hanya bila dikirim.
     if (status) query = query.eq('status', status)
 
+    // Jalankan query.
     const { data, error } = await query
 
+    // Galat database: catat lalu balas 500.
     if (error) {
-      request.log.error({ dbCode: error.code, err: String(error.message ?? '') }, 'queue read failed')
-      return reply.status(500).send({ error: 'Antrean belum bisa dimuat. Coba lagi.', code: 'queue_load_failed' })
+      request.log.error({ dbCode: error.code, err: String(error.message ?? '') }, 'queue read failed')  // catat galat
+      return reply.status(500).send({ error: 'Antrean belum bisa dimuat. Coba lagi.', code: 'queue_load_failed' })  // 500 queue_load_failed
     }
 
+    // Kembalikan array tugas antrean.
     return data
-  })
+  })  // akhir: app.get('/queue', async (request, reply) =>
 
   // POST /api/automation/search : jalur yang dipakai tombol "Cari lowongan baru" di /jobs.
   // Langkah kerja di handler:
@@ -284,65 +336,78 @@ export async function automationRoutes(
   // Body: { keywords?, location? (kosong = Pengaturan Agen, lalu bawaan 'Indonesia, Remote' = Indonesia atau remote yang tidak
   //         dibatasi ke negara lain; 'any' = tanpa filter; daftar dipisah koma), platforms?: string[],
   //         companies?: { [platform]: string[] }, persist?: boolean (default true), limit?: number }
+  // Auth dan validasi rute ini: authMiddleware (hook preHandler di api/index.ts) sudah memverifikasi token dan mengisi
+  // request.user sebelum handler jalan; handler memeriksa ulang userId. Tidak ada skema JSON Fastify, semua validasi
+  // dilakukan manual di dalam handler.
   app.post('/search', async (request, reply) => {
+    // Ambil id pengguna yang diisi authMiddleware di request.user. `(request as any)` melewati pengecekan tipe
+    // TypeScript, dan `?.` aman bila user kosong.
     const userId = (request as any).user?.id
+    // Kalau userId kosong berarti pengguna belum login (token tidak sah), jadi hentikan di sini.
     if (!userId) {
-      return reply.status(401).send({ error: 'Unauthorized' })
+      return reply.status(401).send({ error: 'Unauthorized' })  // balas 401 Unauthorized
     }
 
     // `??` (nullish coalescing) memberi objek kosong bila badan tidak ada, supaya `body.platforms` dst. tidak melempar galat.
     const body = (request.body ?? {}) as any
     // Ternary: bila `platforms` benar-benar array, ubah tiap elemen jadi teks huruf kecil; kalau bukan array hasilnya `undefined` (artinya semua platform bawaan).
     const platforms = Array.isArray(body.platforms)
-      ? body.platforms.map((p: any) => String(p).toLowerCase())
-      : undefined
+      ? body.platforms.map((p: any) => String(p).toLowerCase())  // ubah tiap elemen jadi teks huruf kecil
+      : undefined  // bukan array: undefined (pakai semua platform bawaan)
     // `Number(undefined)` menghasilkan NaN; NaN dan angka <= 0 ditolak oleh `Number.isFinite(limit) && limit > 0` di bawah sehingga hasilnya undefined (pakai bawaan service).
     const limit = Number(body.limit)
+    // Jumlah halaman yang diminta; NaN atau angka nol ke bawah akan dibuang di bawah.
     const pages = Number(body.pages)
 
+    // Pencarian dibungkus try karena SearchInputError (masukan kurang) harus dijawab 400.
     try {
+      // Jalankan pencarian (automationService.searchJobs di services/automation.service.ts; `opts.service` hanya diisi
+      // tes). Hasil: lowongan, statistik per platform, petunjuk.
       const result = await (opts.service ?? automationService).searchJobs({
-        userId,
+        userId,  // pengguna yang mencari
         // Setiap bidang dari klien dicek tipenya sebelum diteruskan (validasi manual). Nilai bertipe salah dibuang menjadi `undefined`, tidak ditolak.
         keywords: typeof body.keywords === 'string' ? body.keywords : undefined,
-        location: typeof body.location === 'string' ? body.location : undefined,
-        platforms,
-        companies: body.companies && typeof body.companies === 'object' ? body.companies : undefined,
-        persist: body.persist !== false,
-        limitPerSource: Number.isFinite(limit) && limit > 0 ? Math.min(limit, 100) : undefined,
-        pages: Number.isFinite(pages) && pages > 0 ? Math.min(Math.floor(pages), 5) : undefined,
-      })
+        location: typeof body.location === 'string' ? body.location : undefined,  // lokasi (teks) atau undefined
+        platforms,  // daftar platform (undefined = semua)
+        companies: body.companies && typeof body.companies === 'object' ? body.companies : undefined,  // daftar perusahaan untuk portal ATS (objek) atau undefined
+        persist: body.persist !== false,  // simpan hasil ke tabel jobs kecuali klien mengirim false
+        limitPerSource: Number.isFinite(limit) && limit > 0 ? Math.min(limit, 100) : undefined,  // batas lowongan per sumber, maksimal 100
+        pages: Number.isFinite(pages) && pages > 0 ? Math.min(Math.floor(pages), 5) : undefined,  // jumlah halaman, dibulatkan ke bawah, maksimal 5
+      })  // akhir: const result = await (opts.service ?? automationService...
 
       // Bentuk lama ({ results: [{platform, jobs}], total_jobs }) tetap disertakan demi kompatibilitas.
       // Menyusun bentuk lama: untuk tiap platform di `stats`, kelompokkan lowongan dengan `platform` yang sama (`filter`). Hanya untuk kompatibilitas klien lama.
       const results = result.stats.map((s) => ({
-        platform: s.platform,
-        jobs: result.jobs.filter((j) => j.platform === s.platform),
-        errors: s.errors,
-      }))
+        platform: s.platform,  // nama platform
+        jobs: result.jobs.filter((j) => j.platform === s.platform),  // lowongan milik platform itu
+        errors: s.errors,  // galat pencarian di platform itu
+      }))  // akhir: const results = result.stats.map((s) => (
 
+      // Kembalikan hasil pencarian ke frontend.
       return {
-        jobs: result.jobs,
-        total: result.total,
-        results,
-        total_jobs: result.total,
-        stats: result.stats,
+        jobs: result.jobs,  // daftar lowongan
+        total: result.total,  // jumlah total
+        results,  // bentuk lama per platform
+        total_jobs: result.total,  // jumlah total (nama lama)
+        stats: result.stats,  // statistik per platform
         // Petunjuk cara melonggarkan pencarian bila hasil sedikit (lokasi terlalu sempit, kata jabatan tidak ada di judul).
         hints: result.hints ?? [],
-        ingest: result.ingest,
-        query: result.query,
-        durationMs: result.durationMs,
-      }
+        ingest: result.ingest,  // ringkasan penyimpanan ke database
+        query: result.query,  // kata kunci dan lokasi yang akhirnya dipakai
+        durationMs: result.durationMs,  // lama pencarian dalam milidetik
+      }  // akhir: return
+    // Tangkap galat dari pencarian.
     } catch (err: any) {
       // Masukan kurang (mis. belum ada kata kunci dan profil kosong): 400 dengan pesan yang bisa ditindaklanjuti.
       // `instanceof` memeriksa apakah galat berasal dari kelas `SearchInputError` (galat masukan, bukan galat server).
       if (err instanceof SearchInputError) {
-        return reply.status(err.statusCode).send({ error: err.message, code: err.code })
+        return reply.status(err.statusCode).send({ error: err.message, code: err.code })  // 400 dengan kode dari SearchInputError
       }
+      // Galat tak terduga: catat lengkap di log.
       request.log.error(err)
-      return reply.status(500).send({ error: err?.message ?? 'Search failed' })
-    }
-  })
+      return reply.status(500).send({ error: err?.message ?? 'Search failed' })  // 500 dengan pesan galat
+    }  // akhir: catch (err: any)
+  })  // akhir: app.post('/search', async (request, reply) =>
 
   // POST /api/automation/queue
   // Badan: `{ job_type, payload }`. Jawaban: baris antrean yang dibuat (hasil `queueService.addUserJob`).
@@ -351,10 +416,16 @@ export async function automationRoutes(
   // Galat klien (400/403/409) diterjemahkan `clientErrorReply`; galat lain 500 dengan `code: 'queue_add_failed'`.
   // Kalau diubah: membaca `priority` dari badan membuat pengguna bisa menyerobot antrean worker (worker mengurutkan menurut priority).
   // Add job to queue
+  // Auth dan validasi rute ini: authMiddleware (hook preHandler di api/index.ts) sudah memverifikasi token dan mengisi
+  // request.user sebelum handler jalan; handler memeriksa ulang userId. Tidak ada skema JSON Fastify, semua validasi
+  // dilakukan manual di dalam handler.
   app.post('/queue', async (request, reply) => {
+    // Ambil id pengguna yang diisi authMiddleware di request.user. `(request as any)` melewati pengecekan tipe
+    // TypeScript, dan `?.` aman bila user kosong.
     const userId = (request as any).user?.id
+    // Kalau userId kosong berarti pengguna belum login (token tidak sah), jadi hentikan di sini.
     if (!userId) {
-      return reply.status(401).send({ error: 'Unauthorized' })
+      return reply.status(401).send({ error: 'Unauthorized' })  // balas 401 Unauthorized
     }
 
     // `priority` dari klien sengaja tidak dibaca: prioritas ditentukan server per job type (addUserJob),
@@ -366,11 +437,16 @@ export async function automationRoutes(
     try {
       // `return await` di dalam `try` penting: tanpa `await`, galat dari Promise tidak tertangkap oleh `catch` di bawahnya.
       return await queueService.addUserJob(userId, job_type, payload)
+    // Tangkap galat dari antrean.
     } catch (error: any) {
+      // Ubah galat bisnis (persetujuan tidak sah, konflik, payload salah) menjadi status dan badan siap kirim; null bila
+      // bukan salah klien.
       const clientError = clientErrorReply(error)
+      // Kalau galat salah klien, balas dengan status dan badan siap kirim itu (403, 409, atau 400).
       if (clientError) return reply.status(clientError.statusCode).send(clientError.body)
+      // Galat lain: catat di log.
       request.log.error({ err: String(error?.message ?? error) }, 'queue add failed')
-      return reply.status(500).send({ error: 'Pekerjaan belum bisa dimasukkan ke antrean. Coba lagi.', code: 'queue_add_failed' })
-    }
-  })
-}
+      return reply.status(500).send({ error: 'Pekerjaan belum bisa dimasukkan ke antrean. Coba lagi.', code: 'queue_add_failed' })  // 500 queue_add_failed
+    }  // akhir: catch (error: any)
+  })  // akhir: app.post('/queue', async (request, reply) =>
+}  // akhir: 

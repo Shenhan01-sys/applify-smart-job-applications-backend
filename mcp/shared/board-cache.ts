@@ -36,9 +36,9 @@ export const ATS_BOARD_CACHE_MAX_ENTRIES = 500
 
 // Satu entri cache. `<T>` = generics: tipe nilai ditentukan pemakai (daftar lowongan, detail, dst.). `expiresAt` = waktu kedaluwarsa dalam milidetik epoch.
 interface CacheEntry<T> {
-  value: T
-  expiresAt: number
-}
+  value: T  // nilai yang disimpan (tipe ditentukan pemakai)
+  expiresAt: number  // waktu kedaluwarsa dalam milidetik epoch
+}  // akhir: interface CacheEntry<T>
 
 // Penyimpan cache tingkat modul (satu per proses). Kunci = teks buatan pemanggil (mis. nama platform + slug papan). `unknown` karena Map menampung berbagai jenis nilai; pembacaan di bawah memakai `as T`.
 const store = new Map<string, CacheEntry<unknown>>()
@@ -55,27 +55,40 @@ const store = new Map<string, CacheEntry<unknown>>()
  * Kalau diubah: TTL lebih panjang mengurangi unduhan tetapi menampilkan lowongan lebih basi; menaikkan batas entri menambah pemakaian memori.
  */
 export async function getOrFetchBoardPayload<T>(
-  key: string,
-  fetcher: () => Promise<T>,
-  opts: { ttlMs?: number; nowMs?: number } = {}
-): Promise<T> {
+  key: string,  // kunci cache (mis. nama platform dan slug papan)
+  fetcher: () => Promise<T>,  // fungsi yang mengambil data segar bila cache kosong
+  opts: { ttlMs?: number; nowMs?: number } = {}  // opsi: umur cache (ms) dan waktu sekarang (ms) yang bisa diganti tes
+): Promise<T> {  // hasil: data dari cache atau hasil fetcher
+  // Umur cache: dari opsi, kalau tidak 5 menit.
   const ttlMs = opts.ttlMs ?? ATS_BOARD_CACHE_TTL_MS
+  // Waktu sekarang: dari opsi (tes) atau jam asli.
   const now = opts.nowMs ?? Date.now()
+  // Umur cache 0 atau negatif berarti cache dimatikan.
   if (ttlMs > 0) {
+    // Cari entri untuk kunci ini.
     const hit = store.get(key)
+    // Entri ada dan belum kedaluwarsa:
     if (hit && hit.expiresAt > now) {
-      return hit.value as T
+      return hit.value as T  // kembalikan nilai dari cache
     }
+    // Entri ada tetapi sudah kedaluwarsa: buang.
     if (hit) store.delete(key)
-  }
+  }  // akhir: if (ttlMs > 0)
+  // Cache kosong atau kedaluwarsa: jalankan fetcher (panggilan jaringan).
   const value = await fetcher()
+  // Simpan hasilnya bila cache aktif.
   if (ttlMs > 0) {
+    // Cache penuh (500 entri): buang entri paling lama.
     if (store.size >= ATS_BOARD_CACHE_MAX_ENTRIES) {
+      // Kunci pertama di Map adalah entri yang paling dulu dimasukkan.
       const oldest = store.keys().next().value
+      // Hapus entri itu bila ada.
       if (oldest !== undefined) store.delete(oldest)
-    }
+    }  // akhir: if (store.size >= ATS_BOARD_CACHE_MAX_ENTRIES)
+    // Simpan nilai beserta waktu kedaluwarsa.
     store.set(key, { value, expiresAt: now + ttlMs })
-  }
+  }  // akhir: if (ttlMs > 0)
+  // Kembalikan data segar.
   return value
 }
 
@@ -83,5 +96,6 @@ export async function getOrFetchBoardPayload<T>(
  * Mengosongkan seluruh cache. Dipakai tes agar tiap tes mulai dari keadaan bersih.
  */
 export function clearBoardCache(): void {
+  // Kosongkan seluruh isi cache.
   store.clear()
-}
+}  // akhir: export function clearBoardCache(): void

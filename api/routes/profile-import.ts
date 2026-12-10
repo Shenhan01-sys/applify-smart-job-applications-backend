@@ -60,7 +60,7 @@ export interface ProfileImportRoutesOptions extends FastifyPluginOptions {
   guard?: Pick<AiGuardService, 'checkImportRate'>
   /** Hanya tes yang mengisi ini (pengimpor dengan model tiruan). */
   importer?: Pick<LinkedInImportService, 'importFromPdf'>
-}
+}  // akhir: export interface ProfileImportRoutesOptions extends Fas...
 
 // Teks yang dikirim ke frontend bila header persetujuan AI tidak ada (kode `ai_consent_required`).
 export const AI_CONSENT_REQUIRED_MESSAGE = 'Centang persetujuan pemrosesan CV oleh AI terlebih dahulu sebelum mengimpor profil.'
@@ -92,6 +92,7 @@ const BODY_LIMIT = PDF_MAX_BYTES + 1
 export async function profileImportRoutes(app: FastifyInstance, opts: ProfileImportRoutesOptions) {
   // `??` = pakai `opts.guard` bila ada (tes), kalau tidak pakai penjaga asli. Pola yang sama untuk `importer`. Ini dependency injection sederhana.
   const guard = opts.guard ?? aiGuardService
+  // Pengimpor PDF: dari opsi tes, kalau tidak ada pakai pengimpor produksi.
   const importer = opts.importer ?? linkedInImportService
 
   // PDF mentah sebagai badan permintaan: tidak butuh plugin multipart. Hanya berlaku di plugin ini.
@@ -104,31 +105,38 @@ export async function profileImportRoutes(app: FastifyInstance, opts: ProfileImp
   // Hook `onRequest` milik plugin ini: berjalan paling awal, sebelum badan dibaca. Mengirim jawaban (401/400) berarti menghentikan siklus.
   // `return undefined` di akhir berarti "lanjut". `?.startsWith` aman bila header tidak ada.
   app.addHook('onRequest', async (request, reply) => {
+    // Header Authorization tidak diawali 'Bearer ': tolak 401 sebelum badan PDF dibaca.
     if (!request.headers.authorization?.startsWith('Bearer ')) {
-      return reply.status(401).send({ success: false, error: 'Unauthorized' })
+      return reply.status(401).send({ success: false, error: 'Unauthorized' })  // 401 Unauthorized
     }
     // Persetujuan pemrosesan CV oleh AI/OCR: diperiksa sebelum badan PDF dibaca, sebelum batas laju, dan sebelum importer.
     // Nilai header diubah ke teks, dipotong spasi, dan dikecilkan; hanya 'true' yang diterima (huruf besar-kecil diabaikan, jadi 'TRUE' juga lolos). Header HTTP selalu huruf kecil di `request.headers`.
     if (String(request.headers['x-ai-consent'] ?? '').trim().toLowerCase() !== 'true') {
-      return reply.status(400).send({ success: false, code: 'ai_consent_required', error: AI_CONSENT_REQUIRED_MESSAGE })
+      return reply.status(400).send({ success: false, code: 'ai_consent_required', error: AI_CONSENT_REQUIRED_MESSAGE })  // 400 ai_consent_required
     }
+    // Lolos semua pemeriksaan awal: kembalikan undefined supaya Fastify melanjutkan.
     return undefined
-  })
+  })  // akhir: app.addHook('onRequest', async (request, reply) =>
 
   // Penangan galat khusus plugin ini. Memetakan galat Fastify ke jawaban rapi:
   // FST_ERR_CTP_BODY_TOO_LARGE -> 413 (PDF melebihi batas); FST_ERR_CTP_INVALID_MEDIA_TYPE -> 415 (bukan application/pdf atau octet-stream);
   // galat lain: status 4xx dari Fastify dipertahankan, sisanya 500 dengan pesan umum (detail tidak dibocorkan; hanya kode dan nama galat dicatat).
   app.setErrorHandler((error: any, request, reply) => {
+    // Badan melebihi batas ukuran: balas 413.
     if (error?.code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
-      return reply.status(413).send({ success: false, code: 'file_too_large', error: 'Ukuran PDF terlalu besar, maksimal 5 MB.' })
+      return reply.status(413).send({ success: false, code: 'file_too_large', error: 'Ukuran PDF terlalu besar, maksimal 5 MB.' })  // 413 file_too_large
     }
+    // Content-Type bukan PDF atau octet-stream: balas 415.
     if (error?.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE') {
-      return reply.status(415).send({ success: false, code: 'not_pdf', error: 'Kirim berkas sebagai PDF (Content-Type: application/pdf).' })
+      return reply.status(415).send({ success: false, code: 'not_pdf', error: 'Kirim berkas sebagai PDF (Content-Type: application/pdf).' })  // 415 not_pdf
     }
+    // Status HTTP: pakai status 4xx dari galat Fastify, selain itu 500.
     const status = typeof error?.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500
+    // Untuk 5xx catat hanya kode dan nama galat (detail tidak dibocorkan ke log maupun klien).
     if (status >= 500) request.log.error({ code: error?.code, name: error?.name }, '[profile-import] galat tak terduga')
+    // Kembalikan jawaban rapi: pesan umum untuk 5xx, pesan asli galat untuk 4xx.
     return reply.status(status).send({ success: false, error: status >= 500 ? 'Impor PDF gagal. Coba lagi nanti.' : String(error?.message ?? 'Permintaan tidak valid.') })
-  })
+  })  // akhir: app.setErrorHandler((error: any, request, reply) =>
 
   // Satu-satunya rute. Opsi `bodyLimit` menaikkan batas badan khusus rute ini (bawaan Fastify hanya 1 MB).
   // Langkah handler:
@@ -139,34 +147,49 @@ export async function profileImportRoutes(app: FastifyInstance, opts: ProfileImp
   // 5. Jawaban `{ success: true, preview }`.
   // Galat: `LinkedInImportError` (status/kode dari service), `AiAccessError` (batas laju, dengan Retry-After), selain itu 500 generik.
   // Kalau diubah: memindahkan langkah 3 sebelum langkah 2 membuat berkas rusak ikut menghabiskan jatah batas laju.
+  // Auth: hook onRequest plugin ini menolak permintaan tanpa Bearer (401) dan tanpa header x-ai-consent (400);
+  // authMiddleware di api/index.ts lalu memverifikasi token, dan handler memeriksa ulang userId. Validasi: tanpa skema
+  // JSON Fastify; berkas dicek assertPdfUpload (services/linkedin-pdf.ts).
   app.post('/import/linkedin-pdf', { bodyLimit: BODY_LIMIT }, async (request, reply) => {
+    // Ambil id pengguna yang diisi authMiddleware di request.user. `(request as any)` melewati pengecekan tipe
+    // TypeScript, dan `?.` aman bila user kosong.
     const userId = (request as any).user?.id
+    // Kalau userId kosong berarti pengguna belum login (token tidak sah), jadi hentikan di sini. Balas 401.
     if (!userId) return reply.status(401).send({ success: false, error: 'Unauthorized' })
 
+    // Impor dibungkus try: galat khusus diterjemahkan ke status HTTP di catch.
     try {
       // Periksa berkas lebih dulu (murah): berkas yang bukan PDF tidak menghabiskan jatah batas laju.
       const pdf = assertPdfUpload(request.body)
       // `request.routeOptions?.url` = pola rute terdaftar (tanpa parameter nyata); `??` jatuh ke `request.url` bila tidak ada.
       await guard.checkImportRate(userId, request.routeOptions?.url ?? request.url)
+      // Ubah PDF menjadi pratinjau profil lewat model AI (importFromPdf di services/linkedin-import.service.ts). Rute
+      // ini tidak menulis ke database.
       const preview = await importer.importFromPdf(pdf, { userId })
+      // Kembalikan `{ success: true, preview }` ke frontend.
       return { success: true, preview }
+    // Tangkap galat dari validasi PDF, batas laju, atau pengimpor.
     } catch (error: any) {
+      // Galat impor yang dikenal (PDF rusak, dsb.): balas status dan kode dari galat itu.
       if (error instanceof LinkedInImportError) {
-        return reply.status(error.statusCode).send({ success: false, code: error.code, error: error.message })
+        return reply.status(error.statusCode).send({ success: false, code: error.code, error: error.message })  // status, kode, dan pesan dari LinkedInImportError
       }
+      // Batas laju terlampaui (AiAccessError): kirim status dari galat, biasanya 429.
       if (error instanceof AiAccessError) {
         // Header HTTP `Retry-After` memberi tahu klien berapa detik harus menunggu sebelum mencoba lagi (dipakai bersama status 429).
         if (error.extra.retryAfterSec) reply.header('Retry-After', String(error.extra.retryAfterSec))
+        // Balas dengan objek berikut.
         return reply.status(error.statusCode).send({
-          success: false,
-          error: error.message,
-          code: error.code,
+          success: false,  // penanda gagal
+          error: error.message,  // pesan galat
+          code: error.code,  // kode galat
           // Spread kondisional: bila ada `retryAfterSec`, properti itu ditambahkan ke objek jawaban; bila tidak, yang disebar adalah objek kosong (tidak menambah apa pun).
           ...(error.extra.retryAfterSec ? { retryAfterSec: error.extra.retryAfterSec } : {}),
-        })
-      }
+        })  // akhir: return reply.status(error.statusCode).send(
+      }  // akhir: if (error instanceof AiAccessError)
+      // Galat tak terduga: catat hanya kode dan nama galat.
       request.log.error({ code: error?.code, name: error?.name }, '[profile-import] impor gagal')
-      return reply.status(500).send({ success: false, error: 'Impor PDF gagal. Coba lagi nanti.' })
-    }
-  })
-}
+      return reply.status(500).send({ success: false, error: 'Impor PDF gagal. Coba lagi nanti.' })  // 500 dengan pesan umum
+    }  // akhir: catch (error: any)
+  })  // akhir: app.post('/import/linkedin-pdf', { bodyLimit: BODY_LIMI...
+}  // akhir: export async function profileImportRoutes(app: FastifyI...

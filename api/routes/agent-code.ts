@@ -91,19 +91,25 @@ export async function agentCodeRoutes(app: FastifyInstance, opts: AgentCodeRoute
   // Log hanya berisi status dan kode galat Fastify (`err.code`), tidak memuat `err.message`, karena pesan itu bisa mengutip badan.
   // Jawaban ke klien teks tetap: 'internal_error' untuk 5xx dan 'invalid_request' untuk 4xx.
   app.setErrorHandler((err: any, request, reply) => {
+    // Status: pakai status 4xx dari galat Fastify (mis. 400 JSON rusak, 413 badan terlalu besar), selain itu 500.
     const status = typeof err?.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500
+    // Catat penolakan di log (kode status dan kode galat saja, tanpa isi badan).
     request.log.warn({ statusCode: status, errCode: err?.code }, 'security-code request rejected')
+    // Balas pesan generik: 'invalid_request' untuk 4xx dan 'internal_error' untuk 5xx.
     return reply.status(status).send({ error: status >= 500 ? 'internal_error' : 'invalid_request' })
-  })
+  })  // akhir: app.setErrorHandler((err: any, request, reply) =>
 
   // Rute POST. Argumen kedua `{ bodyLimit }` adalah opsi rute Fastify (batas ukuran badan khusus rute ini).
   // Handler async: nilai yang di-return dikirim sebagai jawaban; di sini kita selalu memakai `reply.status(...).send(...)`.
+  // Auth: authMiddleware (api/index.ts) mengisi request.user lebih dulu; handler memeriksa ulang userId. Validasi: tanpa
+  // skema JSON Fastify; isi badan divalidasi di submitSecurityCode (services/security-code-guard.ts).
   app.post('/security-code', { bodyLimit: SECURITY_CODE_BODY_LIMIT }, async (request, reply) => {
     // `request.user` diisi oleh authMiddleware. `(request as any)` melewati tipe karena properti `user` tidak ada di tipe bawaan.
     // `?.` aman bila `user` kosong. Pemeriksaan ulang di bawah adalah sabuk pengaman kedua bila hook auth tidak terpasang.
     const userId = (request as any).user?.id
+    // Belum login: hentikan di sini.
     if (!userId) {
-      return reply.status(401).send({ error: 'Unauthorized' })
+      return reply.status(401).send({ error: 'Unauthorized' })  // 401 Unauthorized
     }
 
     // `??` (nullish coalescing): pakai `opts.db` kalau ada (tes); kalau tidak, muat klien Supabase server secara dinamis.
@@ -115,6 +121,7 @@ export async function agentCodeRoutes(app: FastifyInstance, opts: AgentCodeRoute
     const result = await submitSecurityCode(db, userId, request.body)
     // `logNote` hanya berisi tahap dan kode galat database yang aman (tidak pernah berisi kode yang diketik pengguna).
     if (result.logNote) request.log.error(result.logNote)
+    // Balas dengan status dan badan dari hasil service.
     return reply.status(result.status).send(result.body)
-  })
-}
+  })  // akhir: app.post('/security-code', { bodyLimit: SECURITY_CODE_B...
+}  // akhir: export async function agentCodeRoutes(app: FastifyInsta...
