@@ -62,11 +62,17 @@
  *   - notes: catatan baris (teks atau daftar teks), dipakai mendeteksi baris yang hanya-tahun.
  */
 export interface WorkPeriodRow {
+  // Tanggal mulai kerja, string `YYYY-MM-DD` atau `YYYY-MM`; bertipe `unknown` karena baris datang dari database dan tidak dipercaya bentuknya. Kolom `start_date` di tabel pengalaman kerja.
   start_date?: unknown
+  // Tanggal selesai kerja; kosong (null atau string kosong) berarti masih bekerja.
   end_date?: unknown
+  // Penanda "masih bekerja di sini"; hanya `true` yang dianggap benar.
   is_current?: unknown
+  // Jenis hubungan kerja (mis. `internship`); dipakai untuk mengenali magang.
   employment_type?: unknown
+  // Judul jabatan; dipakai mengenali kata magang atau trainee bila `employment_type` kosong.
   role_title?: unknown
+  // Catatan baris (string atau larik string); dipakai mengenali rentang yang hanya berisi tahun.
   notes?: unknown
 }
 
@@ -77,7 +83,9 @@ export interface WorkPeriodRow {
  *   - conservativeYearOnly: baris yang hanya punya tahun diperlakukan hati-hati (lihat `deriveExperienceYears`, langkah 5).
  */
 export interface ExperienceYearsOptions {
+  // Opsi: bila `true`, baris magang tidak dihitung. Tanda `?` membuat opsi ini boleh dihilangkan (nilai bawaan false).
   excludeInternships?: boolean
+  // Opsi: bila `true`, rentang yang hanya berisi tahun dihitung konservatif (dipangkas kira-kira 6 bulan di tiap ujung).
   conservativeYearOnly?: boolean
 }
 
@@ -111,9 +119,12 @@ const INTERNSHIP_TITLE_RE = /\b(?:intern|internship|magang|trainee)\b/i
  * Kalau diubah: mengubah regex memengaruhi baris mana yang disaring dari hitungan tahun. Mis. kata "trainee" dihapus: peserta trainee mulai dihitung sebagai pengalaman penuh.
  */
 export function isInternshipPeriod(row: WorkPeriodRow): boolean {
+  // Magang jalur pertama: `employment_type` berupa string, setelah `trim()` dan huruf kecil sama dengan `internship`.
   if (typeof row.employment_type === 'string' && row.employment_type.trim().toLowerCase() === 'internship') {
+    // Cocok: baris ini magang.
     return true
   }
+  // Magang jalur kedua: `role_title` berupa string dan memuat kata intern, internship, magang, atau trainee. `&&` memastikan `.test()` tidak dipanggil pada nilai bukan string.
   return typeof row.role_title === 'string' && INTERNSHIP_TITLE_RE.test(row.role_title)
 }
 
@@ -128,12 +139,17 @@ const YEAR_ONLY_NOTE_RE = /hanya tahun|bulan (?:mulai|selesai) tidak tercantum/i
  * `notes` bisa berupa larik (diperiksa elemen demi elemen dengan `some`; `String(n ?? '')` menjaga elemen null agar tidak melempar galat) atau string. Selain itu dianggap bukan hanya-tahun.
  */
 function isYearOnlyPeriod(row: WorkPeriodRow): boolean {
+  // Kalau `notes` berupa larik (array)...
   if (Array.isArray(row.notes)) {
+    // ...cukup satu elemen yang memuat penanda "hanya tahun" atau "bulan mulai/selesai tidak tercantum" (`some`); tiap elemen diubah ke string dulu, null menjadi string kosong.
     return row.notes.some((n) => YEAR_ONLY_NOTE_RE.test(String(n ?? '')))
   }
+  // Kalau `notes` berupa satu string...
   if (typeof row.notes === 'string') {
+    // ...uji langsung dengan regex penanda yang sama.
     return YEAR_ONLY_NOTE_RE.test(row.notes)
   }
+  // Bukan larik dan bukan string (atau kosong): dianggap bukan rentang hanya-tahun.
   return false
 }
 
@@ -146,12 +162,19 @@ function isYearOnlyPeriod(row: WorkPeriodRow): boolean {
  * `number | null` adalah tipe gabungan (union): hasilnya angka atau null. Regex /^(\d{4})-(\d{2})/: awal teks, empat digit tahun (grup 1), tanda hubung, dua digit bulan (grup 2); bagian sesudahnya (hari, jam, zona waktu) diabaikan, sehingga stempel ISO panjang pun terbaca.
  */
 const monthIndex = (v: unknown): number | null => {
+  // Bukan string: tidak bisa dibaca, kembalikan null (tanda "tanggal tidak valid").
   if (typeof v !== 'string') return null
+  // Ambil empat digit tahun dan dua digit bulan dari awal string (`^(\d{4})-(\d{2})`); sisa string (hari) diabaikan. `exec` mengembalikan null bila tidak cocok.
   const m = /^(\d{4})-(\d{2})/.exec(v.trim())
+  // Format tanggal tidak cocok: null.
   if (!m) return null
+  // Grup 1 regex (tahun) diubah ke angka.
   const year = Number(m[1])
+  // Grup 2 regex (bulan, 01 sampai 12) diubah ke angka.
   const month = Number(m[2])
+  // Tolak tahun sebelum 1950 dan bulan di luar 1..12 sebagai data rusak.
   if (year < 1950 || month < 1 || month > 12) return null
+  // Nomor bulan absolut = tahun x 12 + (bulan - 1). Contoh: 2024-03 menjadi 24290. Dengan angka tunggal ini selisih bulan cukup dengan pengurangan.
   return year * 12 + (month - 1)
 }
 
@@ -180,9 +203,13 @@ const monthIndex = (v: unknown): number | null => {
  */
 /** null bila `rows` bukan daftar atau kosong (tidak ada riwayat kerja yang bisa dihitung). */
 export function deriveExperienceYears(
+  // `rows`: daftar pengalaman kerja mentah; bertipe `unknown` supaya dicek dulu.
   rows: unknown,
+  // `now`: tanggal acuan; bawaan hari ini. Dibuat parameter agar tes bisa memakai tanggal tetap.
   now: Date = new Date(),
+  // `opts`: opsi tambahan (magang, rentang hanya-tahun); bawaan objek kosong berarti semua baris dihitung apa adanya.
   opts: ExperienceYearsOptions = {}
+// Hasil: `ExperienceYears`, atau null bila tidak ada baris sama sekali.
 ): ExperienceYears | null {
   // Penjaga masukan: bukan larik atau kosong berarti tidak ada riwayat yang bisa dihitung. Pemanggil membedakan `null` (tidak ada data) dari hasil dengan `years: 0` (ada data tetapi tidak ada yang terpakai).
   if (!Array.isArray(rows) || rows.length === 0) return null
@@ -190,14 +217,20 @@ export function deriveExperienceYears(
   const nowIdx = now.getUTCFullYear() * 12 + now.getUTCMonth()
   // `spans` menampung rentang [bulanMulai, bulanSelesai]. Tipe `[number, number]` adalah tuple: larik dengan tepat dua angka.
   const spans: Array<[number, number]> = []
+  // Penghitung baris yang dilewati karena tanggal rusak, di masa depan, atau magang yang dikecualikan.
   let skipped = 0
+  // Loop tiap baris pengalaman satu per satu (`for...of`, seperti `foreach` di PHP).
   for (const r of rows) {
     // Elemen yang bukan objek (null, angka) diganti objek kosong `{}` lalu di-cast ke WorkPeriodRow; baris kosong ini nanti gugur di pemeriksaan tanggal (skipped).
     const row = (r && typeof r === 'object' ? r : {}) as WorkPeriodRow
+    // Bila opsi `excludeInternships` aktif dan baris ini magang, jangan dihitung.
     if (opts.excludeInternships && isInternshipPeriod(row)) {
+      // Tambah penghitung baris yang dilewati.
       skipped++
+      // `continue`: lompat ke baris berikutnya.
       continue
     }
+    // Bulan mulai sebagai nomor bulan absolut (bisa null bila tanggal tak terbaca); `let` karena nilainya dapat dipangkas di bawah.
     let start = monthIndex(row.start_date)
     // `open` = baris masih berjalan. `row.end_date == null` (dua tanda sama dengan, sengaja) bernilai benar untuk null maupun undefined.
     const open = row.is_current === true || row.end_date == null || row.end_date === ''
@@ -205,16 +238,23 @@ export function deriveExperienceYears(
     let end = open ? nowIdx : monthIndex(row.end_date)
     // Baris dilewati bila: tanggal mulai atau selesai tak terbaca, mulai di masa depan, atau selesai lebih awal dari mulai. Sesudah pemeriksaan ini TypeScript tahu `start` dan `end` bukan null (penyempitan tipe).
     if (start === null || end === null || start > nowIdx || end < start) {
+      // Baris tidak valid atau tidak masuk akal: tambah penghitung dilewati...
       skipped++
+      // ...lalu lanjut ke baris berikutnya.
       continue
     }
+    // Mode konservatif: hanya berlaku bila opsinya aktif, baris ditandai hanya-tahun, dan rentangnya minimal 11 bulan selisih (hampir setahun penuh atau lebih).
     if (opts.conservativeYearOnly && isYearOnlyPeriod(row) && end - start >= 11) {
       // Rentang hanya-tahun (mis. 2023 - 2024 disimpan 2023-01 .. 2024-12 = 24 bln): pangkas 6 bulan di kedua ujung
       // bila rentang penuh agar 1 tahun hanya-tahun bernilai ~12 bulan (bukan 24 bulan).
       const startYear = Math.floor(start / 12)
+      // Tahun selesai = nomor bulan selesai dibagi 12 dibulatkan ke bawah.
       const endYear = Math.floor(end / 12)
+      // Syarat pangkas: mulai tepat bulan Januari (sisa bagi 12 = 0), baris sudah selesai (bukan `open`), selesai di bulan Desember (sisa 11), dan tahun selesai lebih besar dari tahun mulai.
       if (start % 12 === 0 && !open && end % 12 === 11 && endYear > startYear) {
+        // Geser mulai ke bulan Juli tahun mulai (bulan ke-6 dihitung dari 0), memangkas separuh tahun di ujung awal.
         start = startYear * 12 + 6
+        // Geser selesai ke bulan Juni tahun selesai, memangkas separuh tahun di ujung akhir. Contoh: 2023-01 sampai 2024-12 (24 bulan) menjadi 2023-07 sampai 2024-06 (12 bulan).
         end = endYear * 12 + 5
       }
     }
@@ -223,14 +263,19 @@ export function deriveExperienceYears(
   }
   // Urutkan menurut bulan mulai (naik). Pengurutan ini syarat algoritma penggabungan di bawah: rentang yang beririsan menjadi bersebelahan.
   spans.sort((a, b) => a[0] - b[0])
+  // Total bulan bekerja (hasil akhir), mulai dari nol.
   let months = 0
   // `cur` = rentang gabungan yang sedang dibangun. Loop di bawah: rentang pertama menjadi `cur`; rentang berikutnya yang mulai paling lambat sebulan sesudah `cur` berakhir (`s <= cur[1] + 1`) digabung dengan memperpanjang akhirnya; selain itu `cur` ditutup (bulannya dijumlahkan) dan rentang baru dimulai. `for (const [s, e] of spans)` adalah destructuring tuple.
   let cur: [number, number] | null = null
+  // Telusuri rentang yang sudah urut; `[s, e]` adalah bulan mulai dan bulan selesai rentang ini (destructuring larik).
   for (const [s, e] of spans) {
+    // Rentang pertama: jadikan rentang gabungan awal.
     if (!cur) cur = [s, e]
     else if (s <= cur[1] + 1) cur[1] = Math.max(cur[1], e) // tumpang tindih atau bersambung langsung
-    else {
+    else { // Rentang baru terpisah (ada jeda bulan): tutup rentang gabungan lama dan mulai yang baru.
+      // Tambahkan lama rentang lama: selesai - mulai + 1 (ditambah 1 karena bulan awal dan akhir sama-sama dihitung).
       months += cur[1] - cur[0] + 1
+      // Mulai rentang gabungan baru dari rentang ini.
       cur = [s, e]
     }
   }

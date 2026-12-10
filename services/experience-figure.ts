@@ -61,7 +61,9 @@
 export interface ExperienceClaim {
   /** Teks seperti di naskah, mis. "16 months" atau "1 year 4 months". */
   text: string
+  // Lama klaim dalam bulan (tahun sudah dikali 12), supaya klaim "1 tahun" dan "12 bulan" bisa dibandingkan.
   months: number
+  // Posisi karakter awal klaim di teks; dipakai pemanggil untuk menunjuk letak klaim.
   index: number
 }
 
@@ -69,7 +71,9 @@ export interface ExperienceClaim {
  * DeclaredYears: angka tahun resmi beserta asalnya. `source` bertipe gabungan literal 'settings' | 'profile' (hanya dua nilai itu yang sah): dari Pengaturan Otomasi atau dari kolom profil.
  */
 export interface DeclaredYears {
+  // Jumlah tahun yang dinyatakan pengguna (sudah diubah ke angka).
   years: number
+  // Asal angka: `'settings'` (isian di pengaturan) atau `'profile'` (isian di profil). Union literal: hanya dua nilai ini yang sah.
   source: 'settings' | 'profile'
 }
 
@@ -88,7 +92,9 @@ export interface DeclaredYears {
  */
 /** Angka tahun yang masuk akal dari isian pengguna. Kosong, 0, negatif, bukan angka, atau di atas 60 = null. */
 export function parseDeclaredYears(value: unknown): number | null {
+  // Ubah masukan ke angka: bila string, buang spasi tepi dan ganti koma desimal (gaya Indonesia, "2,5") dengan titik; bila bukan string, langsung `Number(value)`. Hasil `NaN` bila tidak bisa dibaca.
   const n = typeof value === 'string' ? Number(value.trim().replace(',', '.')) : Number(value)
+  // Terima hanya bila bukan boolean, bukan null atau undefined, angkanya terhingga (`isFinite`), lebih dari 0, dan paling banyak 60 tahun; selain itu kembalikan null. Pengecekan boolean perlu karena `Number(true)` bernilai 1 dan akan lolos.
   return typeof value !== 'boolean' && value !== null && value !== undefined && Number.isFinite(n) && n > 0 && n <= 60 ? n : null
 }
 
@@ -107,10 +113,15 @@ export function parseDeclaredYears(value: unknown): number | null {
  * null bila keduanya kosong atau 0 (0 adalah nilai bawaan kolom, bukan jawaban pengguna).
  */
 export function resolveDeclaredYears(settingsYears: unknown, profileYears: unknown): DeclaredYears | null {
+  // Coba isian di pengaturan lebih dulu (prioritas pertama).
   const fromSettings = parseDeclaredYears(settingsYears)
+  // Kalau sah, pakai itu dan tandai sumbernya `settings`.
   if (fromSettings !== null) return { years: fromSettings, source: 'settings' }
+  // Kalau pengaturan kosong atau tidak sah, coba isian di profil.
   const fromProfile = parseDeclaredYears(profileYears)
+  // Kalau sah, pakai itu dan tandai sumbernya `profile`.
   if (fromProfile !== null) return { years: fromProfile, source: 'profile' }
+  // Dua-duanya tidak sah: tidak ada angka resmi, kembalikan null (jaga angka pengalaman tidak dipaksakan).
   return null
 }
 
@@ -119,6 +130,7 @@ export function resolveDeclaredYears(settingsYears: unknown, profileYears: unkno
  */
 /** "3 years" / "1 year" / "2.5 years" untuk prompt berbahasa Inggris. */
 export function yearsLabelEn(years: number): string {
+  // Template literal: angka + "year" atau "years" (akhiran "s" kecuali tepat 1). Contoh: 3 menjadi "3 years", 1 menjadi "1 year".
   return `${years} year${years === 1 ? '' : 's'}`
 }
 
@@ -127,6 +139,7 @@ export function yearsLabelEn(years: number): string {
  */
 /** "3 tahun" untuk catatan ke pengguna. */
 export function yearsLabelId(years: number): string {
+  // Contoh: 3 menjadi "3 tahun". Bahasa Indonesia tidak memakai bentuk jamak.
   return `${years} tahun`
 }
 
@@ -139,6 +152,7 @@ export function yearsLabelId(years: number): string {
  */
 /** Aturan prompt: angka tunggal, dan tidak ada angka lain. Bahasa Inggris karena prompt model berbahasa Inggris. */
 export function experienceFigureRule(years: number): string {
+  // Teks aturan (bahasa Inggris) untuk prompt: angka pengalaman adalah persis sekian tahun dari profil; bila model menyebut lama kerja, hanya boleh angka itu; dilarang angka lain, dilarang diubah ke bulan, dilarang dipersempit ke satu jenis peran. Bila aturan ini dihapus, model bebas menulis "5 years of experience" padahal profil mencatat 3.
   return `The candidate's total work experience is exactly ${yearsLabelEn(years)}, from the profile. If you say how long the candidate has worked, write only "${yearsLabelEn(years)}". Never write any other number of years or months of experience, never convert it into months, and never narrow it to one kind of role.`
 }
 
@@ -146,8 +160,11 @@ export function experienceFigureRule(years: number): string {
  * WORD_NUMBERS: kamus kata bilangan (Indonesia dan Inggris, 1 sampai 12) ke angka. "dua belas" ditulis dengan tanda kutip karena mengandung spasi. Dipakai agar "tiga tahun" atau "three years" ikut dikenali sebagai durasi.
  */
 const WORD_NUMBERS: Record<string, number> = {
+  // Kata bilangan 1 sampai 11 dalam bahasa Indonesia (satu sampai sebelas).
   satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9, sepuluh: 10, sebelas: 11,
+  // "dua belas" (dua kata, jadi kuncinya diberi tanda kutip) dan padanan Inggris one sampai eleven.
   'dua belas': 12, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11,
+  // Padanan Inggris untuk 12.
   twelve: 12,
 }
 /**
@@ -167,7 +184,9 @@ const NUMBER_ALT = `\\d+(?:[.,]\\d+)?|dua belas|${Object.keys(WORD_NUMBERS).filt
  * Flag `giu`: g = cari semua kemunculan, i = abaikan besar kecil huruf, u = mode Unicode (wajib untuk `\p{...}`).
  */
 const DURATION_RE = new RegExp(
+  // Pola yang dirakit sebagai string: (1) lookbehind negatif supaya angka bukan bagian kata atau angka lain, (2) grup 1 angka atau kata bilangan (`NUMBER_ALT`), (3) spasi atau tanda hubung opsional dan "+" opsional, (4) grup 2 satuan (tahun, thn, year(s), yr(s), bulan, bln, month(s), mo(s)), (5) lookahead negatif supaya satuan tidak lanjut jadi kata lain; atau alternatif lain: grup 3 "setahun" atau "sebulan". Backslash ditulis dua kali karena berada di dalam string biasa.
   `(?<![\\p{L}\\p{N}.,])(${NUMBER_ALT})[\\s-]*\\+?[\\s-]*(tahun|thn|years?|yrs?|bulan|bln|months?|mos?)(?![\\p{L}\\p{N}])|\\b(setahun|sebulan)\\b`,
+  // Flag: `g` semua kecocokan, `i` huruf besar kecil tidak dibedakan, `u` mode unicode (perlu untuk `\p{L}`).
   'giu',
 )
 /**
@@ -179,6 +198,7 @@ const YEAR_UNIT = /^(?:tahun|thn|year|yr)/i
 // "magang 6 bulan" tanpa kata itu adalah hal lain.
 // Dua kata kunci konteks. EXPERIENCE_WORD: kalimat di sekitar durasi harus memuat salah satu kata pengalaman (Inggris atau Indonesia). EDUCATION_WORD: bila kalimat memuat kata pendidikan atau pelatihan (kuliah, study, degree, bootcamp, semester, school, dan sebagainya), durasinya bukan klaim pengalaman kerja dan dilewati.
 const EXPERIENCE_WORD = /experience|experienced|pengalaman|berpengalaman/i
+// Kata pendidikan atau pelatihan (kuliah, studi, sarjana, degree, bootcamp, kursus, course, training, semester, sekolah, dan sebagainya). Kalau kalimat memuat salah satunya, durasinya bukan pengalaman kerja.
 const EDUCATION_WORD = /kuliah|studi|study|studying|studied|pendidikan|sarjana|degree|bootcamp|kursus|course|pelatihan|training|semester|sekolah|school/i
 /**
  * ROLE_AFTER dan ROLE_BEFORE: dua regex penyaring durasi yang menempel pada satu peran.
@@ -192,6 +212,7 @@ const EDUCATION_WORD = /kuliah|studi|study|studying|studied|pendidikan|sarjana|d
 // Durasi yang menempel pada satu peran ("6-month internship", "magang 6 bulan", "internship of 6 months") adalah lama
 // peran itu, bukan total pengalaman. Tanpa ini, surat untuk lowongan magang (kasus Artra) ikut ditandai dan kalimatnya dihapus.
 const ROLE_AFTER = /^[\s-]*(?:long\s+|paid\s+|unpaid\s+|full[\s-]time\s+|part[\s-]time\s+)?(?:internships?|interns?\b|contracts?|programs?|programmes?|placements?|projects?|roles?|positions?|assignments?|leave|magang|kontrak|proyek|program|cuti|penempatan)/i
+// Penyaring peran sebelum durasi: kata magang, kontrak, proyek, peran, cuti, dan sejenisnya (opsional diikuti of/for/lasting/selama/sekitar dan about/around) tepat di ujung potongan teks sebelum angka. Contoh: "internship of 6 months".
 const ROLE_BEFORE = /(?:internships?|interns?|contracts?|programs?|programmes?|placements?|projects?|roles?|positions?|assignments?|leave|magang|kontrak|proyek|cuti|penempatan)\s+(?:of\s+|for\s+|lasting\s+|selama\s+|sekitar\s+)?(?:about\s+|around\s+)?$/i
 
 /**
@@ -202,10 +223,15 @@ const ROLE_BEFORE = /(?:internships?|interns?|contracts?|programs?|programmes?|p
  *   - isYear, isMonth: apakah satuannya tahun, atau bulan. Durasi gabungan "1 year 4 months" memiliki keduanya false.
  */
 interface RawDuration {
+  // Posisi awal kecocokan di teks.
   start: number
+  // Posisi akhir kecocokan di teks.
   end: number
+  // Lama dalam bulan.
   months: number
+  // Benar bila satuannya tahun (bahan untuk menggabung "1 year 4 months").
   isYear: boolean
+  // Benar bila satuannya bulan.
   isMonth: boolean
 }
 
@@ -224,24 +250,35 @@ interface RawDuration {
  * Efek samping: tidak ada.
  */
 function rawDurations(text: string): RawDuration[] {
+  // Wadah hasil.
   const out: RawDuration[] = []
+  // `matchAll` mengembalikan semua kecocokan `DURATION_RE` di teks; dikerjakan satu per satu.
   for (const m of text.matchAll(DURATION_RE)) {
     // `m.index` bisa `undefined` menurut tipe TypeScript untuk hasil `matchAll`; `?? 0` memberi nilai cadangan 0. `end` dihitung dari panjang teks yang cocok (`m[0]`).
     const start = m.index ?? 0
+    // Posisi akhir = awal + panjang teks yang cocok (`m[0]`).
     const end = start + m[0].length
     // Grup 3 hanya terisi bila alternatif kedua yang cocok: kata "setahun" atau "sebulan" (tanpa angka).
     if (m[3]) {
+      // Alternatif "setahun/sebulan" (tanpa angka): benar bila "setahun".
       const year = m[3].toLowerCase() === 'setahun'
+      // Simpan: setahun = 12 bulan, sebulan = 1 bulan.
       out.push({ start, end, months: year ? 12 : 1, isYear: year, isMonth: !year })
+      // Lanjut ke kecocokan berikutnya.
       continue
     }
+    // Grup 1: angka atau kata bilangan, huruf kecil.
     const key = m[1].toLowerCase()
     // Operator `in` memeriksa apakah kunci ada di kamus kata bilangan. Bila ya, pakai nilainya; bila tidak, angka ditulis dengan digit dan koma desimal diganti titik sebelum diubah ke angka.
     const n = key in WORD_NUMBERS ? WORD_NUMBERS[key] : Number(key.replace(',', '.'))
+    // Abaikan angka tidak sah (NaN atau nol atau negatif) dan lanjut.
     if (!Number.isFinite(n) || n <= 0) continue
+    // Cek grup 2 (satuan) apakah awalan tahun/thn/year/yr (`YEAR_UNIT`).
     const isYear = YEAR_UNIT.test(m[2])
+    // Simpan durasi: satuan tahun dikali 12 dan dibulatkan (mis. 2,5 tahun = 30 bulan), satuan bulan apa adanya.
     out.push({ start, end, months: isYear ? Math.round(n * 12) : n, isYear, isMonth: !isYear })
   }
+  // Kembalikan semua durasi mentah.
   return out
 }
 
@@ -255,16 +292,22 @@ function rawDurations(text: string): RawDuration[] {
  */
 /** "1 year 4 months", "1 tahun dan 4 bulan": tahun lalu bulan di dekatnya dijadikan satu durasi. */
 function mergeYearMonth(items: RawDuration[], text: string): RawDuration[] {
+  // Wadah hasil gabungan.
   const out: RawDuration[] = []
+  // Telusuri durasi berurutan sesuai posisi di teks.
   for (const cur of items) {
     // `prev` = elemen terakhir yang sudah masuk keluaran (undefined bila belum ada). Kondisi `prev && ...` mencegah akses pada undefined.
     const prev = out[out.length - 1]
+    // Gabung bila durasi sebelumnya persis "N tahun" saja (bukan campuran), durasi sekarang "N bulan", dan teks di antaranya hanya "and", "dan", "&", koma, atau kosong.
     if (prev && prev.isYear && !prev.isMonth && cur.isMonth && /^\s*(?:and|dan|&|,)?\s*$/i.test(text.slice(prev.end, cur.start))) {
+      // Ganti elemen terakhir dengan satu durasi gabungan: mulai dari awal tahun, selesai di akhir bulan, bulan dijumlah. Contoh: 1 tahun + 4 bulan menjadi 16 bulan.
       out[out.length - 1] = { start: prev.start, end: cur.end, months: prev.months + cur.months, isYear: false, isMonth: false }
-    } else {
+    } else { // Kalau tidak memenuhi syarat gabung:
+      // Masukkan durasi apa adanya.
       out.push(cur)
     }
   }
+  // Kembalikan daftar yang sudah digabung.
   return out
 }
 
@@ -281,16 +324,23 @@ function mergeYearMonth(items: RawDuration[], text: string): RawDuration[] {
  */
 /** Bagian kalimat di sekitar klaim, supaya kata "experience" atau "kuliah" dari kalimat lain tidak ikut menentukan. */
 function sentenceWindow(text: string, start: number, end: number, reach = 50): string {
+  // Titik awal jendela: `reach` (50) karakter sebelum klaim, tidak kurang dari 0.
   let from = Math.max(0, start - reach)
+  // Titik akhir jendela: `reach` karakter sesudah klaim, tidak lebih dari panjang teks.
   let to = Math.min(text.length, end + reach)
+  // Potongan teks sebelum klaim.
   const before = text.slice(from, start)
   // Regex: satu karakter `.`, `!`, atau `?` yang diikuti spasi (lookahead `(?=\s)`, tidak ikut dikonsumsi), ATAU karakter baris baru. `[...matchAll()]` mengubah iterator menjadi larik, dan `.pop()` mengambil kecocokan TERAKHIR (batas kalimat terdekat di sebelah kiri klaim).
   const cut = [...before.matchAll(/[.!?](?=\s)|\n/g)].pop()
+  // Kalau ada batas kalimat sebelumnya, geser awal jendela ke sesudah batas itu (`index + 1`) supaya hanya kalimat yang sama.
   if (cut) from += (cut.index ?? 0) + 1
+  // Potongan teks sesudah klaim.
   const after = text.slice(end, to)
   // `search` mengembalikan posisi kecocokan pertama, atau -1 bila tidak ada. Pola: tanda akhir kalimat diikuti spasi atau akhir teks (`$`), atau baris baru.
   const stop = after.search(/[.!?](?=\s|$)|\n/)
+  // Kalau ada batas kalimat sesudahnya (hasil `search` bukan -1), potong akhir jendela di situ.
   if (stop >= 0) to = end + stop
+  // Kembalikan potongan kalimat di sekitar klaim.
   return text.slice(from, to)
 }
 
@@ -313,17 +363,24 @@ function sentenceWindow(text: string, start: number, end: number, reach = 50): s
  */
 /** Durasi yang menempel pada kata pengalaman, dalam bulan. "16 months (1 year 4 months) of technical experience" menghasilkan 16 dan 16. */
 export function extractExperienceClaims(text: string): ExperienceClaim[] {
+  // Ubah masukan ke string (null atau undefined menjadi string kosong).
   const source = String(text ?? '')
+  // Wadah klaim hasil.
   const out: ExperienceClaim[] = []
+  // Telusuri durasi: mentah, lalu digabung (tahun + bulan), satu per satu.
   for (const d of mergeYearMonth(rawDurations(source), source)) {
+    // Durasi nol atau negatif dilewati.
     if (d.months <= 0) continue
     // Dua penyaring peran: 40 karakter setelah durasi diuji ROLE_AFTER, dan 40 karakter sebelum durasi (dibatasi `Math.max(0, ...)` agar tidak negatif di awal teks) diuji ROLE_BEFORE. Salah satu cocok berarti durasi itu lama satu peran, bukan total pengalaman.
     if (ROLE_AFTER.test(source.slice(d.end, d.end + 40)) || ROLE_BEFORE.test(source.slice(Math.max(0, d.start - 40), d.start))) continue
+    // Ambil kalimat di sekitar klaim untuk diperiksa kata konteksnya.
     const around = sentenceWindow(source, d.start, d.end)
     // Klaim hanya dihitung bila kalimatnya menyebut pengalaman DAN tidak menyebut pendidikan atau pelatihan.
     if (!EXPERIENCE_WORD.test(around) || EDUCATION_WORD.test(around)) continue
+    // Klaim lolos: simpan teksnya (dipangkas), lamanya dalam bulan, dan posisinya.
     out.push({ text: source.slice(d.start, d.end).trim(), months: d.months, index: d.start })
   }
+  // Kembalikan semua klaim lama pengalaman.
   return out
 }
 
@@ -337,7 +394,9 @@ export function extractExperienceClaims(text: string): ExperienceClaim[] {
  */
 /** Klaim lama pengalaman yang nilainya berbeda dari angka profil. Kosong bila teks konsisten (atau tidak menyebut durasi). */
 export function findExperienceMismatches(text: string, years: number): ExperienceClaim[] {
+  // Angka resmi dalam bulan (tahun dikali 12, dibulatkan).
   const expected = Math.round(years * 12)
+  // Ambil klaim di teks, lalu `filter` hanya yang jumlah bulannya BERBEDA dari angka resmi. Hasil kosong berarti teks konsisten.
   return extractExperienceClaims(text).filter((c) => c.months !== expected)
 }
 
@@ -353,6 +412,8 @@ export function findExperienceMismatches(text: string, years: number): Experienc
  */
 /** Catatan untuk pengguna (Bahasa Indonesia): angka mana yang berbeda dan angka profil yang benar. */
 export function experienceMismatchNote(claims: ExperienceClaim[], years: number, where: string): string {
+  // Ambil teks tiap klaim yang berbeda: dibungkus tanda kutip, diduplikasi dengan `Set`, dibatasi 4 yang pertama, digabung dengan koma.
   const shown = [...new Set(claims.map((c) => `"${c.text}"`))].slice(0, 4).join(', ')
+  // Kalimat catatan untuk pengguna (Indonesia): bagian mana (`where`) menyebut klaim apa, sedangkan profil mencatat berapa tahun, dan ajakan menyamakan angkanya sebelum menyetujui.
   return `${where} menyebut lama pengalaman ${shown}, sedangkan profilmu mencatat ${yearsLabelId(years)}. Periksa dan samakan angkanya sebelum menyetujui.`
 }

@@ -78,11 +78,17 @@ export type DataConsentVerdict = { autoCheck: true } | { autoCheck: false; reaso
  * Kalau diubah: tanpa `toLowerCase()`, semua regex di bawah (yang tidak memakai flag `i`) berhenti mengenali teks berhuruf besar, sehingga kotak persetujuan asli tidak lagi dicentang otomatis (gagal ke arah aman, tetapi otomasi tertahan).
  */
 const norm = (text: unknown): string =>
+  // `String(text ?? '')`: ubah masukan apa pun menjadi string; `null` atau `undefined` menjadi string kosong (`??` hanya mengganti null/undefined).
   String(text ?? '')
+    // `normalize('NFKC')` menyatukan bentuk huruf yang tampak sama (mis. huruf lebar penuh menjadi huruf biasa), supaya regex tidak terkecoh.
     .normalize('NFKC')
+    // Ganti tiga jenis apostrof lengkung dengan apostrof lurus `'` agar pola seperti `don'?t` cocok.
     .replace(/[‘’ʼ]/g, "'")
+    // Ratakan semua spasi, tab, dan baris baru (`\s+`) menjadi satu spasi.
     .replace(/\s+/g, ' ')
+    // Buang spasi di awal dan akhir teks.
     .trim()
+    // Ubah ke huruf kecil; semua regex di bawah mengandalkan teks huruf kecil.
     .toLowerCase()
 
 /**
@@ -92,6 +98,7 @@ const norm = (text: unknown): string =>
  */
 /** Dokumen privasi perusahaan perekrut atau ATS: pemberitahuan, kebijakan, atau pernyataan privasi. */
 const PRIVACY_DOC_RE =
+  // Pola: kata kebijakan atau pemberitahuan privasi (`privacy notice/policy/statement`, `recruitment privacy`, `data protection notice/policy`) atau padanan Indonesianya (`kebijakan/pemberitahuan/pernyataan privasi`, `kebijakan pelindungan data`). `\b` = batas kata, `(?:...)` = grup tanpa menangkap, `|` = atau.
   /\b(?:privacy\s+(?:notice|policy|statement)|recruitment\s+privacy|data\s+protection\s+(?:notice|policy)|kebijakan\s+privasi|pemberitahuan\s+privasi|pernyataan\s+privasi|(?:kebijakan|pemberitahuan)\s+(?:pelindungan|perlindungan)\s+data)\b/
 
 /**
@@ -104,30 +111,35 @@ const PRIVACY_DOC_RE =
  * "processing and using my personal data" (Workable Amartha), "data controller" (SmartRecruiters), "pemrosesan data pribadi".
  */
 const PROCESSING_RE =
+  // Pola: istilah pemrosesan data (`data controller/processor/processing`), atau kata kerja proses/kumpul/pakai/simpan/tangani diikuti hingga dua kata sambung `and/or X`, lalu "my/your/the personal data/information"; juga padanan Indonesia (`pemrosesan data`, `pengolahan data`, `memproses data pribadi`) dan `gdpr`.
   /\b(?:data\s+(?:controller|processor|processing)|(?:process\w*|collect\w*|us(?:e|ing)|stor\w*|handl\w*)(?:\s+(?:and|or)\s+\w+){0,2}\s+(?:of\s+)?(?:my|your|the)\s+personal\s+(?:data|information)|pemrosesan\s+data|pengolahan\s+data|pengumpulan\s+data|memproses\s+data\s+pribadi|mengolah\s+data\s+pribadi|gdpr)\b/
 
 /**
  * MARKETING_RE: pola pemasaran (pengecualian). Newsletter, promosi, marketing, iklan (advertis*), berlangganan (subscribe/langganan), penawaran, buletin, job alert, info lowongan, serta "updates/communications/emails about/on/regarding". Cocok satu saja = kotak tidak dicentang (reason marketing).
  */
 const MARKETING_RE =
+  // Pola pemasaran: newsletter, promo, marketing, iklan, langganan (`subscribe`), `langganan`, `penawaran`, `buletin`, `job alert`, `info lowongan`, atau "updates/communications/emails about/on/regarding".
   /\b(?:newsletters?|promo(?:tions?|tional)?|marketing|advertis\w*|subscribe[sd]?|subscriptions?|langganan|penawaran|buletin|job\s+alerts?|info\s+lowongan|(?:updates?|communications?|emails?)\s+(?:about|on|regarding))\b/
 
 /**
  * FUTURE_USE_RE: pola penggunaan data untuk masa depan atau lowongan lain (pengecualian): talent community/pool/network, future/other/similar job-position-opportunity-role, stay in touch, keep me/my/your, retain/retention, contact/reach/notify/inform me, "di masa depan/mendatang", "lowongan lain", "posisi lain", "simpan/menyimpan data". Kotak seperti ini meminta izin lebih luas daripada memproses lamaran ini saja.
  */
 const FUTURE_USE_RE =
+  // Pola penggunaan masa depan: talent community/pool/network, "future ... position/opportunity/role/opening", "other/similar ... position", `stay in touch`, `keep my/your/me`, `retain/retention`, "contact/reach/notify/inform me/you", serta `di masa depan/mendatang`, `lowongan lain`, `posisi lain`, `simpan data`, `menyimpan data`.
   /\b(?:talent\s+(?:community|pool|network)|future\s+(?:job|jobs|position|positions|opportunit\w*|vacanc\w*|role|roles|opening|openings|employment|recruit\w*)|other\s+(?:job|jobs|position|positions|opportunit\w*|vacanc\w*|role|roles|opening|openings)|similar\s+(?:job|jobs|position|positions|role|roles)|stay\s+in\s+touch|keep\s+(?:my|your|me)|retain\w*|retention|(?:contact|reach|notify|inform)\s+(?:me|you)|di\s+masa\s+(?:depan|mendatang)|lowongan\s+lain|posisi\s+lain|simpan\s+data|menyimpan\s+data)\b/
 
 /**
  * THIRD_PARTY_RE: pola berbagi data ke pihak lain (pengecualian): third party/parties, pihak ketiga, share/shared/sharing, partner, mitra, affiliate, subsidiary, dibagikan, membagikan, berbagi.
  */
 const THIRD_PARTY_RE =
+  // Pola pihak ketiga: `third party/parties`, `pihak ketiga`, `share/shared/sharing`, `partner`, `mitra`, `affiliate`, `subsidiary`, `dibagikan`, `membagikan`, `berbagi`.
   /\b(?:third[\s-]?part(?:y|ies)|pihak\s+ketiga|share[sd]?|sharing|partners?|mitra|affiliates?|subsidiar(?:y|ies)|dibagikan|membagikan|berbagi)\b/
 
 /**
  * TRUTH_RE: pola pernyataan kebenaran (pengecualian): certify/certif*, true, accurate, correct, truthful, genuine, authentic, benar, akurat, jujur, keaslian, "sesuai fakta", "best of my knowledge", "under penalty". Menyatakan "data saya benar" adalah klaim pribadi yang tidak boleh dibuat Applify atas nama pengguna.
  */
 const TRUTH_RE =
+  // Pola pernyataan kebenaran: `certify` (`certif\w*`), true, accurate, correct, truthful, genuine, authentic, `benar`, `akurat`, `jujur`, `keaslian`, `sesuai fakta`, "best of my knowledge", "under penalty".
   /\b(?:certif\w*|true|accurate|correct|truthful|genuine|authentic|benar|akurat|jujur|keaslian|sesuai\s+fakta|best\s+of\s+my\s+knowledge|under\s+penalty)\b/
 
 /**
@@ -140,6 +152,7 @@ const TERMS_RE = /\b(?:terms|conditions|syarat|ketentuan|user\s+agreement|code\s
  * SENSITIVE_RE: pola data sensitif (pengecualian): sensitive, special categor*, biometric, health, medical, ethnic*, racial, religio*, political, criminal, background check, sensitif, kesehatan, agama, etnis, pidana. `\w*` pada akhir kata berarti "huruf apa saja sesudahnya".
  */
 const SENSITIVE_RE =
+  // Pola data sensitif: sensitive, special category, biometric, health, medical, ethnic, racial, religion, political, criminal, background check, `sensitif`, `kesehatan`, `agama`, `etnis`, `pidana`.
   /\b(?:sensitive|special\s+categor\w*|biometric|health|medical|ethnic\w*|racial|religio\w*|political|criminal|background\s+checks?|sensitif|kesehatan|agama|etnis|pidana)\b/
 
 /**
@@ -165,17 +178,24 @@ const SENSITIVE_RE =
 export function dataProcessingConsentVerdict(text: unknown): DataConsentVerdict {
   // `t` = teks sudah dinormalkan (huruf kecil, spasi tunggal). Semua `.test(t)` di bawah memakai `t`.
   const t = norm(text)
+  // Teks kosong sesudah dinormalkan: bukan persetujuan data, jangan dicentang. `!t` benar untuk string kosong.
   if (!t) return { autoCheck: false, reason: 'not_data_consent' }
   // Pengecualian dulu: satu kata terlarang menggugurkan kotak, walau sisanya persetujuan data yang sah.
   // Rantai `if` berikut adalah daftar hitam: regex `.test(t)` mengembalikan true bila pola ditemukan di mana pun dalam teks (bukan harus seluruh teks).
   if (MARKETING_RE.test(t)) return { autoCheck: false, reason: 'marketing' }
+  // Cek "masa depan": menyimpan data untuk lowongan lain adalah keputusan pengguna, jadi tidak dicentang otomatis.
   if (FUTURE_USE_RE.test(t)) return { autoCheck: false, reason: 'future_use' }
+  // Cek "pihak ketiga": berbagi data ke pihak lain bukan persetujuan proses lamaran biasa.
   if (THIRD_PARTY_RE.test(t)) return { autoCheck: false, reason: 'third_party' }
+  // Cek "pernyataan kebenaran": pengguna sendiri yang menyatakan datanya benar, bukan Applify.
   if (TRUTH_RE.test(t)) return { autoCheck: false, reason: 'truth_declaration' }
+  // Cek "data sensitif": data seperti kesehatan atau agama hanya boleh disetujui pengguna.
   if (SENSITIVE_RE.test(t)) return { autoCheck: false, reason: 'sensitive' }
+  // Cek "syarat dan ketentuan": setuju pada syarat umum juga keputusan pengguna.
   if (TERMS_RE.test(t)) return { autoCheck: false, reason: 'terms' }
   // Daftar putih: sesudah semua pengecualian lewat, teks tetap harus menyebut dokumen privasi atau pemrosesan data pribadi. Kotak seperti "Saya setuju" saja (tanpa konteks data) tidak dicentang.
   if (!(PRIVACY_DOC_RE.test(t) || PROCESSING_RE.test(t))) return { autoCheck: false, reason: 'not_data_consent' }
+  // Lolos semua pengecualian dan cocok daftar putih: kotak ini persetujuan pemrosesan data biasa, aman dicentang otomatis.
   return { autoCheck: true }
 }
 
@@ -186,6 +206,7 @@ export function dataProcessingConsentVerdict(text: unknown): DataConsentVerdict 
  */
 /** Penanda pada aksi isian dan pada `autoConsents` hasil rencana: kartu Persetujuan menampilkan "dicentang otomatis: persetujuan pemrosesan data". */
 export const AUTO_CONSENT_KIND = 'data_processing' as const
+// Tipe `AutoConsentKind` diambil dari nilai konstanta di atas (`typeof`), jadi nilainya selalu `'data_processing'`; tidak perlu ditulis dua kali.
 export type AutoConsentKind = typeof AUTO_CONSENT_KIND
 
 /**
@@ -209,7 +230,9 @@ export type AutoConsentKind = typeof AUTO_CONSENT_KIND
  * Berkas ini disalin byte demi byte ke frontend (`src/lib/consentAutoCheck.ts`); tes penjaganya memeriksa kesamaannya.
  */
 const OPTION_YES_RE = /^(?:ya|iya|yes|y|ok|oke)\b|^(?:(?:saya|i|kami|we)\s+)?(?:setuju|menyetujui|agree|accept|menerima|bersedia|consent)\b/i
+// Pola jawaban menolak: tidak, bukan, belum, menolak, no, not, never, disagree, decline, don't, do not. Dipakai untuk membedakan pilihan "Ya" dari "Tidak" pada pasangan opsi.
 const OPTION_NEGATION_RE = /\b(?:tidak|tak|bukan|belum|jangan|menolak|no|not|never|disagree|decline|don'?t|do not)\b/i
+// `isYesOption`: sebuah pilihan dianggap "ya" bila diawali kata setuju (OPTION_YES_RE) dan tidak memuat kata penolakan. `o.trim()` membuang spasi tepi sebelum dites.
 const isYesOption = (o: string): boolean => OPTION_YES_RE.test(o.trim()) && !OPTION_NEGATION_RE.test(o)
 
 /**
@@ -234,6 +257,7 @@ export function isAutoCheckedConsentQuestion(question: unknown): boolean {
   if (!question || typeof question !== 'object') return false
   // Type assertion `as`: memperlakukan objek sebagai kamus kunci-string bernilai `unknown`, sehingga setiap kolom diperiksa tipenya sebelum dipakai.
   const q = question as Record<string, unknown>
+  // Dua syarat berhenti: alasan kartu bukan `consent`, atau kotak ini tidak wajib (`required === false`). Dalam kedua kasus bukan sasaran centang otomatis.
   if (q.reason !== 'consent' || q.required === false) return false
   // Ambil hanya opsi string tidak kosong. `(o): o is string =>` adalah type predicate: memberi tahu TypeScript bahwa elemen yang lolos filter bertipe string. `.map((o) => o.trim())` memangkas spasi.
   const options = Array.isArray(q.options) ? q.options.filter((o): o is string => typeof o === 'string' && o.trim() !== '').map((o) => o.trim()) : []
@@ -242,13 +266,17 @@ export function isAutoCheckedConsentQuestion(question: unknown): boolean {
   const yesNoPair = options.length === 2 && options.filter(isYesOption).length === 1
   // Cabang menurut jenis kontrol. radio: lolos bila satu pilihan saja atau sepasang ya/tidak. select: hanya sepasang ya/tidak. check: lolos. Selain itu false.
   if (q.kind === 'radio') {
+    // Jenis radio: hanya satu pilihan (satu kotak setuju) atau pasangan ya/tidak yang boleh lolos; selain itu tolak.
     if (options.length !== 1 && !yesNoPair) return false
-  } else if (q.kind === 'select') {
+  } else if (q.kind === 'select') { // Jenis select (dropdown): hanya boleh lolos bila berupa pasangan ya/tidak.
+    // Dropdown yang bukan pasangan ya/tidak ditolak, karena pilihan lain tidak bisa ditebak aman atau tidak.
     if (!yesNoPair) return false
-  } else if (q.kind !== 'check') {
+  } else if (q.kind !== 'check') { // Selain radio dan select, hanya jenis `check` (kotak centang) yang boleh diteruskan.
+    // Jenis kontrol lain (teks, textarea, dan sebagainya) tidak pernah dicentang otomatis.
     return false
   }
   // Gabungkan label, konteks, dan seluruh opsi dengan spasi (spread `...options` menyisipkan elemen opsi satu per satu). `filter` membuang nilai bukan string atau kosong.
   const text = [q.label, q.context, ...options].filter((t) => typeof t === 'string' && t !== '').join(' ')
+  // Putusan akhir: serahkan teks gabungan ke `dataProcessingConsentVerdict` dan kembalikan `autoCheck`-nya (true = boleh dicentang otomatis).
   return dataProcessingConsentVerdict(text).autoCheck
 }

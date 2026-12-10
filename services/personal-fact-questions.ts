@@ -83,15 +83,15 @@
  *   - demographics: jenis kelamin, ras, agama, status pernikahan, disabilitas, dan sejenisnya.
  */
 export type PersonalFactCategory =
-  | 'citizenship'
-  | 'work_authorization'
-  | 'sponsorship'
-  | 'government_relative'
-  | 'prior_employment'
-  | 'job_source'
-  | 'internship_availability'
-  | 'criminal_record'
-  | 'demographics'
+  | 'citizenship' // kewarganegaraan atau kebangsaan
+  | 'work_authorization' // izin kerja atau visa kerja
+  | 'sponsorship' // butuh sponsor visa atau tidak
+  | 'government_relative' // hubungan keluarga dengan pejabat atau pegawai pemerintah
+  | 'prior_employment' // pernah bekerja, magang, atau melamar di perusahaan ini
+  | 'job_source' // dari mana pelamar tahu lowongan
+  | 'internship_availability' // kesanggupan durasi, jadwal, atau tanggal mulai magang
+  | 'criminal_record' // catatan kriminal atau riwayat hukum
+  | 'demographics' // data demografis (gender, agama, suku, dan sebagainya)
 
 /**
  * NEEDS_CHECK_LABEL: teks label "Perlu dicek" untuk jawaban yang harus diperiksa atau diisi sendiri oleh pengguna.
@@ -109,15 +109,15 @@ export const NEEDS_CHECK_LABEL = 'Perlu dicek'
  */
 /** Penjelasan ke pengguna, per kelas. */
 export const PERSONAL_FACT_REASON: Record<PersonalFactCategory, string> = {
-  citizenship: 'Kewarganegaraan hanya kamu yang tahu.',
-  work_authorization: 'Izin kerja atau visa hanya kamu yang tahu.',
-  sponsorship: 'Kebutuhan sponsor visa hanya kamu yang tahu.',
-  government_relative: 'Hubungan dengan pejabat atau pegawai pemerintah hanya kamu yang tahu.',
-  prior_employment: 'Riwayat bekerja di perusahaan ini hanya kamu yang tahu.',
-  job_source: 'Dari mana kamu menemukan lowongan ini hanya kamu yang tahu.',
-  internship_availability: 'Kesanggupan mengikuti durasi dan jadwal ini hanya kamu yang bisa memastikan.',
-  criminal_record: 'Riwayat hukum hanya kamu yang tahu.',
-  demographics: 'Data demografis bersifat pribadi dan boleh tidak dijawab.',
+  citizenship: 'Kewarganegaraan hanya kamu yang tahu.', // pesan untuk pertanyaan kewarganegaraan
+  work_authorization: 'Izin kerja atau visa hanya kamu yang tahu.', // pesan untuk pertanyaan izin kerja atau visa
+  sponsorship: 'Kebutuhan sponsor visa hanya kamu yang tahu.', // pesan untuk pertanyaan sponsor visa
+  government_relative: 'Hubungan dengan pejabat atau pegawai pemerintah hanya kamu yang tahu.', // pesan untuk pertanyaan hubungan dengan pejabat
+  prior_employment: 'Riwayat bekerja di perusahaan ini hanya kamu yang tahu.', // pesan untuk pertanyaan riwayat bekerja di perusahaan
+  job_source: 'Dari mana kamu menemukan lowongan ini hanya kamu yang tahu.', // pesan untuk pertanyaan sumber informasi lowongan
+  internship_availability: 'Kesanggupan mengikuti durasi dan jadwal ini hanya kamu yang bisa memastikan.', // pesan untuk pertanyaan kesanggupan durasi dan jadwal
+  criminal_record: 'Riwayat hukum hanya kamu yang tahu.', // pesan untuk pertanyaan riwayat hukum
+  demographics: 'Data demografis bersifat pribadi dan boleh tidak dijawab.', // pesan untuk pertanyaan demografis (boleh tidak dijawab)
 }
 
 /**
@@ -141,37 +141,54 @@ export const PERSONAL_FACT_REASON: Record<PersonalFactCategory, string> = {
  * Kalau diubah: menambah kata ke satu regex memperluas pertanyaan yang diblokir dari AI (aman tetapi lebih banyak kartu "Perlu dicek"); pola yang terlalu longgar (mis. kata "sex" tanpa batas kata) menahan pertanyaan biasa. Mengubah urutan baris mengubah kelas yang dilaporkan untuk label yang cocok dengan dua pola. Tes personal-fact-questions di backend dan worker memuat contoh label yang harus dikenali dan yang tidak.
  */
 const RULES: Array<[PersonalFactCategory, RegExp]> = [
+  // Aturan 1, `sponsorship`: pasangan `[kelas, regex]` dalam satu baris. Regex: "require/need ... sponsor", kata sponsorship, "sponsor (a) visa", "memerlukan sponsor", "butuh sponsor". Aturan dicoba dari atas ke bawah dan yang pertama cocok menang, jadi kalimat "sponsor visa" dikenali sebagai `sponsorship` lebih dulu daripada `work_authorization` (yang juga memuat kata visa).
   ['sponsorship', /\b(?:require|need|needs)\b[^?]{0,40}\bsponsor\w*|\bsponsorship\b|\bsponsor(?:ing)?\s+(?:a\s+)?visa|sponsor visa|sponsorship visa|memerlukan sponsor|butuh sponsor/i],
+  // Aturan 2: pasangan `[kelas, regex]` untuk izin kerja.
   [
-    'work_authorization',
+    'work_authorization', // kelas hasil: work_authorization
+    // Regex: authorized/eligible/permitted/allowed/right to work, work authorization/permit/eligibility, kata visa, "izin kerja/bekerja", kitas, kitap, immigration, izin tinggal. Flag `i` = huruf besar kecil tidak dibedakan.
     /\b(?:legally\s+)?(?:authori[sz]ed|eligible|permitted|allowed|right)\s+to\s+work|work\s+(?:authori[sz]ation|permit|eligibility)|\bvisa\b|\bright to work\b|izin\s+(?:kerja|bekerja)|surat izin kerja|\bkitas\b|\bkitap\b|\bimmigration\b|izin tinggal/i,
   ],
+  // Aturan 3: pasangan untuk kewarganegaraan.
   [
-    'citizenship',
+    'citizenship', // kelas hasil: citizenship
+    // Regex: citizen/citizenship, nationality, "national of", warga negara, kewarganegaraan, kebangsaan, passport, paspor.
     /\bcitizen(?:ship)?\b|\bnationality\b|\bnational of\b|warga\s*negara|kewarganegaraan|kebangsaan|\bpassport\b|\bpaspor\b/i,
   ],
+  // Aturan 4: pasangan untuk hubungan dengan pejabat.
   [
-    'government_relative',
+    'government_relative', // kelas hasil: government_relative
+    // Regex: kerabat/keluarga/pasangan (relative, family member, spouse) yang disebut bersama pejabat, pegawai negeri, ASN, PNS, BUMN, TNI, Polri, atau pemerintah (urutan kata dua arah); juga "conflict of interest", "politically exposed", "hubungan keluarga".
     /\b(?:relative|relatives|family member|family members|spouse|immediate family)\b[^?]{0,80}\b(?:government|public official|official|politician|civil servant|state[- ]owned|soe|military|police)|\b(?:government|public|political)\b[^?]{0,40}\b(?:official|employee|servant|officer)\b[^?]{0,60}\b(?:relative|related|family)|\bconflict of interest\b|\bpolitically exposed\b|kerabat|saudara[^?]{0,60}\b(?:pejabat|pegawai negeri|asn|pns|bumn|tni|polri|pemerintah)|keluarga[^?]{0,60}\b(?:pejabat|pegawai negeri|asn|pns|bumn|tni|polri|pemerintah)|hubungan keluarga/i,
   ],
+  // Aturan 5: pasangan untuk riwayat bekerja di perusahaan.
   [
-    'prior_employment',
+    'prior_employment', // kelas hasil: prior_employment
+    // Regex: previously/ever/before/formerly + worked/employed/interned/applied + for/at/with/here/us/this; "current or former employee", "past employee", "have you ever worked/applied"; bentuk Indonesia ("pernah bekerja/magang/melamar", "karyawan sebelumnya/lama", "mantan karyawan").
     /\b(?:previously|ever|before|formerly)\b[^?]{0,40}\b(?:work(?:ed)?|employ(?:ed|ment)|intern(?:ed)?|appl(?:y|ied))\b[^?]{0,40}\b(?:for|at|with|here|company|us|this)\b|\bcurrent(?:ly)? (?:or former )?employee\b|\bformer employee\b|\bpast employee\b|\bhave you (?:ever )?(?:worked|applied)\b|pernah\s+(?:bekerja|magang|melamar|bekerja sama)|karyawan\s+(?:saat ini|sebelumnya|lama)|mantan karyawan/i,
   ],
+  // Aturan 6: pasangan untuk sumber informasi lowongan.
   [
-    'job_source',
+    'job_source', // kelas hasil: job_source
+    // Regex: "how did you hear/find/learn/come across", "where did you hear/find/see", "source of application/referral", "heard about", "referred/referral by/from", serta bentuk Indonesia ("tahu lowongan", "dari mana ... lowongan", "sumber informasi/lowongan").
     /\bhow did you (?:hear|find|learn|come across)\b|\bwhere did you (?:hear|find|see)\b|\bsource of (?:application|referral)\b|\bhow (?:you )?heard about\b|\breferr(?:ed|al)\b[^?]{0,30}\b(?:by|from|source)\b|\bhear(?:d)? about (?:this|us|the)\b|tahu\s+(?:lowongan|informasi|info)|mengetahui\s+(?:lowongan|informasi)|dari mana[^?]{0,40}(?:lowongan|informasi|info|mengetahui|tahu)|sumber\s+(?:informasi|lowongan)/i,
   ],
+  // Aturan 7: pasangan untuk kesanggupan magang.
   [
-    'internship_availability',
+    'internship_availability', // kelas hasil: internship_availability
+    // Regex: available/able/commit/"can you" + internship/weeks/months/duration/full-time/start date/semester; "internship duration/dates/schedule"; "start date", "notice period", "earliest start", "willing to relocate"; bentuk Indonesia (sanggup, bersedia + magang/durasi/relokasi, durasi magang, periode magang, tanggal mulai, masa pemberitahuan).
     /\b(?:available|availability|able|commit|committed|commitment|can you)\b[^?]{0,80}\b(?:internship|intern|weeks?|months?|duration|full[- ]time|start date|summer|semester|period)\b|\binternship\b[^?]{0,60}\b(?:duration|period|dates|schedule|weeks?|months?)\b|\bstart date\b|\bnotice period\b|\bearliest\b[^?]{0,20}\bstart\b|\bwilling to relocate\b|\bsanggup\b|\bbersedia\b[^?]{0,80}\b(?:magang|durasi|bulan|minggu|penuh waktu|full[- ]time|ditempatkan|relokasi|pindah)\b|\bdurasi magang\b|\bperiode magang\b|\btanggal mulai\b|\bmasa pemberitahuan\b/i,
   ],
+  // Aturan 8: pasangan untuk catatan kriminal.
   [
-    'criminal_record',
+    'criminal_record', // kelas hasil: criminal_record
+    // Regex: criminal, convicted/conviction, felony, background check, "catatan kriminal", SKCK, "pernah dihukum", terpidana.
     /\bcriminal\b|\bconvict(?:ed|ion)\b|\bfelony\b|\bbackground check\b|catatan kriminal|\bskck\b|pernah dihukum|terpidana/i,
   ],
+  // Aturan 9: pasangan untuk data demografis; aturan terakhir yang dicoba.
   [
-    'demographics',
+    'demographics', // kelas hasil: demographics
+    // Regex: gender, sex, race, ethnicity, veteran, disability, religion, sexual orientation, marital status, pronouns, "jenis kelamin", suku, agama, status pernikahan/perkawinan, disabilitas, difabel.
     /\b(?:gender|sex|race|ethnicity|ethnic|veteran|disability|disabled|religion|sexual orientation|marital status|pronouns?)\b|jenis kelamin|\bsuku\b|\bagama\b|status pernikahan|status perkawinan|disabilitas|difabel/i,
   ],
 ]
@@ -200,10 +217,13 @@ export function personalFactCategory(label: unknown, options?: unknown): Persona
   const parts = [typeof label === 'string' ? label : '']
   // Dua `if` dan satu `for` tanpa kurung kurawal: bila `options` larik, lewati tiap elemen dan masukkan hanya yang string.
   if (Array.isArray(options)) for (const o of options) if (typeof o === 'string') parts.push(o)
+  // Gabungkan label dan semua pilihan menjadi satu teks (`join(' ')`), ratakan spasi ganda (`\s+` jadi satu spasi), lalu pangkas tepinya (`trim`).
   const haystack = parts.join(' ').replace(/\s+/g, ' ').trim()
+  // Teks kosong: tidak ada yang bisa diklasifikasi, kembalikan null (artinya AI boleh menjawab).
   if (!haystack) return null
   // Destructuring pasangan `[category, re]` dari tiap elemen RULES. Karena `return` di dalam loop, kelas pertama yang cocok langsung dikembalikan; urutan RULES menentukan pemenang.
   for (const [category, re] of RULES) if (re.test(haystack)) return category
+  // Tidak ada regex yang cocok: null.
   return null
 }
 
@@ -211,7 +231,9 @@ export function personalFactCategory(label: unknown, options?: unknown): Persona
  * QuestionLike: bentuk minimal sebuah pertanyaan yang bisa diperiksa: punya `label` dan `options` opsional (`unknown`, karena asalnya data formulir). Objek pertanyaan sungguhan boleh punya kolom lain; `splitPersonalFactQuestions` mengembalikannya utuh.
  */
 export interface QuestionLike {
+  // Teks label pertanyaan; `unknown` karena datang dari ekstraksi halaman dan tidak dijamin string.
   label?: unknown
+  // Pilihan jawaban (radio, dropdown); `unknown` karena bisa tidak ada atau bukan larik string.
   options?: unknown
 }
 
@@ -238,15 +260,23 @@ export interface QuestionLike {
  * "Perlu dicek". Pertanyaan lain tidak ikut.
  */
 export function splitPersonalFactQuestions<T extends QuestionLike>(
+  // Daftar pertanyaan yang akan dipilah (`readonly`: fungsi tidak mengubah daftarnya).
   questions: readonly T[],
+// Hasil: `answerable` (boleh dijawab AI) dan `needsUser` (hanya pengguna; tiap elemen membawa pertanyaan, kelas, dan alasan).
 ): { answerable: T[]; needsUser: Array<{ question: T; category: PersonalFactCategory; reason: string }> } {
+  // Wadah pertanyaan yang boleh dijawab AI, awalnya kosong.
   const answerable: T[] = []
+  // Wadah pertanyaan yang hanya boleh dijawab pengguna, beserta kelas dan alasan.
   const needsUser: Array<{ question: T; category: PersonalFactCategory; reason: string }> = []
+  // Periksa setiap pertanyaan satu per satu.
   for (const q of questions) {
     // `q?.label`: optional chaining; bila elemen `q` sendiri null atau undefined, hasilnya undefined dan tidak melempar galat.
     const category = personalFactCategory(q?.label, q?.options)
+    // Kalau terklasifikasi (kelasnya tidak null), masukkan ke `needsUser` dengan alasan dari `PERSONAL_FACT_REASON`.
     if (category) needsUser.push({ question: q, category, reason: PERSONAL_FACT_REASON[category] })
+    // Kalau tidak, pertanyaan boleh dijawab AI: masukkan ke `answerable`.
     else answerable.push(q)
   }
+  // Kembalikan kedua daftar sekaligus sebagai satu objek.
   return { answerable, needsUser }
 }

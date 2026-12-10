@@ -81,68 +81,68 @@ export const UNCONFIRMED_DEFAULT_CONFIDENCE = 0.6
  * Indonesia dan singkatannya. Sengaja tanpa nama yang juga nama kota atau negara bagian ("Georgia", "Jordan").
  */
 const COUNTRY_NAMES: Array<[string, ...string[]]> = [
-  ['Indonesia', 'republik indonesia', 'republic of indonesia'],
-  ['Malaysia'],
-  ['Singapore', 'singapura'],
-  ['Thailand'],
-  ['Vietnam', 'viet nam'],
-  ['Philippines', 'the philippines', 'filipina'],
-  ['Brunei', 'brunei darussalam'],
-  ['Cambodia', 'kamboja'],
-  ['Laos'],
-  ['Myanmar', 'burma'],
-  ['Timor-Leste', 'timor leste', 'east timor', 'timor timur'],
-  ['India'],
-  ['Pakistan'],
-  ['Bangladesh'],
-  ['Sri Lanka'],
-  ['Japan', 'jepang'],
-  ['South Korea', 'korea selatan', 'republic of korea'],
-  ['China', 'tiongkok', 'cina', "people's republic of china"],
-  ['Hong Kong'],
-  ['Taiwan'],
-  ['Australia'],
-  ['New Zealand', 'selandia baru'],
-  ['United States', 'united states of america', 'usa', 'u.s.a.', 'us', 'u.s.', 'amerika serikat'],
-  ['Canada', 'kanada'],
-  ['Mexico', 'meksiko'],
-  ['Brazil', 'brasil'],
-  ['Argentina'],
-  ['Chile'],
-  ['Colombia', 'kolombia'],
-  ['Peru'],
-  ['United Kingdom', 'uk', 'u.k.', 'great britain', 'britania raya', 'inggris'],
-  ['Ireland', 'irlandia'],
-  ['France', 'prancis'],
-  ['Germany', 'jerman', 'deutschland'],
-  ['Netherlands', 'the netherlands', 'belanda'],
-  ['Belgium', 'belgia'],
-  ['Luxembourg', 'luksemburg'],
-  ['Spain', 'spanyol'],
-  ['Portugal'],
-  ['Italy', 'italia'],
-  ['Switzerland', 'swiss'],
-  ['Austria'],
-  ['Sweden', 'swedia'],
-  ['Norway', 'norwegia'],
-  ['Denmark'],
-  ['Finland', 'finlandia'],
-  ['Poland', 'polandia'],
-  ['Czech Republic', 'czechia', 'republik ceko', 'ceko'],
-  ['Hungary', 'hongaria'],
-  ['Romania', 'rumania'],
-  ['Greece', 'yunani'],
-  ['Turkey', 'turkiye', 'turki'],
-  ['Russia', 'rusia'],
-  ['Ukraine', 'ukraina'],
-  ['Israel'],
-  ['United Arab Emirates', 'uae', 'u.a.e.', 'uni emirat arab'],
-  ['Saudi Arabia', 'arab saudi'],
-  ['Qatar'],
-  ['Egypt', 'mesir'],
-  ['South Africa', 'afrika selatan'],
-  ['Nigeria'],
-  ['Kenya'],
+  ['Indonesia', 'republik indonesia', 'republic of indonesia'], // nama kanonik Indonesia dan dua nama resmi
+  ['Malaysia'], // Malaysia, tanpa alias
+  ['Singapore', 'singapura'], // Singapore dan alias Indonesia singapura
+  ['Thailand'], // Thailand
+  ['Vietnam', 'viet nam'], // Vietnam dan penulisan dua kata
+  ['Philippines', 'the philippines', 'filipina'], // Philippines, bentuk "the", dan alias filipina
+  ['Brunei', 'brunei darussalam'], // Brunei dan nama resmi
+  ['Cambodia', 'kamboja'], // Cambodia dan alias kamboja
+  ['Laos'], // Laos
+  ['Myanmar', 'burma'], // Myanmar dan nama lama Burma
+  ['Timor-Leste', 'timor leste', 'east timor', 'timor timur'], // Timor-Leste dan berbagai penulisannya
+  ['India'], // India
+  ['Pakistan'], // Pakistan
+  ['Bangladesh'], // Bangladesh
+  ['Sri Lanka'], // Sri Lanka
+  ['Japan', 'jepang'], // Japan dan alias jepang
+  ['South Korea', 'korea selatan', 'republic of korea'], // South Korea, alias Indonesia, dan nama resmi
+  ['China', 'tiongkok', 'cina', "people's republic of china"], // China, tiongkok, cina, dan nama resmi
+  ['Hong Kong'], // Hong Kong
+  ['Taiwan'], // Taiwan
+  ['Australia'], // Australia
+  ['New Zealand', 'selandia baru'], // New Zealand dan alias selandia baru
+  ['United States', 'united states of america', 'usa', 'u.s.a.', 'us', 'u.s.', 'amerika serikat'], // United States dengan singkatan usa, us, dan alias amerika serikat
+  ['Canada', 'kanada'], // Canada dan alias kanada
+  ['Mexico', 'meksiko'], // Mexico dan alias meksiko
+  ['Brazil', 'brasil'], // Brazil dan alias brasil
+  ['Argentina'], // Argentina
+  ['Chile'], // Chile
+  ['Colombia', 'kolombia'], // Colombia dan alias kolombia
+  ['Peru'], // Peru
+  ['United Kingdom', 'uk', 'u.k.', 'great britain', 'britania raya', 'inggris'], // United Kingdom dengan singkatan uk, great britain, britania raya, dan inggris
+  ['Ireland', 'irlandia'], // Ireland dan alias irlandia
+  ['France', 'prancis'], // France dan alias prancis
+  ['Germany', 'jerman', 'deutschland'], // Germany, jerman, dan deutschland
+  ['Netherlands', 'the netherlands', 'belanda'], // Netherlands, bentuk "the", dan alias belanda
+  ['Belgium', 'belgia'], // Belgium dan alias belgia
+  ['Luxembourg', 'luksemburg'], // Luxembourg dan alias luksemburg
+  ['Spain', 'spanyol'], // Spain dan alias spanyol
+  ['Portugal'], // Portugal
+  ['Italy', 'italia'], // Italy dan alias italia
+  ['Switzerland', 'swiss'], // Switzerland dan alias swiss
+  ['Austria'], // Austria
+  ['Sweden', 'swedia'], // Sweden dan alias swedia
+  ['Norway', 'norwegia'], // Norway dan alias norwegia
+  ['Denmark'], // Denmark
+  ['Finland', 'finlandia'], // Finland dan alias finlandia
+  ['Poland', 'polandia'], // Poland dan alias polandia
+  ['Czech Republic', 'czechia', 'republik ceko', 'ceko'], // Czech Republic, czechia, dan alias Indonesia
+  ['Hungary', 'hongaria'], // Hungary dan alias hongaria
+  ['Romania', 'rumania'], // Romania dan alias rumania
+  ['Greece', 'yunani'], // Greece dan alias yunani
+  ['Turkey', 'turkiye', 'turki'], // Turkey, turkiye, dan turki
+  ['Russia', 'rusia'], // Russia dan alias rusia
+  ['Ukraine', 'ukraina'], // Ukraine dan alias ukraina
+  ['Israel'], // Israel
+  ['United Arab Emirates', 'uae', 'u.a.e.', 'uni emirat arab'], // United Arab Emirates dengan singkatan uae dan alias Indonesia
+  ['Saudi Arabia', 'arab saudi'], // Saudi Arabia dan alias arab saudi
+  ['Qatar'], // Qatar
+  ['Egypt', 'mesir'], // Egypt dan alias mesir
+  ['South Africa', 'afrika selatan'], // South Africa dan alias afrika selatan
+  ['Nigeria'], // Nigeria
+  ['Kenya'], // Kenya
 ]
 
 /**
@@ -151,11 +151,17 @@ const COUNTRY_NAMES: Array<[string, ...string[]]> = [
  * Langkah: `normalize('NFD')` menguraikan huruf beraksen menjadi huruf dasar + tanda aksen terpisah; `replace(/[...]/g, '')` membuang tanda aksen itu (rentang Unicode U+0300 sampai U+036F, "combining diacritical marks"), sehingga "Türkiye" menjadi "turkiye"; `toLowerCase()`; spasi berulang menjadi satu; `trim()`.
  */
 const normalizeName = (s: string): string =>
+  // Mulai dari teks `s`.
   s
+    // `normalize('NFD')` memecah huruf beraksen menjadi huruf dasar plus tanda aksen terpisah.
     .normalize('NFD')
+    // Buang tanda aksen (rentang karakter gabung Unicode) sehingga "Türkiye" menjadi "Turkiye".
     .replace(/[̀-ͯ]/g, '')
+    // Ubah ke huruf kecil.
     .toLowerCase()
+    // Ratakan spasi ganda menjadi satu spasi.
     .replace(/\s+/g, ' ')
+    // Buang spasi di tepi.
     .trim()
 
 /**
@@ -164,6 +170,7 @@ const normalizeName = (s: string): string =>
 const COUNTRY_BY_NAME: Map<string, string> = new Map()
 // Membangun kamus pencarian: tiap nama (kanonik dan alias, sudah dinormalkan) dipetakan ke nama kanoniknya. Destructuring `[canonical, ...aliases]` memisahkan elemen pertama dari sisanya (rest).
 for (const [canonical, ...aliases] of COUNTRY_NAMES) {
+  // Untuk tiap nama (nama kanonik dan semua aliasnya), simpan ke kamus dengan kunci nama yang sudah dinormalkan dan nilai nama kanonik; jadi pencarian alias apa pun menghasilkan nama kanonik.
   for (const name of [canonical, ...aliases]) COUNTRY_BY_NAME.set(normalizeName(name), canonical)
 }
 
@@ -182,52 +189,52 @@ for (const [canonical, ...aliases] of COUNTRY_NAMES) {
 const INDONESIA_PLACES: string[] = [
   // Sumatera
   'Aceh', 'Nanggroe Aceh Darussalam', 'Daerah Istimewa Aceh', 'Banda Aceh',
-  'Sumatera Utara', 'Sumatra Utara', 'North Sumatra', 'North Sumatera', 'Sumut', 'Medan',
-  'Sumatera Barat', 'Sumatra Barat', 'West Sumatra', 'West Sumatera', 'Sumbar', 'Padang',
-  'Riau', 'Pekanbaru',
-  'Kepulauan Riau', 'Riau Islands', 'Kepri', 'Tanjung Pinang', 'Tanjungpinang', 'Batam',
-  'Jambi',
-  'Sumatera Selatan', 'Sumatra Selatan', 'South Sumatra', 'South Sumatera', 'Sumsel', 'Palembang',
-  'Kepulauan Bangka Belitung', 'Bangka Belitung', 'Bangka Belitung Islands', 'Babel', 'Pangkal Pinang', 'Pangkalpinang',
-  'Bengkulu',
-  'Lampung', 'Bandar Lampung',
+  'Sumatera Utara', 'Sumatra Utara', 'North Sumatra', 'North Sumatera', 'Sumut', 'Medan', // Sumatera Utara: nama provinsi, ejaan lain, singkatan, ibu kota Medan
+  'Sumatera Barat', 'Sumatra Barat', 'West Sumatra', 'West Sumatera', 'Sumbar', 'Padang', // Sumatera Barat: provinsi, ejaan lain, singkatan, ibu kota Padang
+  'Riau', 'Pekanbaru', // Riau dan ibu kota Pekanbaru
+  'Kepulauan Riau', 'Riau Islands', 'Kepri', 'Tanjung Pinang', 'Tanjungpinang', 'Batam', // Kepulauan Riau: provinsi, ejaan Inggris, singkatan, kota Tanjung Pinang dan Batam
+  'Jambi', // Jambi
+  'Sumatera Selatan', 'Sumatra Selatan', 'South Sumatra', 'South Sumatera', 'Sumsel', 'Palembang', // Sumatera Selatan: provinsi, ejaan lain, singkatan, ibu kota Palembang
+  'Kepulauan Bangka Belitung', 'Bangka Belitung', 'Bangka Belitung Islands', 'Babel', 'Pangkal Pinang', 'Pangkalpinang', // Kepulauan Bangka Belitung: provinsi, ejaan lain, singkatan, ibu kota Pangkal Pinang
+  'Bengkulu', // Bengkulu
+  'Lampung', 'Bandar Lampung', // Lampung dan ibu kota Bandar Lampung
   // Jawa
   'DKI Jakarta', 'DKI', 'DKJ', 'Daerah Khusus Jakarta', 'Daerah Khusus Ibukota Jakarta', 'Daerah Khusus Ibu Kota Jakarta',
-  'Special Capital Region of Jakarta', 'Jakarta Capital Region', 'Jakarta', 'Jakarta Raya', 'Jabodetabek',
-  'Jakarta Pusat', 'Jakarta Selatan', 'Jakarta Barat', 'Jakarta Timur', 'Jakarta Utara',
-  'Central Jakarta', 'South Jakarta', 'West Jakarta', 'East Jakarta', 'North Jakarta',
-  'Jawa Barat', 'West Java', 'Jabar', 'Bandung', 'Bekasi', 'Depok', 'Bogor', 'Cirebon', 'Karawang',
-  'Banten', 'Serang', 'Tangerang', 'Tangerang Selatan', 'South Tangerang',
-  'Jawa Tengah', 'Central Java', 'Jateng', 'Semarang', 'Surakarta', 'Solo',
-  'Daerah Istimewa Yogyakarta', 'DI Yogyakarta', 'DIY', 'Special Region of Yogyakarta', 'Yogyakarta Special Region',
-  'Yogyakarta', 'Yogya', 'Jogja', 'Jogjakarta', 'Sleman', 'Bantul', 'Gunungkidul', 'Gunung Kidul', 'Kulon Progo',
-  'Jawa Timur', 'East Java', 'Jatim', 'Surabaya', 'Malang',
+  'Special Capital Region of Jakarta', 'Jakarta Capital Region', 'Jakarta', 'Jakarta Raya', 'Jabodetabek', // Jakarta: nama resmi Inggris, nama umum, dan Jabodetabek
+  'Jakarta Pusat', 'Jakarta Selatan', 'Jakarta Barat', 'Jakarta Timur', 'Jakarta Utara', // Lima wilayah administrasi Jakarta (nama Indonesia)
+  'Central Jakarta', 'South Jakarta', 'West Jakarta', 'East Jakarta', 'North Jakarta', // Lima wilayah administrasi Jakarta (nama Inggris)
+  'Jawa Barat', 'West Java', 'Jabar', 'Bandung', 'Bekasi', 'Depok', 'Bogor', 'Cirebon', 'Karawang', // Jawa Barat: provinsi, ejaan Inggris, singkatan, dan kota-kota besarnya
+  'Banten', 'Serang', 'Tangerang', 'Tangerang Selatan', 'South Tangerang', // Banten: provinsi dan kota Serang, Tangerang, Tangerang Selatan
+  'Jawa Tengah', 'Central Java', 'Jateng', 'Semarang', 'Surakarta', 'Solo', // Jawa Tengah: provinsi, ejaan Inggris, singkatan, dan kota-kota besarnya
+  'Daerah Istimewa Yogyakarta', 'DI Yogyakarta', 'DIY', 'Special Region of Yogyakarta', 'Yogyakarta Special Region', // Daerah Istimewa Yogyakarta: nama resmi dan singkatan
+  'Yogyakarta', 'Yogya', 'Jogja', 'Jogjakarta', 'Sleman', 'Bantul', 'Gunungkidul', 'Gunung Kidul', 'Kulon Progo', // Yogyakarta: kota dan kabupaten (Sleman, Bantul, Gunungkidul, Kulon Progo) dengan variasi ejaan
+  'Jawa Timur', 'East Java', 'Jatim', 'Surabaya', 'Malang', // Jawa Timur: provinsi, ejaan Inggris, singkatan, Surabaya, Malang
   // Bali dan Nusa Tenggara
   'Bali', 'Denpasar',
-  'Nusa Tenggara Barat', 'West Nusa Tenggara', 'NTB', 'Mataram',
-  'Nusa Tenggara Timur', 'East Nusa Tenggara', 'NTT', 'Kupang',
+  'Nusa Tenggara Barat', 'West Nusa Tenggara', 'NTB', 'Mataram', // Nusa Tenggara Barat: provinsi, ejaan Inggris, singkatan, ibu kota Mataram
+  'Nusa Tenggara Timur', 'East Nusa Tenggara', 'NTT', 'Kupang', // Nusa Tenggara Timur: provinsi, ejaan Inggris, singkatan, ibu kota Kupang
   // Kalimantan
   'Kalimantan Barat', 'West Kalimantan', 'Kalbar', 'Pontianak',
-  'Kalimantan Tengah', 'Central Kalimantan', 'Kalteng', 'Palangka Raya', 'Palangkaraya',
-  'Kalimantan Selatan', 'South Kalimantan', 'Kalsel', 'Banjarmasin',
-  'Kalimantan Timur', 'East Kalimantan', 'Kaltim', 'Samarinda', 'Balikpapan',
-  'Kalimantan Utara', 'North Kalimantan', 'Kaltara', 'Tanjung Selor',
+  'Kalimantan Tengah', 'Central Kalimantan', 'Kalteng', 'Palangka Raya', 'Palangkaraya', // Kalimantan Tengah: provinsi, ejaan Inggris, singkatan, ibu kota Palangka Raya
+  'Kalimantan Selatan', 'South Kalimantan', 'Kalsel', 'Banjarmasin', // Kalimantan Selatan: provinsi, ejaan Inggris, singkatan, ibu kota Banjarmasin
+  'Kalimantan Timur', 'East Kalimantan', 'Kaltim', 'Samarinda', 'Balikpapan', // Kalimantan Timur: provinsi, ejaan Inggris, singkatan, kota Samarinda dan Balikpapan
+  'Kalimantan Utara', 'North Kalimantan', 'Kaltara', 'Tanjung Selor', // Kalimantan Utara: provinsi, ejaan Inggris, singkatan, ibu kota Tanjung Selor
   // Sulawesi
   'Sulawesi Utara', 'North Sulawesi', 'Sulut', 'Manado',
-  'Sulawesi Tengah', 'Central Sulawesi', 'Sulteng', 'Palu',
-  'Sulawesi Selatan', 'South Sulawesi', 'Sulsel', 'Makassar',
-  'Sulawesi Tenggara', 'Southeast Sulawesi', 'South East Sulawesi', 'Sultra', 'Kendari',
-  'Gorontalo',
-  'Sulawesi Barat', 'West Sulawesi', 'Sulbar', 'Mamuju',
+  'Sulawesi Tengah', 'Central Sulawesi', 'Sulteng', 'Palu', // Sulawesi Tengah: provinsi, ejaan Inggris, singkatan, ibu kota Palu
+  'Sulawesi Selatan', 'South Sulawesi', 'Sulsel', 'Makassar', // Sulawesi Selatan: provinsi, ejaan Inggris, singkatan, ibu kota Makassar
+  'Sulawesi Tenggara', 'Southeast Sulawesi', 'South East Sulawesi', 'Sultra', 'Kendari', // Sulawesi Tenggara: provinsi, ejaan Inggris, singkatan, ibu kota Kendari
+  'Gorontalo', // Gorontalo
+  'Sulawesi Barat', 'West Sulawesi', 'Sulbar', 'Mamuju', // Sulawesi Barat: provinsi, ejaan Inggris, singkatan, ibu kota Mamuju
   // Maluku dan Papua
   'Maluku', 'Moluccas', 'Ambon',
-  'Maluku Utara', 'North Maluku', 'Malut', 'Sofifi', 'Ternate',
-  'Papua', 'Jayapura',
-  'Papua Barat', 'West Papua', 'Manokwari',
-  'Papua Selatan', 'South Papua', 'Merauke',
-  'Papua Tengah', 'Central Papua', 'Nabire',
-  'Papua Pegunungan', 'Highland Papua', 'Mountain Papua', 'Wamena',
-  'Papua Barat Daya', 'Southwest Papua', 'South West Papua', 'Sorong',
+  'Maluku Utara', 'North Maluku', 'Malut', 'Sofifi', 'Ternate', // Maluku Utara: provinsi, ejaan Inggris, singkatan, kota Sofifi dan Ternate
+  'Papua', 'Jayapura', // Papua dan ibu kota Jayapura
+  'Papua Barat', 'West Papua', 'Manokwari', // Papua Barat dan ibu kota Manokwari
+  'Papua Selatan', 'South Papua', 'Merauke', // Papua Selatan dan ibu kota Merauke
+  'Papua Tengah', 'Central Papua', 'Nabire', // Papua Tengah dan ibu kota Nabire
+  'Papua Pegunungan', 'Highland Papua', 'Mountain Papua', 'Wamena', // Papua Pegunungan dan ibu kota Wamena
+  'Papua Barat Daya', 'Southwest Papua', 'South West Papua', 'Sorong', // Papua Barat Daya dan kota Sorong
 ]
 
 /**
@@ -248,6 +255,7 @@ const INDONESIA_PLACE_SET: Set<string> = new Set(INDONESIA_PLACES.map(normalizeP
  */
 /** Awalan dan akhiran yang sering menempel di nama tempat: "Kota Bandung", "Greater Jakarta Area", "Yogyakarta City". */
 const PLACE_PREFIX = /^(?:kota|kabupaten|kab|provinsi|prov|greater|city of|province of)\s+/
+// Akhiran yang sering menempel: "metropolitan area", "area", "province", "city", "regency"; dibuang sebelum pencocokan ulang.
 const PLACE_SUFFIX = /\s+(?:metropolitan area|area|province|city|regency)$/
 
 /**
@@ -261,7 +269,9 @@ const PLACE_SUFFIX = /\s+(?:metropolitan area|area|province|city|regency)$/
  * "Bali" atau "Solo" tidak ikut cocok di teks yang bukan tempat di Indonesia.
  */
 const INDONESIA_PLACE_WORDS: RegExp[] = [...INDONESIA_PLACE_SET]
+  // Hanya nama dengan panjang minimal 6 karakter (tanpa spasi) yang dipakai sebagai kata, agar nama pendek tidak cocok secara tidak sengaja di dalam kata lain.
   .filter((name) => name.replace(/\s/g, '').length >= 6)
+  // Ubah tiap nama menjadi regex: nama (karakter spesial di-escape) sebagai kata utuh, diapit awal teks atau spasi di kiri dan spasi atau akhir teks di kanan.
   .map((name) => new RegExp(`(?:^|\\s)${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$)`))
 
 /**
@@ -278,10 +288,15 @@ const INDONESIA_PLACE_WORDS: RegExp[] = [...INDONESIA_PLACE_SET]
  */
 /** True bila satu bagian lokasi adalah provinsi atau kota Indonesia yang dikenal. */
 const isIndonesiaPlace = (part: string): boolean => {
+  // Normalkan bagian lokasi (huruf kecil, tanpa aksen, tanpa titik).
   const name = normalizePlace(part)
+  // Cocok langsung dengan nama provinsi atau kota di himpunan: benar.
   if (INDONESIA_PLACE_SET.has(name)) return true
+  // Buang awalan "Kota", "Kabupaten", "Provinsi", dan sejenisnya serta akhiran "area", "city", dan sejenisnya, lalu pangkas.
   const bare = name.replace(PLACE_PREFIX, '').replace(PLACE_SUFFIX, '').trim()
+  // Bila nama berubah setelah dibuang dan hasilnya cocok dengan himpunan, benar.
   if (bare !== name && INDONESIA_PLACE_SET.has(bare)) return true
+  // Terakhir, cocokkan sebagai kata utuh di dalam teks dengan daftar regex nama panjang.
   return INDONESIA_PLACE_WORDS.some((re) => re.test(name))
 }
 
@@ -291,11 +306,17 @@ const isIndonesiaPlace = (part: string): boolean => {
  * Bila `location` bukan string: larik kosong. Selain itu `split(',')`, setiap bagian dipangkas (`trim`), dan bagian kosong dibuang (`filter(Boolean)`). "Sleman,  Yogyakarta, " menjadi ["Sleman", "Yogyakarta"].
  */
 const locationParts = (location: unknown): string[] =>
+  // Kondisi ternary: hanya bila lokasi berupa string.
   typeof location === 'string'
+    // Cabang benar: ambil string lokasi.
     ? location
+        // Pecah dengan koma menjadi bagian (mis. "Jakarta, Indonesia" menjadi dua bagian).
         .split(',')
+        // Pangkas spasi tiap bagian.
         .map((p) => p.trim())
+        // Buang bagian kosong (`filter(Boolean)`).
         .filter(Boolean)
+    // Cabang salah: bukan string, kembalikan larik kosong.
     : []
 
 /**
@@ -324,10 +345,13 @@ const locationParts = (location: unknown): string[] =>
  *      Yogyakarta", "Sleman, Yogyakarta") -> "Indonesia".
  */
 export function countryFromLocation(location: unknown): string | null {
+  // Pecah lokasi menjadi bagian.
   const parts = locationParts(location)
+  // Lokasi kosong: tidak ada negara, kembalikan null.
   if (parts.length === 0) return null
   // `parts[parts.length - 1]` = bagian terakhir. `Map.get` mengembalikan nama kanonik atau `undefined` bila bukan nama negara, sehingga `if (explicit)` hanya benar untuk nama negara yang dikenal.
   const explicit = COUNTRY_BY_NAME.get(normalizeName(parts[parts.length - 1]))
+  // Bagian terakhir adalah nama negara yang dikenal: kembalikan nama kanoniknya (mis. "Singapura" menjadi "Singapore").
   if (explicit) return explicit
   // Sampai sini bagian terakhir BUKAN negara. Bila bagian lain ternyata nama negara, lokasinya ambigu: null.
   if (parts.some((p) => COUNTRY_BY_NAME.has(normalizeName(p)))) return null
@@ -352,9 +376,13 @@ export function countryFromLocation(location: unknown): string | null {
  * dari Profil memang ditandai "sedang" supaya dicek.
  */
 export function cityFromLocation(location: unknown): string | null {
+  // Pecah lokasi menjadi bagian.
   const parts = locationParts(location)
+  // Lokasi kosong: tidak ada kota, null.
   if (parts.length === 0) return null
+  // Hanya satu bagian dan itu nama negara (mis. "Indonesia"): bukan kota, null.
   if (parts.length === 1 && COUNTRY_BY_NAME.has(normalizeName(parts[0]))) return null
+  // Kota = bagian pertama lokasi.
   return parts[0]
 }
 
@@ -377,8 +405,11 @@ export function cityFromLocation(location: unknown): string | null {
  * dikembalikan apa adanya; null hanya bila kosong.
  */
 export function searchableCityName(city: unknown): string | null {
+  // Mulai dari kota (string dipangkas; bila bukan string, kosong).
   let c = typeof city === 'string' ? city.trim() : ''
+  // Kosong: tidak ada nama yang bisa dicari, null.
   if (!c) return null
+  // Rantai pembersihan pada `c`:
   c = c
     // Regex 1: spasi opsional, lalu "&", "+", atau kata "dan"/"and" (`\b` batas kata), spasi opsional, lalu salah satu kata sekitarnya (sekitarnya, sekitar, surroundings, surrounding area(s), vicinity, environs), lalu `.*$` = sisa teks sampai akhir ikut dibuang. Flag `i` = tidak membedakan huruf besar kecil.
     .replace(/\s*(?:&|\+|\b(?:dan|and)\b)\s*(?:sekitarnya|sekitar|surroundings|surrounding areas?|vicinity|environs)\b.*$/i, '')
@@ -386,8 +417,11 @@ export function searchableCityName(city: unknown): string | null {
     .replace(/^greater\s+/i, '')
     // Membuang akhiran " area", " metropolitan area", atau " metro area" di akhir teks (`$`).
     .replace(/\s+(?:metropolitan|metro)?\s*area$/i, '')
+    // Ratakan spasi ganda.
     .replace(/\s+/g, ' ')
+    // Pangkas spasi tepi.
     .trim()
+  // Kembalikan nama bersih, atau null bila akhirnya kosong.
   return c || null
 }
 
@@ -407,5 +441,6 @@ export function searchableCityName(city: unknown): string | null {
  * bukan nilai bawaan ini: itu "belum diisi" dan ditangani pemanggil.
  */
 export function isUnconfirmedVisaDefault(value: unknown): boolean {
+  // Benar hanya bila `value` string yang setelah dipangkas persis "No" (N besar): nilai bawaan kolom di database production. Pilihan pengguna di Pengaturan Agen tersimpan huruf kecil ("no" atau "yes"), jadi perbandingan ini sengaja peka huruf besar kecil.
   return typeof value === 'string' && value.trim() === 'No'
 }

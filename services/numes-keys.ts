@@ -78,6 +78,7 @@ export const NUMES_COOLDOWN_RATE_MS = 60_000
 export const NUMES_COOLDOWN_AUTH_MS = 10 * 60_000
 // Dua batas untuk pendinginan yang diturunkan dari header Retry-After pada status 429: paling cepat 1 detik dan paling lama 5 menit, supaya nilai aneh dari server tidak membuat kunci dilewati terlalu singkat atau terlalu lama.
 const COOLDOWN_MIN_MS = 1_000
+// Batas atas pendinginan hasil Retry-After: 5 menit; header yang meminta menunggu lebih lama tetap dijepit ke angka ini.
 const COOLDOWN_MAX_MS = 5 * 60_000
 /** Batas waktu satu percobaan Numes (model gratis yang menjawab lambat tidak ditunggu lebih lama). Env NUMES_TIMEOUT_MS menimpanya. */
 // Kalau diubah: batas 12 detik per percobaan. Terlalu kecil membuat model gratis yang sedikit lambat selalu dianggap gagal; terlalu besar menghabiskan anggaran waktu permintaan. Env NUMES_TIMEOUT_MS menimpanya (dibaca oleh pemanggil, bukan di berkas ini).
@@ -115,16 +116,25 @@ type Env = Record<string, string | undefined>
  */
 /** Kunci platform dari env, urutan: NUMES_API_KEY, _2 sampai _5, lalu NUMES_API_KEYS. Tanpa duplikat, tanpa kosong. */
 export function parseNumesKeys(env: Env): string[] {
+  // Kandidat kunci mentah dari env. Tipe `string | undefined` karena variabel env yang tidak diisi bernilai undefined.
   const raw: Array<string | undefined> = [
+    // Lima slot kunci bernomor: NUMES_API_KEY, lalu NUMES_API_KEY_2 sampai NUMES_API_KEY_5. Hanya nama variabelnya yang tampak di sini, nilai kunci tidak pernah ditulis.
     env.NUMES_API_KEY, env.NUMES_API_KEY_2, env.NUMES_API_KEY_3, env.NUMES_API_KEY_4, env.NUMES_API_KEY_5,
   ]
+  // Bila ada env daftar `NUMES_API_KEYS` (kunci dipisah koma), pecah dengan `split(',')` lalu tambahkan semuanya ke kandidat (`...` = spread, meletakkan tiap elemen satu per satu).
   if (env.NUMES_API_KEYS) raw.push(...env.NUMES_API_KEYS.split(','))
+  // Hasil bersih, awalnya kosong.
   const out: string[] = []
+  // Telusuri kandidat sesuai urutan (slot bernomor dulu, baru daftar koma).
   for (const value of raw) {
+    // Kunci dipangkas dari spasi tepi; nilai kosong atau undefined menjadi string kosong.
     const key = (value ?? '').trim()
+    // Masukkan hanya bila tidak kosong dan belum ada di hasil (membuang duplikat).
     if (key && !out.includes(key)) out.push(key)
+    // Berhenti begitu sudah `MAX_NUMES_KEYS` (5) kunci terkumpul.
     if (out.length >= MAX_NUMES_KEYS) break
   }
+  // Kembalikan daftar kunci unik yang sudah dipangkas, paling banyak 5.
   return out
 }
 
@@ -151,9 +161,13 @@ export class NumesKeyPool {
    * Konstruktor: menerima daftar kunci dan jam (bawaan `() => Date.now()`), lalu menyiapkan semua kunci dalam keadaan siap (`coolUntil` berisi nol sebanyak kunci) dan peta pendinginan model kosong.
    */
   constructor(keys: readonly string[], clock: () => number = () => Date.now()) {
+    // Simpan daftar kunci di objek ini (tidak bisa diganti karena `readonly`).
     this.keys = keys
+    // Simpan fungsi jam (bawaan `Date.now()`, bisa disuntik oleh tes).
     this.clock = clock
+    // Siapkan satu slot pendinginan per kunci, semuanya 0 (artinya siap pakai).
     this.coolUntil = keys.map(() => 0)
+    // Peta pendinginan model dimulai kosong.
     this.modelCoolUntil = new Map()
   }
 
@@ -161,6 +175,7 @@ export class NumesKeyPool {
    * size: jumlah kunci di kolam. Dipakai pemanggil dan log ("key 1/2"). `get` membuat ini dibaca seperti properti (`pool.size`), bukan dipanggil seperti fungsi, mirip accessor/atribut model Eloquent.
    */
   get size(): number {
+    // Jumlah kunci di kolam.
     return this.keys.length
   }
 
@@ -168,6 +183,7 @@ export class NumesKeyPool {
    * isCooling: apakah kunci ke-`index` sedang didinginkan, yaitu waktu selesai pendinginannya masih di masa depan (`coolUntil[index] > clock()`).
    */
   isCooling(index: number): boolean {
+    // Kunci `index` sedang dingin bila waktu selesai dinginnya masih di masa depan (lebih besar dari jam sekarang).
     return this.coolUntil[index] > this.clock()
   }
 
@@ -176,6 +192,7 @@ export class NumesKeyPool {
    */
   /** Sisa pendinginan (ms), 0 bila kunci siap. */
   coolingLeftMs(index: number): number {
+    // Sisa pendinginan = waktu selesai - sekarang, tidak pernah negatif (`Math.max(0, ...)`).
     return Math.max(0, this.coolUntil[index] - this.clock())
   }
 
@@ -187,6 +204,7 @@ export class NumesKeyPool {
    * Kalau diubah: bila `Math.max` diganti penugasan langsung, kunci yang sudah didinginkan 10 menit bisa "disembuhkan" lebih cepat oleh pendinginan 1 menit dari kegagalan lain.
    */
   cool(index: number, ms: number): void {
+    // Hanya bila `ms` positif dan indeks sah: set waktu selesai dingin ke yang lebih lama antara nilai lama dan (sekarang + ms), jadi pendinginan tidak pernah dipendekkan oleh panggilan berikutnya.
     if (ms > 0 && index >= 0 && index < this.keys.length) this.coolUntil[index] = Math.max(this.coolUntil[index], this.clock() + ms)
   }
 
@@ -195,6 +213,7 @@ export class NumesKeyPool {
    */
   /** Sisa pendinginan model (ms), 0 bila model siap. Model didinginkan karena lambat, bukan karena kuncinya. */
   modelCoolingLeftMs(label: string): number {
+    // Sisa pendinginan model (ms); `?? 0` bila label belum pernah didinginkan; hasilnya tidak negatif.
     return Math.max(0, (this.modelCoolUntil.get(label) ?? 0) - this.clock())
   }
 
@@ -202,6 +221,7 @@ export class NumesKeyPool {
    * coolModel: mendinginkan model berlabel `label` selama `ms` milidetik (hanya bila `ms > 0`). Seperti `cool`, hanya memperpanjang, tidak pernah memperpendek.
    */
   coolModel(label: string, ms: number): void {
+    // Bila `ms` positif, catat waktu selesai dingin model di peta, mengambil nilai terpanjang antara yang lama dan (sekarang + ms).
     if (ms > 0) this.modelCoolUntil.set(label, Math.max(this.modelCoolUntil.get(label) ?? 0, this.clock() + ms))
   }
 
@@ -219,13 +239,20 @@ export class NumesKeyPool {
    * dilewati. Kosong bila tidak ada kunci atau semuanya sedang didinginkan.
    */
   plan(): number[] {
+    // Jumlah kunci.
     const n = this.keys.length
+    // Urutan indeks kunci yang akan dicoba.
     const order: number[] = []
+    // Telusuri semua kunci mulai dari posisi kursor.
     for (let i = 0; i < n; i++) {
+      // Indeks kunci ke-i dari kursor, melingkar (`% n`) agar setelah kunci terakhir kembali ke yang pertama.
       const index = (this.cursor + i) % n
+      // Hanya kunci yang tidak sedang dingin yang masuk urutan.
       if (!this.isCooling(index)) order.push(index)
     }
+    // Geser kursor ke kunci sesudah yang dicoba pertama, supaya panggilan berikutnya mulai dari kunci lain (bergilir, round-robin).
     if (order.length > 0) this.cursor = (order[0] + 1) % n
+    // Kembalikan urutan kunci siap pakai (bisa kosong bila semua dingin).
     return order
   }
 }
@@ -242,12 +269,18 @@ const pools = new Map<string, NumesKeyPool>()
  */
 /** Kolam bersama untuk daftar kunci yang sama, supaya putaran dan pendinginan bertahan antarpanggilan. */
 export function numesPoolFor(keys: readonly string[]): NumesKeyPool {
+  // Identitas kolam = semua kunci digabung dengan karakter NUL (`\u0000`) yang tidak mungkin ada di kunci; kolam sama untuk daftar kunci sama.
   const id = keys.join('\u0000')
+  // Cari kolam yang sudah ada untuk identitas itu.
   let pool = pools.get(id)
+  // Belum ada:
   if (!pool) {
+    // buat kolam baru dari daftar kunci,
     pool = new NumesKeyPool(keys)
+    // dan simpan di peta modul agar pemanggil berikutnya memakai kolam (dan pendinginan) yang sama.
     pools.set(id, pool)
   }
+  // Kembalikan kolam (baru atau lama).
   return pool
 }
 
@@ -255,6 +288,7 @@ export function numesPoolFor(keys: readonly string[]): NumesKeyPool {
  * numesPoolFromEnv: jalan pintas: `parseNumesKeys(env)` lalu `numesPoolFor(...)`.
  */
 export function numesPoolFromEnv(env: Env): NumesKeyPool {
+  // Kolam dari env: baca kunci lewat `parseNumesKeys`, lalu cari atau buat kolamnya lewat `numesPoolFor`.
   return numesPoolFor(parseNumesKeys(env))
 }
 
@@ -263,6 +297,7 @@ export function numesPoolFromEnv(env: Env): NumesKeyPool {
  */
 /** Hanya untuk tes: lupakan semua kolam bersama (termasuk pendinginan kunci dan model). */
 export function resetNumesPools(): void {
+  // Kosongkan peta kolam; dipakai tes agar pendinginan satu tes tidak bocor ke tes lain.
   pools.clear()
 }
 
@@ -276,6 +311,7 @@ export interface NumesBudgetOptions {
   share?: number
   /** Batas tetap total waktu semua entri Numes (ms). Bawaan NUMES_MAX_TOTAL_MS. */
   maxTotalMs?: number
+  // Jam kustom (fungsi yang mengembalikan ms); bawaan `Date.now()`. Tanda `?` = opsional.
   clock?: () => number
 }
 
@@ -309,10 +345,15 @@ export class NumesBudget {
    *   4. `clock` = opsi `clock`, atau `Date.now`. Operator `??` memakai nilai kanan hanya bila kiri null/undefined.
    */
   constructor(opts: NumesBudgetOptions = {}) {
+    // Batas tetap: dari opsi bila diberikan dan tidak negatif, kalau tidak `NUMES_MAX_TOTAL_MS` (15 detik).
     const maxTotal = opts.maxTotalMs !== undefined && opts.maxTotalMs >= 0 ? opts.maxTotalMs : NUMES_MAX_TOTAL_MS
+    // Anggaran total permintaan dari pemanggil (ms), bisa undefined.
     const total = opts.totalBudgetMs
+    // Bagian anggaran untuk Numes: dari opsi bila sah, kalau tidak `NUMES_BUDGET_SHARE` (0,4 = 40 persen).
     const share = opts.share !== undefined && opts.share >= 0 ? opts.share : NUMES_BUDGET_SHARE
+    // Batas Numes: bila anggaran total berupa angka terhingga, ambil yang lebih kecil antara batas tetap dan (total x bagian, dibulatkan ke bawah, minimal 0); kalau tidak ada anggaran total, pakai batas tetap.
     this.limitMs = total !== undefined && Number.isFinite(total) ? Math.min(maxTotal, Math.max(0, Math.floor(total * share))) : maxTotal
+    // Simpan jam (opsi `clock` bila ada, kalau tidak `Date.now()`).
     this.clock = opts.clock ?? (() => Date.now())
   }
 
@@ -320,6 +361,7 @@ export class NumesBudget {
    * now: waktu sekarang menurut jam anggaran (ms). Dipakai pemanggil untuk mengukur lama satu percobaan.
    */
   now(): number {
+    // Waktu sekarang dari jam anggaran (ms).
     return this.clock()
   }
 
@@ -327,6 +369,7 @@ export class NumesBudget {
    * spentMs: total ms yang sudah dihabiskan (hanya baca).
    */
   get spentMs(): number {
+    // Total ms yang sudah dihabiskan percobaan sejauh ini.
     return this.spent
   }
 
@@ -334,6 +377,7 @@ export class NumesBudget {
    * remainingMs: sisa anggaran = `limitMs - spent`, tidak pernah negatif.
    */
   get remainingMs(): number {
+    // Sisa anggaran = batas - terpakai, tidak pernah negatif.
     return Math.max(0, this.limitMs - this.spent)
   }
 
@@ -341,6 +385,7 @@ export class NumesBudget {
    * spend: menambah waktu yang sudah dihabiskan sebesar `ms` (diabaikan bila `ms <= 0`).
    */
   spend(ms: number): void {
+    // Tambahkan lama percobaan ke total terpakai, hanya bila positif.
     if (ms > 0) this.spent += ms
   }
 
@@ -354,8 +399,11 @@ export class NumesBudget {
    */
   /** Batas waktu percobaan berikutnya: `perCallMs` dipangkas ke sisa anggaran. 0 = sisa terlalu sedikit, lewati. */
   callTimeoutMs(perCallMs: number): number {
+    // Sisa anggaran Numes saat ini.
     const left = this.remainingMs
+    // Tolak (kembalikan 0) bila batas per percobaan tidak positif, atau sisa anggaran lebih kecil dari yang diperlukan agar percobaan bermakna (batas minimum `MIN_NUMES_CALL_MS`, 4 detik, atau batas per percobaan bila lebih kecil). 0 berarti jangan mencoba.
     if (!(perCallMs > 0) || left < Math.min(MIN_NUMES_CALL_MS, perCallMs)) return 0
+    // Selain itu pakai yang lebih kecil antara batas per percobaan dan sisa anggaran.
     return Math.min(perCallMs, left)
   }
 }
@@ -367,7 +415,9 @@ export class NumesBudget {
  */
 /** error.metadata.error_type dari badan galat Numes, atau null. */
 export function numesErrorType(body: unknown): string | null {
+  // Gali `body.error.metadata.error_type` dengan optional chaining `?.` (aman bila ada bagian yang hilang; tipenya ditegaskan dengan `as` karena `body` bertipe `unknown`).
   const type = (body as { error?: { metadata?: { error_type?: unknown } } } | null | undefined)?.error?.metadata?.error_type
+  // Kembalikan hanya bila berupa string, kalau tidak null.
   return typeof type === 'string' ? type : null
 }
 
@@ -375,6 +425,7 @@ export function numesErrorType(body: unknown): string | null {
  * NumesReply: bentuk minimal jawaban yang dipahami berkas ini. `status` = kode HTTP; `retryAfter` = isi header Retry-After (detik atau tanggal HTTP) bila ada; `errorType` = hasil `numesErrorType`. Pemanggil mengisinya dari respons HTTP-nya sendiri.
  */
 export interface NumesReply {
+  // Kode status HTTP jawaban (200, 429, dan sebagainya).
   status: number
   /** Header Retry-After (detik atau tanggal HTTP), bila ada. */
   retryAfter?: string | number | null
@@ -404,10 +455,15 @@ export interface NumesVerdict {
  * Retry-After bisa berupa angka detik ("30") atau tanggal HTTP. Angka: dikali 1000. Tanggal: selisih dari sekarang (`Date.parse`), minimal 0. Tidak ada atau tidak terbaca: `null`.
  */
 function retryAfterMs(value: NumesReply['retryAfter']): number | null {
+  // Header kosong atau tidak ada: tidak ada petunjuk, kembalikan null.
   if (value === undefined || value === null || value === '') return null
+  // Coba baca sebagai angka detik.
   const seconds = Number(value)
+  // Angka tak negatif: Retry-After dalam detik, ubah ke milidetik (x 1000).
   if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000
+  // Bukan angka: coba baca sebagai tanggal HTTP (`Date.parse` mengembalikan ms sejak epoch, atau NaN).
   const date = Date.parse(String(value))
+  // Bila tanggal sah, sisa waktu = tanggal - sekarang (tidak negatif); kalau tidak, null.
   return Number.isFinite(date) ? Math.max(0, date - Date.now()) : null
 }
 
@@ -433,17 +489,24 @@ function retryAfterMs(value: NumesReply['retryAfter']): number | null {
 export function classifyNumesFailure(reply: NumesReply): NumesVerdict {
   // Destructuring: mengambil `status` dan `errorType` dari objek `reply` menjadi variabel biasa.
   const { status, errorType } = reply
+  // 401 (kunci ditolak): ganti kunci, dinginkan 10 menit.
   if (status === 401) return { rotate: true, coolMs: NUMES_COOLDOWN_AUTH_MS, slow: false }
+  // 402 (kredit atau batas belanja habis): ganti kunci, dinginkan 1 menit.
   if (status === 402) return { rotate: true, coolMs: NUMES_COOLDOWN_RATE_MS, slow: false }
+  // 403: lihat jenis galatnya.
   if (status === 403) {
     // input_blocked (kebijakan isi) dan cors_forbidden tidak bergantung pada kunci: kunci lain gagal sama.
     if (errorType === 'input_blocked' || errorType === 'cors_forbidden') return { rotate: false, coolMs: 0, slow: false }
+    // Selain dua jenis itu, 403 berarti kunci ditolak: ganti kunci, dinginkan 10 menit.
     return { rotate: true, coolMs: NUMES_COOLDOWN_AUTH_MS, slow: false }
   }
+  // 429 (batas laju terlampaui):
   if (status === 429) {
+    // Baca anjuran tunggu dari header Retry-After (ms, atau null bila tidak ada).
     const wait = retryAfterMs(reply.retryAfter)
     // `Math.min(COOLDOWN_MAX_MS, Math.max(COOLDOWN_MIN_MS, wait))` = "jepit" (clamp) nilai `wait` ke rentang 1 detik sampai 5 menit.
     const coolMs = wait === null ? NUMES_COOLDOWN_RATE_MS : Math.min(COOLDOWN_MAX_MS, Math.max(COOLDOWN_MIN_MS, wait))
+    // Ganti kunci dengan pendinginan tadi.
     return { rotate: true, coolMs, slow: false }
   }
   // 408 (server menyerah menunggu modelnya): modelnya lambat, kunci lain sama saja.
@@ -461,6 +524,7 @@ export type NumesTransportError = 'timeout' | 'network' | 'unreachable'
  * UNREACHABLE_CODES dan TIMEOUT_CODES: himpunan kode galat sistem (Node) untuk "server tidak terjangkau" (ENOTFOUND, ECONNREFUSED, EAI_AGAIN, ENETUNREACH, EHOSTUNREACH) dan "batas waktu" (ECONNABORTED, ETIMEDOUT, ESOCKETTIMEDOUT). `Set` dipakai agar pencarian `has(code)` cepat.
  */
 const UNREACHABLE_CODES = new Set(['ENOTFOUND', 'ECONNREFUSED', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH'])
+// Kode galat jaringan yang berarti batas waktu habis.
 const TIMEOUT_CODES = new Set(['ECONNABORTED', 'ETIMEDOUT', 'ESOCKETTIMEDOUT'])
 
 /**
@@ -475,20 +539,30 @@ const TIMEOUT_CODES = new Set(['ECONNABORTED', 'ETIMEDOUT', 'ESOCKETTIMEDOUT'])
 export function classifyTransportError(error: unknown): NumesTransportError {
   // Type assertion: `error` bertipe `unknown`, diperlakukan sebagai objek yang mungkin punya `code`, `name`, `message` (semua opsional) atau `null`. `e?.code ?? ''` di bawah aman terhadap null dan undefined; `String(...)` mengubahnya menjadi teks.
   const e = error as { code?: unknown; name?: unknown; message?: unknown } | null
+  // Kode galat (mis. `ECONNREFUSED`); `?? ''` mengganti null atau undefined dengan string kosong.
   const code = String(e?.code ?? '')
+  // Alamat tidak terjangkau (DNS gagal, koneksi ditolak, jaringan atau host tak terjangkau): jenis `unreachable`.
   if (UNREACHABLE_CODES.has(code)) return 'unreachable'
+  // Nama galat (mis. `AbortError`).
   const name = String(e?.name ?? '')
   // ERR_CANCELED/CanceledError: axios dibatalkan AbortSignal.timeout (cadangan batas waktu), jadi juga 'timeout'.
   if (
+    // Kode batas waktu (`ECONNABORTED`, `ETIMEDOUT`, `ESOCKETTIMEDOUT`), atau...
     TIMEOUT_CODES.has(code) ||
+    // ...pembatalan axios (`ERR_CANCELED`), atau...
     code === 'ERR_CANCELED' ||
+    // ...nama `TimeoutError`, atau...
     name === 'TimeoutError' ||
+    // ...nama `AbortError` (fetch dibatalkan oleh AbortSignal, termasuk timeout), atau...
     name === 'AbortError' ||
+    // ...nama `CanceledError` (axios), atau...
     name === 'CanceledError' ||
     // Regex /timeout|timed out/i: cocok bila pesan galat memuat "timeout" atau "timed out" (flag `i` = abaikan besar kecil huruf). Cadangan untuk pustaka yang tidak memberi kode atau nama galat yang dikenal.
     /timeout|timed out/i.test(String(e?.message ?? ''))
   )
+    // Salah satu kondisi di atas terpenuhi: jenis `timeout`.
     return 'timeout'
+  // Selain itu galat jaringan umum: `network`.
   return 'network'
 }
 
@@ -510,6 +584,7 @@ export interface RunNumesOptions {
   log?: (line: string) => void
   /** Dipanggil sebelum tiap percobaan tambahan; false = berhenti (anggaran waktu habis). */
   canContinue?: () => boolean
+  // Pengelompok galat jaringan; bawaan `classifyTransportError`, bisa disuntik oleh tes.
   classifyError?: (error: unknown) => NumesTransportError
   /** Batas waktu satu percobaan Numes (ms). Bawaan DEFAULT_NUMES_CALL_TIMEOUT_MS. */
   callTimeoutMs?: number
@@ -534,6 +609,7 @@ export interface NumesRunResult<R extends NumesReply> {
   error: unknown | null
   /** Nomor kunci (indeks, mulai 0) pada percobaan terakhir; null bila tidak ada percobaan. */
   keyIndex: number | null
+  // Jumlah percobaan yang benar-benar dikirim (0 bila dilewati).
   attempts: number
   /** Alasan tidak ada satu pun percobaan: tanpa kunci, model sedang didinginkan karena lambat, atau anggaran waktu habis. */
   skipped?: NumesSkipReason
@@ -570,96 +646,151 @@ export interface NumesRunResult<R extends NumesReply> {
  * NUMES_MODEL_COOLDOWN_MS, sehingga panggilan berikutnya melewatinya tanpa percobaan (`skipped: 'model_cooling'`).
  */
 export async function runWithNumesKeys<R extends NumesReply>(
+  // Kolam kunci yang dipakai.
   pool: NumesKeyPool,
+  // Fungsi milik pemanggil: mengirim SATU permintaan HTTP dengan kunci, indeks kunci, dan batas waktu, lalu mengembalikan jawaban (status, Retry-After, error_type). Galat jaringan dilempar.
   attempt: (key: string, index: number, timeoutMs: number) => Promise<R>,
+  // Opsi: label model, log, anggaran, dan lain-lain.
   opts: RunNumesOptions
+// Hasil: `Promise<NumesRunResult<R>>` (async, jadi harus di-`await` oleh pemanggil).
 ): Promise<NumesRunResult<R>> {
   // `??` memakai nilai kanan hanya bila `opts.log` null atau undefined. Fungsi panah di kanan adalah pencatat bawaan yang menulis ke console.warn.
   const log = opts.log ?? ((line: string) => console.warn(line))
+  // Pengelompok galat: bawaan atau yang disuntik.
   const classifyError = opts.classifyError ?? classifyTransportError
   // Fungsi pembantu `skip`: mencatat alasan lalu mengembalikan hasil "tidak ada percobaan" (`reply: null`, `attempts: 0`, `skipped: reason`).
   const skip = (reason: NumesSkipReason, why: string): NumesRunResult<R> => {
+    // Catat alasan lewati di log, tanpa nilai kunci (hanya label model dan alasan).
     log(`[AI] ${opts.label}: ${why}, skipping`)
+    // Kembalikan hasil kosong: tanpa jawaban, tanpa galat, tanpa percobaan, dengan alasan dilewati.
     return { reply: null, error: null, keyIndex: null, attempts: 0, skipped: reason }
   }
   // Pemeriksaan awal 1: bila model ini sedang didinginkan karena pernah lambat, jangan coba sama sekali (hemat waktu permintaan berikutnya).
   const coolingLeft = pool.modelCoolingLeftMs(opts.label)
+  // Model sedang dingin (pernah terlalu lambat): lewati tanpa mencoba sama sekali.
   if (coolingLeft > 0) return skip('model_cooling', `model was too slow, cooling down ${Math.ceil(coolingLeft / 1000)}s more`)
   // Pemeriksaan awal 2: urutan kunci untuk panggilan ini. Daftar kosong berarti tidak ada kunci, atau semua sedang didinginkan.
   const order = pool.plan()
+  // Tidak ada kunci siap: lewati; alasan di log dibedakan antara kolam kosong (tidak ada kunci dikonfigurasi) dan semua kunci sedang dingin.
   if (order.length === 0) return skip('no_key', pool.size === 0 ? 'no Numes key configured' : 'every Numes key is cooling down')
+  // Batas waktu per percobaan: dari opsi bila positif, kalau tidak `DEFAULT_NUMES_CALL_TIMEOUT_MS` (12 detik).
   const perCallMs = opts.callTimeoutMs !== undefined && opts.callTimeoutMs > 0 ? opts.callTimeoutMs : DEFAULT_NUMES_CALL_TIMEOUT_MS
   /** Batas waktu percobaan berikutnya: batas Numes, sisa anggaran pemanggil, dan sisa anggaran Numes. 0 = jangan coba. */
   // Fungsi pembantu: batas waktu percobaan berikutnya. Mulai dari batas per percobaan, dipangkas sisa anggaran pemanggil (`opts.limitMs()`), lalu dipangkas anggaran Numes (`budget.callTimeoutMs`). Hasil 0 = jangan coba.
   const nextTimeoutMs = (): number => {
+    // Mulai dari batas per percobaan.
     let ms = perCallMs
+    // Bila pemanggil menyuplai batas (`limitMs`), yaitu sisa anggaran total permintaan:
     if (opts.limitMs) {
+      // Ambil nilai sisa anggaran itu sekarang.
       const limit = opts.limitMs()
+      // Tidak ada sisa (bukan angka positif): kembalikan 0 (jangan coba).
       if (!(limit > 0)) return 0
+      // Turunkan batas percobaan agar tidak melebihi sisa anggaran pemanggil.
       ms = Math.min(ms, limit)
     }
+    // Bila ada anggaran Numes bersama, minta batas dari `budget.callTimeoutMs` (bisa 0 bila anggaran habis); kalau tidak pakai batas ini.
     return opts.budget ? opts.budget.callTimeoutMs(ms) : ms
   }
   // Fungsi pembantu: melepas model ini. Bila `coolModelMs > 0`, model didinginkan di kolam; mengembalikan teks log (memuat nomor kunci "key i/n", bukan nilai kunci).
   const giveUp = (index: number, why: string, coolModelMs: number): string => {
+    // Bila `coolModelMs` positif, dinginkan model di kolam agar panggilan berikutnya melewatinya.
     if (coolModelMs > 0) pool.coolModel(opts.label, coolModelMs)
+    // Susun satu baris log tentang melepas model ini: nomor kunci (mulai 1) dari jumlah kunci, alasan, dan (bila didinginkan) lama dilewati dalam detik.
     return `[AI] ${opts.label} key ${index + 1}/${pool.size} -> ${why}, giving up on this model${coolModelMs > 0 ? ` (skipped for ${Math.round(coolModelMs / 1000)}s)` : ''}`
   }
+  // Jawaban terakhir (awalnya tidak ada).
   let reply: R | null = null
+  // Galat terakhir (awalnya tidak ada).
   let error: unknown | null = null
+  // Indeks kunci pada percobaan terakhir.
   let keyIndex: number | null = null
+  // Hitungan percobaan yang sudah dikirim.
   let attempts = 0
   // Loop utama: mencoba kunci sesuai urutan `order`. `break` menghentikan loop (model dilepas); lanjut ke iterasi berikutnya = mencoba kunci berikutnya.
   for (let i = 0; i < order.length; i++) {
     // Sebelum percobaan tambahan (bukan yang pertama), tanya pemanggil apakah masih boleh lanjut (anggaran waktu total permintaan).
     if (i > 0 && opts.canContinue && !opts.canContinue()) break
+    // Hitung batas waktu percobaan ini.
     const timeoutMs = nextTimeoutMs()
+    // Batas 0 berarti anggaran habis.
     if (timeoutMs <= 0) {
+      // Kalau belum ada percobaan sama sekali, lewati dengan alasan `budget`.
       if (attempts === 0) return skip('budget', 'Numes time budget used up')
+      // Kalau sudah ada percobaan sebelumnya, cukup catat di log bahwa anggaran habis.
       log(`[AI] ${opts.label}: Numes time budget used up, no more keys tried`)
+      // Hentikan loop kunci.
       break
     }
+    // Indeks kunci yang dicoba sekarang.
     const index = order[i]
+    // `more` = masih ada kunci berikutnya sesudah ini.
     const more = i < order.length - 1
+    // Awalan log: label model dan nomor kunci (mulai 1) dari jumlah kunci.
     const tag = `[AI] ${opts.label} key ${index + 1}/${pool.size}`
+    // Naikkan hitungan percobaan.
     attempts++
+    // Catat indeks kunci terakhir yang dicoba.
     keyIndex = index
     // Catat waktu mulai (hanya bila ada anggaran) untuk menghitung lama percobaan dan menambahkannya ke `budget.spend`.
     const startedAt = opts.budget ? opts.budget.now() : 0
+    // Mulai blok `try` agar galat jaringan (yang dilempar `attempt`) ditangkap di `catch` di bawah.
     try {
+      // Kirim permintaan lewat fungsi pemanggil dan tunggu (`await`) jawabannya, dengan kunci asli, indeksnya, dan batas waktu.
       const r = await attempt(pool.keys[index], index, timeoutMs)
+      // Catat lama percobaan (sekarang - waktu mulai) ke anggaran bersama.
       if (opts.budget) opts.budget.spend(opts.budget.now() - startedAt)
+      // Simpan jawaban sebagai jawaban terakhir.
       reply = r
+      // Hapus galat lama karena kali ini ada jawaban.
       error = null
       // Jawaban 2xx berarti sukses: langsung kembalikan.
       if (r.status >= 200 && r.status < 300) return { reply, error, keyIndex, attempts }
       // Jawaban gagal: putuskan artinya, dinginkan kunci bila perlu (`pool.cool`), lalu cabang: `slow` = lepas dan dinginkan model; bukan `rotate` = lepas model tanpa mengganti kunci; selain itu lanjut ke kunci berikutnya.
       const verdict = classifyNumesFailure(r)
+      // Dinginkan kunci sesuai putusan (0 berarti tidak didinginkan).
       pool.cool(index, verdict.coolMs)
+      // Teks alasan untuk log: status HTTP dan, bila ada, jenis galat.
       const why = `HTTP ${r.status}${r.errorType ? ` (${r.errorType})` : ''}`
+      // Putusan "lambat" (HTTP 408): lepas model ini, dinginkan model, dan jangan coba kunci lain.
       if (verdict.slow) {
+        // Catat ke log lewat `giveUp` (yang sekaligus mendinginkan model).
         log(giveUp(index, why, NUMES_MODEL_COOLDOWN_MS))
+        // Keluar dari loop kunci.
         break
       }
+      // Putusan "bukan salah kunci" (400, 404, 5xx, dan sebagainya, atau 403 input_blocked): menggonta-ganti kunci tidak menolong.
       if (!verdict.rotate) {
+        // Catat di log bahwa galat ini bukan karena kunci dan tidak dicoba dengan kunci lain.
         log(`${tag} -> ${why}, not caused by the key, not retrying with another key`)
+        // Keluar dari loop kunci.
         break
       }
+      // Putusan "ganti kunci": catat alasan, lama pendinginan bila ada, dan apakah masih ada kunci berikutnya; loop lalu lanjut ke kunci berikutnya.
       log(`${tag} -> ${why}${verdict.coolMs ? `, cooling down ${Math.round(verdict.coolMs / 1000)}s` : ''}${more ? ', trying next key' : ''}`)
     // Galat jaringan (permintaan dilempar sebagai exception): waktu tetap dicatat ke anggaran, galat dikelompokkan. 'unreachable' hanya dicatat; selain itu model dilepas (dan didinginkan bila 'timeout'). Dalam semua kasus loop berhenti: kunci lain tidak menolong.
     } catch (e) {
+      // Galat dilempar: waktu tetap dicatat ke anggaran.
       if (opts.budget) opts.budget.spend(opts.budget.now() - startedAt)
+      // Tidak ada jawaban.
       reply = null
+      // Simpan galatnya agar pemanggil bisa membaca jenisnya.
       error = e
+      // Kelompokkan galat: `timeout`, `network`, atau `unreachable`.
       const kind = classifyError(e)
+      // Server tidak terjangkau (DNS atau koneksi ditolak): kunci lain tidak akan menolong.
       if (kind === 'unreachable') {
+        // Catat di log: tidak dicoba dengan kunci lain.
         log(`${tag} -> server unreachable, not retrying with another key`)
-      } else {
+      } else { // Jenis lain (timeout atau galat jaringan umum)
         // Batas waktu: modelnya yang lambat, kunci lain sama lambatnya. Didinginkan supaya permintaan berikutnya tidak menunggu lagi.
+        // Lepas model ini; hanya galat `timeout` yang mendinginkan model, selama `NUMES_MODEL_COOLDOWN_MS`.
         log(giveUp(index, kind, kind === 'timeout' ? NUMES_MODEL_COOLDOWN_MS : 0))
       }
+      // Dalam semua kasus galat jaringan: hentikan loop, tidak mencoba kunci lain.
       break
     }
   }
+  // Kembalikan hasil percobaan terakhir: jawaban, galat, indeks kunci, jumlah percobaan.
   return { reply, error, keyIndex, attempts }
 }

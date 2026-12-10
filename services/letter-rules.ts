@@ -90,10 +90,13 @@ function oneLine(value: unknown, max = 120): string {
 export function letterStructureRules(jobTitle: unknown, company: unknown): string[] {
   // `||` (bukan `??`) dipakai sengaja: `oneLine` mengembalikan string kosong "" bila tidak ada isinya, dan "" itu falsy sehingga `||` jatuh ke teks cadangan. Dengan `??` string kosong tidak akan diganti.
   const title = oneLine(jobTitle) || "the position";
+  // Perusahaan dibersihkan dengan cara yang sama; kalau kosong dipakai kata cadangan "the company" agar kalimat prompt tetap utuh.
   const co = oneLine(company) || "the company";
   // Dua butir aturan dikembalikan sebagai array. Teks ditulis dengan template string (tanda backtick) agar `${title}`, `${co}`, dan `${LETTER_MIN_PARAGRAPHS}` disisipkan ke kalimat.
   return [
+    // Butir 1: model wajib menyebut judul posisi dan nama perusahaan di paragraf pertama. Judul dan perusahaan disisipkan lewat `${title}` dan `${co}` (template literal, mirip interpolasi `{$title}` di string PHP). Contoh: posisi Backend Engineer di Acme menghasilkan frasa "melamar posisi Backend Engineer di Acme". Kalau butir ini dihapus, model cenderung menulis "sebuah posisi" tanpa judul.
     `Name the exact position "${title}" and the company "${co}" in the first paragraph (for example "melamar posisi ${title} di ${co}" in Indonesian). Never write only "a position" or "posisi" without its title.`,
+    // Butir 2: surat minimal `LETTER_MIN_PARAGRAPHS` paragraf pendek dengan susunan (1) posisi dan alasan, (2) pengalaman dan skill dari data kandidat, (3) penutup sopan dengan ajakan bertindak. Larangan "satu blok teks" ditulis eksplisit karena model bisa membalas satu paragraf panjang. Butir ini hanya instruksi di prompt, bukan pemeriksaan di kode.
     `Write at least ${LETTER_MIN_PARAGRAPHS} short paragraphs separated by one blank line: (1) the position, the company and why you apply, (2) relevant experience and skills taken from the candidate data, (3) a polite closing with a call to action. Never output the letter as one block of text.`,
   ];
 }
