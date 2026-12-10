@@ -63,9 +63,13 @@ export function noticePeriodDays(value: unknown): number | null {
   // Langkah: (1) selain angka/teks -> null; (2) teks kosong -> null; (3) ubah ke angka (`Number(value.trim())`);
   // (4) hanya angka terbatas dan >= 0 yang sah (Number.isFinite menolak NaN/Infinity), selain itu null. 0 dikembalikan sebagai 0.
   // Kalau diubah: mengganti `n >= 0` menjadi `n > 0` membuat "bisa langsung" (0) dianggap belum diisi.
+  // Bukan angka dan bukan teks: null.
   if (typeof value !== 'number' && typeof value !== 'string') return null
+  // Teks kosong: belum diisi, null.
   if (typeof value === 'string' && value.trim() === '') return null
+  // Angka dipakai langsung; teks dipangkas lalu diubah ke angka.
   const n = typeof value === 'number' ? value : Number(value.trim())
+  // Hanya angka hingga yang tidak negatif yang sah (0 = bisa langsung); selain itu null.
   return Number.isFinite(n) && n >= 0 ? n : null
 }
 
@@ -91,10 +95,12 @@ export const NOTICE_UNIT_LABEL = /\b(?:days?|weeks?|months?|hari|minggu|bulan)\b
 // notice_period 0 dijawab "0": angka sah di kolom teks bebas maupun kolom berangka. Pertanyaan KAPAN bisa mulai atau ketersediaan
 // tetap dijawab "Immediately".
 const HOW_LONG_RE = /\bberapa\s+lama\b|\blama\s+masa\b|\bhow\s+long\b|\bhow\s+much\s+notice\b|\blength\s+of\b|\bdurasi\b|\bhow\s+many\s+(?:days|weeks|months)\b|\bberapa\s+(?:hari|minggu|bulan)\b/i
-const WHEN_AVAILABLE_RE = /\bkapan\b|\bwhen\b|\bavailab\w*|\bketersediaan\b|\bbisa\s+mulai\b|\bstart\w*\b|\bmulai\b|\bjoin\w*\b|\bbergabung\b|\bearliest\b/i
+const WHEN_AVAILABLE_RE = /\bkapan\b|\bwhen\b|\bavailab\w*|\bketersediaan\b|\bbisa\s+mulai\b|\bstart\w*\b|\bmulai\b|\bjoin\w*\b|\bbergabung\b|\bearliest\b/i  // pola pertanyaan "kapan" (kapan, when, availability, mulai, join, bergabung)
 /** true bila label menanyakan berapa lama masa pemberitahuannya (bukan kapan bisa mulai). */
 export const asksNoticeLength = (label: unknown): boolean => {
+  // Label dijadikan teks (bukan teks: kosong).
   const text = typeof label === 'string' ? label : ''
+  // "Berapa lama" dan bukan "kapan".
   return HOW_LONG_RE.test(text) && !WHEN_AVAILABLE_RE.test(text)
 }
 
@@ -102,8 +108,8 @@ export const asksNoticeLength = (label: unknown): boolean => {
 // Regex pertanyaan notice period: "notice period" (spasi opsional `\s*`), "masa pemberitahuan", "periode pemberitahuan", "masa notice",
 // "how much notice", "length of (your) notice". Flag `i` = tidak peka huruf besar-kecil. "Availability to start" sengaja tidak termasuk.
 const NOTICE_QUESTION_RE =
-  /\bnotice\s*period\b|\bmasa\s+pemberitahuan\b|\bperiode\s+pemberitahuan\b|\bmasa\s+notice\b|\bhow\s+much\s+notice\b|\blength\s+of\s+(?:your\s+)?notice\b/i
-export const isNoticePeriodQuestion = (label: unknown): boolean => typeof label === 'string' && NOTICE_QUESTION_RE.test(label)
+  /\bnotice\s*period\b|\bmasa\s+pemberitahuan\b|\bperiode\s+pemberitahuan\b|\bmasa\s+notice\b|\bhow\s+much\s+notice\b|\blength\s+of\s+(?:your\s+)?notice\b/i  // pola pertanyaan masa pemberitahuan
+export const isNoticePeriodQuestion = (label: unknown): boolean => typeof label === 'string' && NOTICE_QUESTION_RE.test(label)  // true bila label berupa teks dan cocok pola
 
 // Tabel konversi satuan -> hari (Record<string, number> = objek kunci teks, nilai angka). Bulan = 30 hari, minggu = 7 hari (pendekatan, bukan kalender).
 const DAYS_PER_UNIT: Record<string, number> = { day: 1, days: 1, hari: 1, week: 7, weeks: 7, minggu: 7, month: 30, months: 30, bulan: 30 }
@@ -116,7 +122,7 @@ const asDays = (n: string, unit: string): number => Number(n.replace(',', '.')) 
 // IMMEDIATE_OPTION_RE: pilihan yang berarti "langsung" (immediately, asap, segera, langsung, no notice, nol, "0", ...).
 // NEGATED_OPTION_RE: kata penyangkal (not, cannot, tidak, belum, bukan) agar "not immediately" tidak dianggap langsung.
 const IMMEDIATE_OPTION_RE = /\b(?:immediate(?:ly)?|asap|as soon as possible|right away|segera|langsung|no notice|tanpa notice|none|nol|0)\b/i
-const NEGATED_OPTION_RE = /\b(?:not|cannot|can't|tidak|belum|bukan)\b/i
+const NEGATED_OPTION_RE = /\b(?:not|cannot|can't|tidak|belum|bukan)\b/i  // kata penyangkal (not, tidak, belum, bukan) membatalkan arti "langsung"
 /** Pilihan batas atas satu satuan ("< 1 Month", "Less than 1 week", "Kurang dari 1 bulan"): 0 hari termasuk di dalamnya. */
 // UNDER_ONE_RE dibangun dengan `new RegExp(string, 'i')`; di dalam string, backslash ditulis dua kali (`\\s` menjadi `\s` di regex).
 // Artinya: awal teks lalu "<", "<=", "less than", "under", atau "kurang dari", spasi opsional, "1", spasi opsional, satuan. Cocok untuk
@@ -136,20 +142,35 @@ function optionInterval(option: string): { lo: number; hi: number; exact: boolea
   //   "n satuan" (persis)                                      -> lo = hi = n, exact = true
   // Yang tak cocok satu pun -> null. `Infinity` = tak terbatas ke atas ("> 1 Month").
   const t = option.toLowerCase().replace(/\s+/g, ' ').trim()
+  // Pola "a-b satuan" ("1-3 months"): rentang dua angka.
   let m = new RegExp(`^(\\d+(?:[.,]\\d+)?)\\s*(?:-|–|to|sampai|s/d)\\s*(\\d+(?:[.,]\\d+)?)\\s*${UNIT}$`).exec(t)
+  // Cocok: rentang a sampai b dalam hari, bukan persis.
   if (m) return { lo: asDays(m[1], m[3]), hi: asDays(m[2], m[3]), exact: false }
+  // Pola "< n satuan" ("< 1 Month"): batas atas.
   m = new RegExp(`^(?:<|less than|under|kurang dari)\\s*(\\d+(?:[.,]\\d+)?)\\s*${UNIT}$`).exec(t)
+  // Kurang dari n: dari 0 sampai n dikurangi 1 hari.
   if (m) return { lo: 0, hi: asDays(m[1], m[2]) - 1, exact: false }
+  // Pola "<= n", "up to n", "max n".
   m = new RegExp(`^(?:<=|up to|max(?:imum)?)\\s*(\\d+(?:[.,]\\d+)?)\\s*${UNIT}$`).exec(t)
+  // Sampai n hari: dari 0 sampai n.
   if (m) return { lo: 0, hi: asDays(m[1], m[2]), exact: false }
+  // Pola "> n", "more than", "lebih dari".
   m = new RegExp(`^(?:>|more than|over|lebih dari)\\s*(\\d+(?:[.,]\\d+)?)\\s*${UNIT}$`).exec(t)
+  // Lebih dari n: dari n + 1 hari ke atas (tak terbatas).
   if (m) return { lo: asDays(m[1], m[2]) + 1, hi: Infinity, exact: false }
+  // Pola ">= n", "at least", "minimal".
   m = new RegExp(`^(?:>=|at least|minimal)\\s*(\\d+(?:[.,]\\d+)?)\\s*${UNIT}$`).exec(t)
+  // Mulai n hari ke atas.
   if (m) return { lo: asDays(m[1], m[2]), hi: Infinity, exact: false }
+  // Pola "n+ satuan".
   m = new RegExp(`^(\\d+(?:[.,]\\d+)?)\\s*\\+\\s*${UNIT}$`).exec(t)
+  // n hari ke atas.
   if (m) return { lo: asDays(m[1], m[2]), hi: Infinity, exact: false }
+  // Pola persis "n satuan" ("30 days").
   m = new RegExp(`^(\\d+(?:[.,]\\d+)?)\\s*${UNIT}$`).exec(t)
+  // Tepat n hari (exact true).
   if (m) return { lo: asDays(m[1], m[2]), hi: asDays(m[1], m[2]), exact: true }
+  // Tak cocok satu pun: null.
   return null
 }
 
@@ -158,14 +179,22 @@ function pickForZero(options: string[]): { value: string; confidence: number } |
   // Urutan pencarian untuk 0 hari: (1) padanan teks "Immediately", "0 days", "0 hari", "0" lewat matchOptionStrict (keyakinan 0.9);
   // (2) bila tepat SATU pilihan berbunyi "langsung" dan tidak menyangkal -> pilih itu (0.9); lebih dari satu -> null (ambigu);
   // (3) bila tepat SATU pilihan "< 1 satuan" -> pilih itu (0.8, lebih rendah karena hanya perkiraan); selain itu null.
+  // Coba padanan teks persis untuk 0 hari: "Immediately", "0 days", "0 hari", "0".
   for (const candidate of [IMMEDIATE_NOTICE_ANSWER, '0 days', '0 hari', '0']) {
+    // Cari pilihan yang cocok persis atau berawalan.
     const hit = matchOptionStrict(candidate, options)
+    // Ketemu: pilih itu dengan keyakinan 0.9.
     if (hit) return { value: hit, confidence: 0.9 }
   }
+  // Pilihan yang berarti "langsung" dan tidak menyangkal.
   const immediate = options.filter((o) => IMMEDIATE_OPTION_RE.test(o) && !NEGATED_OPTION_RE.test(o))
+  // Tepat satu: pilih itu (0.9).
   if (immediate.length === 1) return { value: immediate[0], confidence: 0.9 }
+  // Lebih dari satu: ambigu, null (pengguna ditanya).
   if (immediate.length > 1) return null
+  // Pilihan "< 1 satuan" (batas atas satu satuan).
   const under = options.filter((o) => UNDER_ONE_RE.test(o.trim()))
+  // Tepat satu: pilih itu (0.8, lebih rendah karena hanya perkiraan); selain itu null.
   return under.length === 1 ? { value: under[0], confidence: 0.8 } : null
 }
 
@@ -175,26 +204,35 @@ function pickForDays(options: string[], days: number): { value: string; confiden
   // "2 week/2 weeks/2 minggu". Dicoba satu per satu lewat matchOptionStrict (keyakinan 0.9). Bila tak ada yang cocok, cari pilihan yang SELANGnya
   // memuat hari itu (optionInterval); hanya bila tepat satu pilihan -> dipilih (0.85), selain itu null.
   const candidates = [`${days} days`, `${days} hari`, String(days)]
+  // Kelipatan 30 hari: tambah padanan bulan.
   if (days % 30 === 0) candidates.push(`${days / 30} month`, `${days / 30} months`, `${days / 30} bulan`)
+  // Kelipatan 7 hari: tambah padanan minggu.
   if (days % 7 === 0) candidates.push(`${days / 7} week`, `${days / 7} weeks`, `${days / 7} minggu`)
+  // Coba tiap kandidat teks persis.
   for (const candidate of candidates) {
+    // Cari pilihan yang cocok persis atau berawalan.
     const hit = matchOptionStrict(candidate, options)
+    // Ketemu: pilih itu (0.9).
     if (hit) return { value: hit, confidence: 0.9 }
   }
+  // Pilihan yang rentangnya memuat jumlah hari itu.
   const inside = options.filter((o) => {
+    // Rentang pilihan (null bila bentuknya tak dikenal).
     const iv = optionInterval(o.trim())
+    // Hari ada di dalam rentang.
     return iv !== null && days >= iv.lo && days <= iv.hi
   })
+  // Tepat satu pilihan memuat: pilih itu (0.85); selain itu null.
   return inside.length === 1 ? { value: inside[0], confidence: 0.85 } : null
 }
 
 // Bentuk kolom formulir yang dibaca noticePeriodAnswer: type (mis. 'number'), options (pilihan select/radio), phraseWhenUnitless
 // (jawab dengan satuan "30 days" bila label tidak menyebut satuan; bawaan false).
 export interface NoticeField {
-  type?: string
-  options?: string[]
+  type?: string  // tipe input (misalnya number)
+  options?: string[]  // daftar pilihan select atau radio
   /** Kolom teks tanpa satuan di label dijawab dengan satuan ("30 days"), bukan angka polos. Bawaan: angka polos (pengisi formulir server). */
-  phraseWhenUnitless?: boolean
+  phraseWhenUnitless?: boolean  // jawab dengan satuan ("30 days") bila label tak menyebut satuan; bawaan false
 }
 
 /**
@@ -211,26 +249,44 @@ export function noticePeriodAnswer(label: string, noticePeriod: unknown, field: 
   //      (bulan dibulatkan ke bawah; hasil 0 -> kosong supaya pengguna ditanya).
   //   4. Kolom teks tanpa satuan di label dan phraseWhenUnitless -> kalimat bersatuan "30 days"/"30 hari"; selain itu angka polos.
   // Kalau diubah: bila Math.floor diganti Math.round, 20 hari ditanya dalam bulan menjadi "1" (membulatkan ke atas) yang berlebihan.
+  // Hari dari pengaturan (null bila belum diisi).
   const days = noticePeriodDays(noticePeriod)
+  // Hasil kosong: pengguna akan ditanya.
   const empty = { value: '', confidence: 0 }
+  // Belum diisi: kosong.
   if (days === null) return empty
+  // Label huruf kecil.
   const lower = String(label ?? '').toLowerCase()
+  // Pilihan kolom: hanya teks yang tidak kosong.
   const options = Array.isArray(field.options) ? field.options.filter((o) => typeof o === 'string' && o.trim() !== '') : []
+  // 0 hari (bisa langsung).
   if (days === 0) {
+    // Ada pilihan: pilih padanan 0 hari, atau kosong.
     if (options.length > 0) return pickForZero(options) ?? empty
+    // Angka "0" untuk label bersatuan, kolom number, atau pertanyaan "berapa lama"; selain itu "Immediately".
     const numeric = NOTICE_UNIT_LABEL.test(lower) || String(field.type) === 'number' || asksNoticeLength(lower)
+    // Kembalikan jawaban (keyakinan 0.9).
     return { value: numeric ? '0' : IMMEDIATE_NOTICE_ANSWER, confidence: 0.9 }
   }
+  // Hari positif dan ada pilihan: pilih padanan, atau kosong.
   if (options.length > 0) return pickForDays(options, days) ?? empty
   // Satuan yang ditanyakan dilihat dari label: "month"/"bulan" -> bulan; "week"/"minggu" -> minggu; selain itu hari (ternary bersarang).
+  // Satuan dari label: bulan, minggu, atau hari (bawaan).
   const unit = lower.includes('month') || lower.includes('bulan') ? 'month' : lower.includes('week') || lower.includes('minggu') ? 'week' : 'day'
+  // Hitung jumlah dalam satuan itu (bulan dan minggu dibulatkan ke bawah).
   const inUnit = unit === 'month' ? Math.floor(days / 30) : unit === 'week' ? Math.floor(days / 7) : days
+  // Hasil 0 atau kurang (misalnya 20 hari ditanya dalam bulan): kosong, pengguna ditanya.
   if (inUnit <= 0) return empty
+  // Apakah label sudah menyebut satuan.
   const hasUnitInLabel = NOTICE_UNIT_LABEL.test(lower)
+  // Kolom teks tanpa satuan di label dan phraseWhenUnitless: tulis kalimat bersatuan.
   if (field.phraseWhenUnitless && !hasUnitInLabel && String(field.type) !== 'number') {
     // Bahasa label ditebak dari kata khas Indonesia (berapa, lama, masa, anda, kamu, "saat ini", pemberitahuan): bila ada -> "30 hari", jika tidak -> "30 days".
+    // Tebak bahasa label dari kata khas Indonesia.
     const indonesian = /\b(?:berapa|lama|masa|anda|kamu|saat ini|pemberitahuan)\b/.test(lower)
+    // Indonesia: "30 hari"; selain itu "30 days" (keyakinan 0.9).
     return { value: indonesian ? `${days} hari` : `${days} days`, confidence: 0.9 }
   }
+  // Selain itu angka polos dalam satuan itu (keyakinan 0.9).
   return { value: String(inUnit), confidence: 0.9 }
 }

@@ -70,22 +70,22 @@ const THIN_DESCRIPTION = 600
  * id pengguna yang memulai.
  */
 export interface BackfillState {
-  running: boolean
-  total: number
-  done: number
-  enriched: number
-  salaryAdded: number
-  failed: number
-  reasons: Record<string, number>
-  startedAt: string | null
-  finishedAt: string | null
-  startedBy: string | null
+  running: boolean  // sedang berjalan
+  total: number  // jumlah target
+  done: number  // sudah diproses
+  enriched: number  // berhasil diperkaya
+  salaryAdded: number  // jumlah gaji yang berhasil ditambahkan
+  failed: number  // jumlah gagal
+  reasons: Record<string, number>  // alasan dan hitungannya
+  startedAt: string | null  // waktu mulai
+  finishedAt: string | null  // waktu selesai
+  startedBy: string | null  // pemicu
 }
 
 // Pembuat state kosong (semua nol/null). Dipanggil sebagai nilai awal dan untuk reset.
 const fresh = (): BackfillState => ({
-  running: false, total: 0, done: 0, enriched: 0, salaryAdded: 0, failed: 0, reasons: {},
-  startedAt: null, finishedAt: null, startedBy: null,
+  running: false, total: 0, done: 0, enriched: 0, salaryAdded: 0, failed: 0, reasons: {},  // keadaan awal: tidak berjalan dan semua hitungan 0
+  startedAt: null, finishedAt: null, startedBy: null,  // waktu dan pemicu kosong
 })
 
 // Variabel tingkat modul (satu salinan per proses Node). Karena itu "hanya satu backfill berjalan per proses";
@@ -97,12 +97,14 @@ let state: BackfillState = fresh()
  * `reasons` supaya pemanggil tidak bisa mengubah state internal secara tidak sengaja.
  */
 export function backfillState(): BackfillState {
+  // Salinan keadaan (supaya pemanggil tidak mengubah aslinya).
   return { ...state, reasons: { ...state.reasons } }
 }
 
 // Mengembalikan state ke kosong. Hanya dipakai tes (lihat tests/job-backfill.test.ts).
 /** Hanya untuk tes. */
 export function resetBackfillState(): void {
+  // Kembalikan ke keadaan awal.
   state = fresh()
 }
 
@@ -116,7 +118,9 @@ export function resetBackfillState(): void {
  */
 /** Pengguna yang boleh memulai backfill: daftar id dari env BACKFILL_ADMIN_IDS (dipisah koma). Kosong berarti tidak ada. */
 export function isBackfillAdmin(userId: unknown, env: string | undefined = process.env.BACKFILL_ADMIN_IDS): boolean {
+  // Hanya teks tidak kosong yang bisa menjadi admin.
   if (typeof userId !== 'string' || !userId) return false
+  // Daftar admin dari env (dipisah koma); admin bila id ada di daftar.
   return (env ?? '').split(',').map((s) => s.trim()).filter(Boolean).includes(userId)
 }
 
@@ -126,8 +130,11 @@ export function isBackfillAdmin(userId: unknown, env: string | undefined = proce
  * Kalau diubah: mengganti `||` menjadi `&&` membuat hanya lowongan yang kurang di ketiga hal yang dipilih (jauh lebih sedikit).
  */
 const isThin = (r: any): boolean => {
+  // Panjang deskripsi (0 bila bukan teks).
   const d = typeof r.description === 'string' ? r.description.length : 0
+  // Jumlah persyaratan (0 bila bukan larik).
   const req = Array.isArray(r.requirements) ? r.requirements.length : 0
+  // Tipis bila deskripsi pendek, persyaratan kosong, atau gaji belum ada.
   return d < THIN_DESCRIPTION || req === 0 || r.salary_min == null
 }
 
@@ -152,13 +159,14 @@ export async function selectBackfillTargets(db: Pick<SupabaseClient, 'from'>, li
   // Destructuring hasil query Supabase: { data, error }. Supabase tidak melempar; galat dikembalikan di `error`.
   // `[...BACKFILL_PLATFORMS]` menyalin tuple read-only menjadi array biasa karena .in() meminta array yang bisa diubah.
   const { data, error } = await db
-    .from('jobs')
-    .select('id, description, requirements, salary_min, external_url, created_at')
-    .eq('status', 'active')
-    .in('platform_source', [...BACKFILL_PLATFORMS])
-    .like('external_url', 'https://%')
-    .order('created_at', { ascending: false })
-    .limit(n * 2)
+    .from('jobs')  // tabel lowongan
+    .select('id, description, requirements, salary_min, external_url, created_at')  // kolom yang dibutuhkan
+    .eq('status', 'active')  // hanya yang aktif
+    .in('platform_source', [...BACKFILL_PLATFORMS])  // hanya platform yang didukung
+    .like('external_url', 'https://%')  // hanya tautan https
+    .order('created_at', { ascending: false })  // terbaru dulu
+    .limit(n * 2)  // ambil dua kali lipat untuk disaring
+  // Galat database: lempar.
   if (error) throw new Error(error.message)
   // `data ?? []` = array kosong bila data null. `as any[]` = penegasan tipe. Lalu: saring yang ringkas, ambil n pertama, ubah id jadi string.
   return ((data ?? []) as any[]).filter(isThin).slice(0, n).map((r) => String(r.id))
@@ -188,49 +196,63 @@ type Enrich = (db: SupabaseClient, id: string) => Promise<EnrichResult>
  * menghentikan yang lain.
  */
 export async function runBackfill(
-  db: SupabaseClient,
-  ids: string[],
-  opts: { startedBy: string; delayMs?: number; enrich?: Enrich; sleep?: (ms: number) => Promise<void> },
-): Promise<boolean> {
+  db: SupabaseClient,  // klien database
+  ids: string[],  // daftar id lowongan
+  opts: { startedBy: string; delayMs?: number; enrich?: Enrich; sleep?: (ms: number) => Promise<void> },  // opsi: pemicu, jeda, pengaya, dan fungsi tidur (untuk tes)
+): Promise<boolean> {  // hasil: true bila berhasil dimulai
   // Penjaga agar tidak ada dua backfill sekaligus dalam satu proses.
   if (state.running) return false
   // `??` = pakai opts.enrich bila ada, kalau tidak pakai enrichJob asli. Tiga baris ini membuat fungsi mudah diuji tanpa jaringan.
   const enrich: Enrich = opts.enrich ?? ((d, id) => enrichJob(d, id))
+  // Fungsi tidur (bawaan setTimeout).
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  // Jeda antar lowongan.
   const delay = opts.delayMs ?? BACKFILL_DELAY_MS
   // Mulai state baru: spread dari state kosong lalu menimpa beberapa field.
   state = { ...fresh(), running: true, total: ids.length, startedAt: new Date().toISOString(), startedBy: opts.startedBy }
+  // try: bagian finally di bawah selalu menandai selesai.
   try {
+    // Untuk tiap id.
     for (const id of ids) {
+      // try: galat satu lowongan tidak menghentikan yang lain.
       try {
         // Padanan SQL: SELECT salary_min FROM jobs WHERE id = :id LIMIT 1 (maybeSingle = satu baris atau null, tidak galat bila tidak ada).
         // Dibaca SEBELUM enrich untuk tahu apakah gaji benar-benar baru ditambahkan.
         const before = await db.from('jobs').select('salary_min').eq('id', id).maybeSingle()
+        // Perkaya lowongan ini (ambil detail dari halaman sumber).
         const r = await enrich(db, id)
         // Menghitung kemunculan tiap alasan hasil (pola "counter" dalam objek: mulai dari 0 lalu tambah 1).
         state.reasons[r.reason] = (state.reasons[r.reason] ?? 0) + 1
+        // Berhasil diperkaya:
         if (r.enriched) {
+          // hitung.
           state.enriched++
           // Gaji dihitung "ditambahkan" hanya bila sebelumnya kosong dan sekarang terisi. `?.` = akses aman bila before.data atau r.job null.
           if (before.data?.salary_min == null && r.job?.salary_min != null) state.salaryAdded++
         // Dianggap gagal bila status 'error' atau teks alasan memuat kata "gagal" (regex sederhana /gagal/). Selain itu (mis. sudah lengkap) tidak dihitung gagal.
         } else if (r.status === 'error' || /gagal/.test(r.reason)) {
+          // Gagal, atau alasan berisi "gagal": hitung gagal.
           state.failed++
         }
-      } catch (e) {
+      } catch (e) {  // galat saat memperkaya satu lowongan
+        // Hitung gagal.
         state.failed++
         // Kunci hitungan galat dipotong 80 karakter agar objek reasons tidak membengkak oleh pesan panjang.
         const key = `galat: ${(e as Error)?.message ?? 'tidak diketahui'}`.slice(0, 80)
+        // Catat alasan galat.
         state.reasons[key] = (state.reasons[key] ?? 0) + 1
       }
+      // Hitung selesai.
       state.done++
       // Jeda hanya bila masih ada id berikutnya.
       if (state.done < ids.length) await sleep(delay)
     }
-  } finally {
+  } finally {  // selalu jalan
     // Blok `finally` di atas selalu dijalankan (juga saat ada galat tak terduga) sehingga running tidak macet di true.
     state.running = false
+    // Catat waktu selesai.
     state.finishedAt = new Date().toISOString()
   }
+  // Berhasil dimulai.
   return true
 }

@@ -56,30 +56,36 @@ import { classifyPersonalFact, type NeedsUserCategory, type PersonalFactVerdict 
 // Union tipe literal: daftar konsep fakta pribadi sensitif yang dikenali. 'age_requirement' = pertanyaan syarat usia (mis. "di atas 18
 // tahun"), berbeda dari 'age' = menanyakan usia pengguna.
 export type SensitiveConcept =
-  | 'national_id'
-  | 'date_of_birth'
-  | 'hispanic'
-  | 'race_ethnicity'
-  | 'gender'
-  | 'disability'
-  | 'veteran'
-  | 'sponsorship'
-  | 'work_authorization'
-  | 'citizenship'
-  | 'salary_expected'
-  | 'salary_current'
-  | 'salary'
-  | 'age_requirement'
-  | 'age'
+  | 'national_id'  // NIK atau KTP
+  | 'date_of_birth'  // tanggal lahir
+  | 'hispanic'  // hispanic
+  | 'race_ethnicity'  // ras atau etnis
+  | 'gender'  // jenis kelamin
+  | 'disability'  // disabilitas
+  | 'veteran'  // veteran
+  | 'sponsorship'  // sponsor visa
+  | 'work_authorization'  // izin kerja
+  | 'citizenship'  // kewarganegaraan
+  | 'salary_expected'  // gaji yang diharapkan
+  | 'salary_current'  // gaji saat ini
+  | 'salary'  // gaji (tak jelas)
+  | 'age_requirement'  // syarat usia
+  | 'age'  // usia
 
 // Menyeragamkan teks sebelum dicocokkan regex: String(text ?? '') (null jadi ''), `normalize('NFKD')` (memecah huruf beraksen menjadi
 // huruf dasar + tanda aksen), `replace` regex rentang U+0300-U+036F (membuang tanda-tanda aksen gabungan itu), huruf kecil, spasi berulang jadi satu, trim.
 const fold = (text: string): string =>
+  // Ubah ke teks.
   String(text ?? '')
+    // Pisahkan huruf dan tanda aksen.
     .normalize('NFKD')
+    // Buang tanda aksen.
     .replace(/[̀-ͯ]/g, '')
+    // Huruf kecil.
     .toLowerCase()
+    // Rapatkan spasi.
     .replace(/\s+/g, ' ')
+    // Buang spasi pinggir.
     .trim()
 
 /** Urutan penting: aturan yang lebih spesifik lebih dulu (mis. sponsor visa sebelum izin kerja). */
@@ -99,24 +105,24 @@ const fold = (text: string): string =>
 // Kalau diubah: urutan yang terbalik membuat label lebih umum menelan label yang lebih spesifik.
 const CONCEPT_RULES: ReadonlyArray<readonly [SensitiveConcept, RegExp]> = [
   [
-    'national_id',
-    /\bnik\b|\bktp\b|\bnpwp\b|nomor induk|kartu tanda penduduk|national (?:id|identity)|(?:id|identity|passport|paspor|tax)\s+(?:card\s+)?(?:number|no\b|num\b)|\bssn\b|social security|\btax id\b|nomor identitas|no\.?\s*identitas|nomor paspor|nomor ktp/,
+    'national_id',  // konsep
+    /\bnik\b|\bktp\b|\bnpwp\b|nomor induk|kartu tanda penduduk|national (?:id|identity)|(?:id|identity|passport|paspor|tax)\s+(?:card\s+)?(?:number|no\b|num\b)|\bssn\b|social security|\btax id\b|nomor identitas|no\.?\s*identitas|nomor paspor|nomor ktp/,  // pola NIK, KTP, NPWP, dan nomor identitas
   ],
-  ['date_of_birth', /date of birth|birth ?date|\bdob\b|tanggal lahir|tgl\.? lahir|\bborn on\b/],
-  ['hispanic', /\bhispanic\b|\blatin[oxae]s?\b/],
-  ['race_ethnicity', /\brace\b|\bethnic\w*|\betnis\b|\bsuku\b/],
-  ['gender', /\bgender\b|jenis kelamin|\bsex\b/],
-  ['disability', /\bdisabilit\w*|\bdisabled\b|\bhandicap\w*|\bdifabel\b|disabilitas|\bcacat\b/],
-  ['veteran', /\bveterans?\b|military service|\barmed forces\b|dinas militer/],
+  ['date_of_birth', /date of birth|birth ?date|\bdob\b|tanggal lahir|tgl\.? lahir|\bborn on\b/],  // tanggal lahir
+  ['hispanic', /\bhispanic\b|\blatin[oxae]s?\b/],  // hispanic atau latino
+  ['race_ethnicity', /\brace\b|\bethnic\w*|\betnis\b|\bsuku\b/],  // ras atau etnis
+  ['gender', /\bgender\b|jenis kelamin|\bsex\b/],  // jenis kelamin
+  ['disability', /\bdisabilit\w*|\bdisabled\b|\bhandicap\w*|\bdifabel\b|disabilitas|\bcacat\b/],  // disabilitas
+  ['veteran', /\bveterans?\b|military service|\barmed forces\b|dinas militer/],  // veteran
   [
-    'sponsorship',
-    /\bsponsor\w*|memerlukan sponsor|butuh sponsor|\bvisa\b[^?]{0,40}\b(?:require|need|memerlukan|butuh)\b|\b(?:require|need|memerlukan|butuh)\b[^?]{0,40}\bvisa\b/,
+    'sponsorship',  // konsep
+    /\bsponsor\w*|memerlukan sponsor|butuh sponsor|\bvisa\b[^?]{0,40}\b(?:require|need|memerlukan|butuh)\b|\b(?:require|need|memerlukan|butuh)\b[^?]{0,40}\bvisa\b/,  // pola sponsor visa
   ],
   [
-    'work_authorization',
-    /\b(?:authori[sz]ed|authori[sz]ation|eligible|eligibility|permitted|allowed|entitled|right)\s+to\s+work|work\s+(?:authori[sz]ation|permit|eligibility|visa|rights?)|\bvisa\b|izin\s+(?:kerja|bekerja)|surat izin kerja|\bkitas\b|\bkitap\b|\bimmigration\b|izin tinggal|legally\s+(?:able|permitted|entitled)/,
+    'work_authorization',  // konsep
+    /\b(?:authori[sz]ed|authori[sz]ation|eligible|eligibility|permitted|allowed|entitled|right)\s+to\s+work|work\s+(?:authori[sz]ation|permit|eligibility|visa|rights?)|\bvisa\b|izin\s+(?:kerja|bekerja)|surat izin kerja|\bkitas\b|\bkitap\b|\bimmigration\b|izin tinggal|legally\s+(?:able|permitted|entitled)/,  // pola izin kerja
   ],
-  ['citizenship', /\bcitizen\w*|\bnationalit\w*|warga\s*negara|kewarganegaraan|kebangsaan|\bpassport\b|\bpaspor\b|\bnational of\b/],
+  ['citizenship', /\bcitizen\w*|\bnationalit\w*|warga\s*negara|kewarganegaraan|kebangsaan|\bpassport\b|\bpaspor\b|\bnational of\b/],  // kewarganegaraan
 ]
 
 // Regex gaji dan turunannya (teks sudah huruf kecil):
@@ -128,12 +134,12 @@ const CONCEPT_RULES: ReadonlyArray<readonly [SensitiveConcept, RegExp]> = [
 //                        tahun|or older|...)", "usia/umur/berusia (minimal) 18|21", "age of 18|21", "legal age"
 //   AGE_RE               menanyakan usia: age, umur*, usia*, berusia, "years old", "years of age"
 const SALARY_RE =
-  /\b(?:salary|salaries|gaji|compensation|remuneration|ctc|penghasilan|upah|hourly rate|daily rate|day rate|(?:expected|desired|current|last|minimum|target|proposed)\s+pay|pay\s+(?:expectations?|range|rate))\b/
-const SALARY_EXPECTED_RE = /\b(?:expect\w*|desired|diharapkan|ekspektasi|harapan|target|proposed|requested|minimum|asking)\b/
-const SALARY_CURRENT_RE = /\b(?:current\w*|present|last|previous|saat ini|terakhir|sekarang|existing)\b/
+  /\b(?:salary|salaries|gaji|compensation|remuneration|ctc|penghasilan|upah|hourly rate|daily rate|day rate|(?:expected|desired|current|last|minimum|target|proposed)\s+pay|pay\s+(?:expectations?|range|rate))\b/  // pola kata gaji
+const SALARY_EXPECTED_RE = /\b(?:expect\w*|desired|diharapkan|ekspektasi|harapan|target|proposed|requested|minimum|asking)\b/  // pola "diharapkan"
+const SALARY_CURRENT_RE = /\b(?:current\w*|present|last|previous|saat ini|terakhir|sekarang|existing)\b/  // pola "saat ini"
 const AGE_REQUIREMENT_RE =
-  /\b(?:over|above|older than|at least|minimum age(?: of)?)\s+(?:the age of\s+)?(?:18|21|eighteen|twenty[- ]one)\b|\b(?:18|21)\s*(?:\+|years?\s+(?:old|of age)|yrs?\s+old|tahun|or older|and (?:older|over))|\b(?:usia|umur|berusia)\s*(?:minimal\s*)?(?:18|21)\b|\bage of (?:18|21)\b|\blegal age\b/
-const AGE_RE = /\bage\b|\bumur\w*|\busia\w*|\bberusia\b|\byears old\b|\byears? of age\b/
+  /\b(?:over|above|older than|at least|minimum age(?: of)?)\s+(?:the age of\s+)?(?:18|21|eighteen|twenty[- ]one)\b|\b(?:18|21)\s*(?:\+|years?\s+(?:old|of age)|yrs?\s+old|tahun|or older|and (?:older|over))|\b(?:usia|umur|berusia)\s*(?:minimal\s*)?(?:18|21)\b|\bage of (?:18|21)\b|\blegal age\b/  // pola syarat usia (misalnya "di atas 18 tahun")
+const AGE_RE = /\bage\b|\bumur\w*|\busia\w*|\bberusia\b|\byears old\b|\byears? of age\b/  // pola usia
 
 /** Konsep fakta pribadi dari label, atau null bila bukan salah satunya. Hanya label yang dibaca, bukan pilihan jawaban. */
 export function sensitiveConcept(label: unknown): SensitiveConcept | null {
@@ -143,15 +149,24 @@ export function sensitiveConcept(label: unknown): SensitiveConcept | null {
   // tidak dianggap menanyakan usia). (5) AGE_RE -> 'age'. (6) Selain itu null.
   // Kalau diubah: bila AGE_RE dicek lebih dulu, pertanyaan syarat usia ("Are you over 18?") ikut dikira "tanya usia" dan dikosongkan.
   const text = fold(typeof label === 'string' ? label : '')
+  // Label kosong: tidak ada konsep.
   if (!text) return null
+  // Aturan pertama yang cocok menang.
   for (const [concept, re] of CONCEPT_RULES) if (re.test(text)) return concept
+  // Label tentang gaji:
   if (SALARY_RE.test(text)) {
+    // "diharapkan" menang atas "saat ini".
     if (SALARY_EXPECTED_RE.test(text)) return 'salary_expected'
+    // Gaji saat ini.
     if (SALARY_CURRENT_RE.test(text)) return 'salary_current'
+    // Gaji tanpa penanda.
     return 'salary'
   }
+  // Syarat usia ("sudah berusia di atas 18 tahun?") bukan pertanyaan usia.
   if (AGE_REQUIREMENT_RE.test(text)) return 'age_requirement'
+  // Pertanyaan usia.
   if (AGE_RE.test(text)) return 'age'
+  // Tidak ada konsep.
   return null
 }
 
@@ -170,37 +185,37 @@ export const isSalaryConcept = (c: SensitiveConcept | null): boolean => c === 's
 // Flag tidak dipasang karena teks sudah di-fold (huruf kecil, tanpa aksen). Catatan: pola 'ch' memuat `\bswiss\b` dua kali (tidak
 // berbahaya, hanya duplikat).
 const COUNTRY_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
-  ['id', /\bindonesia\w*/],
-  ['sg', /\bsingapor\w*/],
-  ['my', /\bmalaysia\w*/],
-  ['us', /\bunited states\b|\bamerika serikat\b|\bamerica\w*|\busa\b|\bu\.s\.a?\b/],
-  ['uk', /\bunited kingdom\b|\bbritain\b|\bbritish\b|\bengland\b|\binggris\b|\buk\b|\bu\.k\./],
-  ['eu', /\beuropean union\b|\beu\b|\beea\b|\beuropean economic area\b|\bschengen\b|\buni eropa\b/],
-  ['au', /\baustrali\w*/],
-  ['nz', /\bnew zealand\b|\bselandia baru\b/],
-  ['ca', /\bcanad\w*|\bkanada\b/],
-  ['de', /\bgerman\w*|\bjerman\b/],
-  ['nl', /\bnetherlands\b|\bdutch\b|\bbelanda\b/],
-  ['fr', /\bfrance\b|\bfrench\b|\bperancis\b|\bprancis\b/],
-  ['ie', /\bireland\b|\birish\b|\birlandia\b/],
-  ['jp', /\bjapan\w*|\bjepang\b/],
-  ['cn', /\bchina\b|\bchinese\b|\btiongkok\b|\bcina\b/],
-  ['hk', /\bhong kong\b/],
-  ['tw', /\btaiwan\w*/],
-  ['kr', /\bsouth korea\b|\bkorea\w*/],
-  ['in', /\bindia\b|\bindian\b/],
-  ['ph', /\bphilippin\w*|\bfilipin\w*/],
-  ['th', /\bthailand\b|\bthai\b/],
-  ['vn', /\bvietnam\w*/],
-  ['ae', /\buae\b|\bunited arab emirates\b|\bdubai\b|\babu dhabi\b/],
-  ['sa', /\bsaudi\b/],
-  ['br', /\bbrazil\w*|\bbrasil\b/],
-  ['mx', /\bmexic\w*/],
-  ['ch', /\bswitzerland\b|\bswiss\b|\bswiss\b/],
-  ['se', /\bsweden\b|\bswedish\b/],
-  ['es', /\bspain\b|\bspanish\b|\bspanyol\b/],
-  ['it', /\bitaly\b|\bitalian\b|\bitalia\b/],
-  ['tr', /\bturkey\b|\bturkiye\b|\bturkish\b/],
+  ['id', /\bindonesia\w*/],  // Indonesia
+  ['sg', /\bsingapor\w*/],  // Singapura
+  ['my', /\bmalaysia\w*/],  // Malaysia
+  ['us', /\bunited states\b|\bamerika serikat\b|\bamerica\w*|\busa\b|\bu\.s\.a?\b/],  // Amerika Serikat
+  ['uk', /\bunited kingdom\b|\bbritain\b|\bbritish\b|\bengland\b|\binggris\b|\buk\b|\bu\.k\./],  // Inggris
+  ['eu', /\beuropean union\b|\beu\b|\beea\b|\beuropean economic area\b|\bschengen\b|\buni eropa\b/],  // Uni Eropa
+  ['au', /\baustrali\w*/],  // Australia
+  ['nz', /\bnew zealand\b|\bselandia baru\b/],  // Selandia Baru
+  ['ca', /\bcanad\w*|\bkanada\b/],  // Kanada
+  ['de', /\bgerman\w*|\bjerman\b/],  // Jerman
+  ['nl', /\bnetherlands\b|\bdutch\b|\bbelanda\b/],  // Belanda
+  ['fr', /\bfrance\b|\bfrench\b|\bperancis\b|\bprancis\b/],  // Prancis
+  ['ie', /\bireland\b|\birish\b|\birlandia\b/],  // Irlandia
+  ['jp', /\bjapan\w*|\bjepang\b/],  // Jepang
+  ['cn', /\bchina\b|\bchinese\b|\btiongkok\b|\bcina\b/],  // Tiongkok
+  ['hk', /\bhong kong\b/],  // Hong Kong
+  ['tw', /\btaiwan\w*/],  // Taiwan
+  ['kr', /\bsouth korea\b|\bkorea\w*/],  // Korea Selatan
+  ['in', /\bindia\b|\bindian\b/],  // India
+  ['ph', /\bphilippin\w*|\bfilipin\w*/],  // Filipina
+  ['th', /\bthailand\b|\bthai\b/],  // Thailand
+  ['vn', /\bvietnam\w*/],  // Vietnam
+  ['ae', /\buae\b|\bunited arab emirates\b|\bdubai\b|\babu dhabi\b/],  // Uni Emirat Arab
+  ['sa', /\bsaudi\b/],  // Arab Saudi
+  ['br', /\bbrazil\w*|\bbrasil\b/],  // Brasil
+  ['mx', /\bmexic\w*/],  // Meksiko
+  ['ch', /\bswitzerland\b|\bswiss\b|\bswiss\b/],  // Swiss
+  ['se', /\bsweden\b|\bswedish\b/],  // Swedia
+  ['es', /\bspain\b|\bspanish\b|\bspanyol\b/],  // Spanyol
+  ['it', /\bitaly\b|\bitalian\b|\bitalia\b/],  // Italia
+  ['tr', /\bturkey\b|\bturkiye\b|\bturkish\b/],  // Turki
 ]
 
 // "US" huruf kapital hanya dihitung setelah kata depan ("in the US"): "tell us" bukan negara.
@@ -213,11 +228,17 @@ export function countriesIn(label: unknown): Set<string> {
   // Langkah: ambil teks asli (`raw`) dan versi fold; kosong -> himpunan kosong. Tiap pola negara yang cocok menambah kodenya ke Set; US_CAPS_RE
   // (diuji pada `raw`) menambah 'us'. Hasil: Set kode negara (bisa kosong, bisa lebih dari satu).
   const raw = typeof label === 'string' ? label : ''
+  // Label dilipat (huruf kecil tanpa aksen).
   const text = fold(raw)
+  // Kumpulan kode negara yang ditemukan.
   const found = new Set<string>()
+  // Label kosong: tidak ada.
   if (!text) return found
+  // Tambahkan negara yang polanya cocok.
   for (const [code, re] of COUNTRY_PATTERNS) if (re.test(text)) found.add(code)
+  // "US" huruf besar dicek pada teks asli (setelah kata depan) karena teks sudah dikecilkan di atas.
   if (US_CAPS_RE.test(raw)) found.add('us')
+  // Kembalikan kumpulan negara.
   return found
 }
 
@@ -226,29 +247,29 @@ export function countriesIn(label: unknown): Set<string> {
 // Tabel [kode mata uang, regex kode/simbol/nama]. Contoh: 'idr' = idr, rp, rupiah; 'sgd' = sgd, "s$", "singapore dollar"; 'eur' = eur, simbol euro, "euros";
 // 'inr' = inr, simbol rupee, rupee(s), lakh(s). Flag `i` = tidak peka huruf besar-kecil (teks di sini TIDAK di-fold).
 const CURRENCY_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
-  ['idr', /\bidr\b|\brp\b|\brupiah\b/i],
-  ['sgd', /\bsgd\b|\bs\$|\bsingapore dollars?\b/i],
-  ['aud', /\baud\b|\ba\$|\baustralian dollars?\b/i],
-  ['cad', /\bc\$|\bcanadian dollars?\b/i],
-  ['hkd', /\bhkd\b|\bhk\$|\bhong kong dollars?\b/i],
-  ['nzd', /\bnzd\b|\bnz\$|\bnew zealand dollars?\b/i],
-  ['myr', /\bmyr\b|\brm\b|\bringgit\b/i],
-  ['eur', /\beur\b|€|\beuros?\b/i],
-  ['gbp', /\bgbp\b|£|\bpounds? sterling\b/i],
-  ['jpy', /\bjpy\b|¥|\byen\b/i],
-  ['cny', /\bcny\b|\brmb\b|\byuan\b/i],
-  ['inr', /\binr\b|₹|\brupees?\b|\blakhs?\b/i],
-  ['krw', /\bkrw\b|₩/i],
-  ['php', /₱|\bphilippine pesos?\b/i],
-  ['thb', /\bthb\b|฿|\bbaht\b/i],
-  ['vnd', /\bvnd\b|₫/i],
-  ['aed', /\baed\b|\bdirhams?\b/i],
+  ['idr', /\bidr\b|\brp\b|\brupiah\b/i],  // rupiah
+  ['sgd', /\bsgd\b|\bs\$|\bsingapore dollars?\b/i],  // dolar Singapura
+  ['aud', /\baud\b|\ba\$|\baustralian dollars?\b/i],  // dolar Australia
+  ['cad', /\bc\$|\bcanadian dollars?\b/i],  // dolar Kanada
+  ['hkd', /\bhkd\b|\bhk\$|\bhong kong dollars?\b/i],  // dolar Hong Kong
+  ['nzd', /\bnzd\b|\bnz\$|\bnew zealand dollars?\b/i],  // dolar Selandia Baru
+  ['myr', /\bmyr\b|\brm\b|\bringgit\b/i],  // ringgit Malaysia
+  ['eur', /\beur\b|€|\beuros?\b/i],  // euro
+  ['gbp', /\bgbp\b|£|\bpounds? sterling\b/i],  // pound sterling
+  ['jpy', /\bjpy\b|¥|\byen\b/i],  // yen Jepang
+  ['cny', /\bcny\b|\brmb\b|\byuan\b/i],  // yuan
+  ['inr', /\binr\b|₹|\brupees?\b|\blakhs?\b/i],  // rupee India
+  ['krw', /\bkrw\b|₩/i],  // won Korea
+  ['php', /₱|\bphilippine pesos?\b/i],  // peso Filipina
+  ['thb', /\bthb\b|฿|\bbaht\b/i],  // baht
+  ['vnd', /\bvnd\b|₫/i],  // dong Vietnam
+  ['aed', /\baed\b|\bdirhams?\b/i],  // dirham UAE
 ]
 // US_DOLLAR_RE: dolar AS yang eksplisit (usd, "us$", "us dollar(s)", "u.s. dollar(s)"). GENERIC_DOLLAR_RE: "$" polos atau kata "dollar(s)".
 // OTHER_DOLLARS: kode dolar lain; bila salah satunya sudah terdeteksi, "$" polos TIDAK dihitung USD (agar "S$" tidak jadi USD juga).
 const US_DOLLAR_RE = /\busd\b|\bus\$|\bus dollars?\b|\bu\.s\. dollars?\b/i
-const GENERIC_DOLLAR_RE = /\$|\bdollars?\b/i
-const OTHER_DOLLARS = new Set(['sgd', 'aud', 'cad', 'hkd', 'nzd'])
+const GENERIC_DOLLAR_RE = /\$|\bdollars?\b/i  // tanda dolar umum atau kata dolar
+const OTHER_DOLLARS = new Set(['sgd', 'aud', 'cad', 'hkd', 'nzd'])  // dolar selain AS
 
 /** Mata uang yang disebut di teks (kode ISO, simbol, atau nama). "$" polos dihitung USD. */
 export function currenciesIn(text: unknown): Set<string> {
@@ -256,18 +277,27 @@ export function currenciesIn(text: unknown): Set<string> {
   // -> tambah 'usd'; kalau tidak, bila ada "$" polos dan BELUM ada kode dolar lain (`![...found].some(...)`) -> tambah 'usd' ("$" polos dihitung USD).
   // Kalau diubah: bila cek OTHER_DOLLARS dibuang, "S$ 5000" dilaporkan sebagai SGD dan USD sekaligus, sehingga kolom dianggap menyebut dua mata uang.
   const t = typeof text === 'string' ? text : ''
+  // Kumpulan kode mata uang yang ditemukan.
   const found = new Set<string>()
+  // Teks kosong: tidak ada.
   if (!t.trim()) return found
+  // Tambahkan mata uang yang polanya cocok.
   for (const [code, re] of CURRENCY_PATTERNS) if (re.test(t)) found.add(code)
+  // Dolar AS eksplisit: usd.
   if (US_DOLLAR_RE.test(t)) found.add('usd')
+  // Tanda dolar umum tanpa dolar negara lain: usd.
   else if (GENERIC_DOLLAR_RE.test(t) && ![...found].some((c) => OTHER_DOLLARS.has(c))) found.add('usd')
+  // Kembalikan kumpulan mata uang.
   return found
 }
 
 // Apakah dua himpunan berisi elemen yang sama persis: ukuran harus sama, lalu semua elemen `a` ada di `b`. `<T>` = generik: bekerja untuk himpunan tipe apa pun.
 export function sameSet<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
+  // Ukuran berbeda: tidak sama.
   if (a.size !== b.size) return false
+  // Ada elemen a yang tidak ada di b: tidak sama.
   for (const x of a) if (!b.has(x)) return false
+  // Sama.
   return true
 }
 
@@ -276,15 +306,15 @@ export function sameSet<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
 // Kata-kata umum yang dibuang saat mengambil "subjek" pengalaman (kata bantu, "years", "experience", "relevant", dan padanan Indonesia).
 // Yang tersisa setelah dibuang adalah nama teknologi/bidang (mis. "python").
 const GENERIC_EXPERIENCE_WORDS = new Set([
-  'relevant', 'work', 'working', 'total', 'professional', 'overall', 'prior', 'related', 'industry', 'full', 'time', 'practical',
-  'hands', 'on', 'similar', 'role', 'roles', 'position', 'positions', 'field', 'this', 'that', 'any', 'your', 'the', 'a', 'an', 'such',
-  'job', 'jobs', 'current', 'career', 'years', 'year', 'yrs', 'yr', 'experience', 'experiences', 'of', 'do', 'you', 'have', 'how',
-  'many', 'much', 'in', 'with', 'using', 'for', 'tahun', 'pengalaman', 'kerja', 'relevan', 'profesional', 'di', 'bidang', 'dengan',
-  'menggunakan', 'dalam', 'bekerja', 'yang', 'anda', 'kamu', 'berapa', 'lama', 'please', 'specify', 'if', 'applicable', 'is', 'are',
+  'relevant', 'work', 'working', 'total', 'professional', 'overall', 'prior', 'related', 'industry', 'full', 'time', 'practical',  // kata umum pertanyaan pengalaman (relevant, work, total, professional)
+  'hands', 'on', 'similar', 'role', 'roles', 'position', 'positions', 'field', 'this', 'that', 'any', 'your', 'the', 'a', 'an', 'such',  // kata penghubung dan kata umum
+  'job', 'jobs', 'current', 'career', 'years', 'year', 'yrs', 'yr', 'experience', 'experiences', 'of', 'do', 'you', 'have', 'how',  // kata umum (years, experience, how, many)
+  'many', 'much', 'in', 'with', 'using', 'for', 'tahun', 'pengalaman', 'kerja', 'relevan', 'profesional', 'di', 'bidang', 'dengan',  // kata Indonesia (tahun, pengalaman, kerja, relevan)
+  'menggunakan', 'dalam', 'bekerja', 'yang', 'anda', 'kamu', 'berapa', 'lama', 'please', 'specify', 'if', 'applicable', 'is', 'are',  // kata Indonesia lain (menggunakan, dalam, anda, berapa)
 ])
 
 export interface ExperienceSubject {
-  /** Teknologi atau bidang yang disebut, huruf kecil, tanpa kata umum. Kosong bila pertanyaannya pengalaman umum. */
+  /** Teknologi atau bidang yang disebut, huruf kecil, tanpa kata umum. Kosong bila pertanyaannya pengalaman umum. */  // subjek pengalaman
   subject: string
   /** true bila subjek disebut lewat "with/using" atau "years of X experience" (pengalaman umum tidak boleh dipakai). */
   strong: boolean
@@ -293,11 +323,12 @@ export interface ExperienceSubject {
 // Memecah teks di spasi, koma, titik koma, titik dua, tanda kurung, dan garis miring (`/[\s,;:()/]+/`), membuang titik/tanda hubung di tepi
 // tiap token, membuang token kosong dan kata umum, lalu menyambung kembali dengan spasi.
 const subjectTokens = (raw: string): string =>
+  // Mulai dari teks.
   raw
-    .split(/[\s,;:()/]+/)
-    .map((t) => t.replace(/^[.\-]+|[.\-]+$/g, ''))
-    .filter((t) => t && !GENERIC_EXPERIENCE_WORDS.has(t))
-    .join(' ')
+    .split(/[\s,;:()/]+/)  // pecah di spasi dan tanda baca
+    .map((t) => t.replace(/^[.\-]+|[.\-]+$/g, ''))  // buang titik dan tanda hubung di pinggir
+    .filter((t) => t && !GENERIC_EXPERIENCE_WORDS.has(t))  // buang kata umum
+    .join(' ')  // gabung dengan spasi
 
 /** Subjek pada label pengalaman ("years of experience with Python" -> python). Bukan label pengalaman: subjek kosong. */
 export function experienceSubject(label: unknown): ExperienceSubject {
@@ -310,19 +341,30 @@ export function experienceSubject(label: unknown): ExperienceSubject {
   //   5. Subjek kosong setelah kata umum dibuang -> kosong (pengalaman umum).
   // `strong` = true berarti pengalaman umum tidak boleh dipakai sebagai jawaban.
   const text = fold(typeof label === 'string' ? label : '').replace(/[^a-z0-9+#.\s/(),;:-]/g, ' ')
+  // Hasil kosong.
   const empty: ExperienceSubject = { subject: '', strong: false }
+  // Bukan pertanyaan pengalaman dalam tahun: kosong.
   if (!/\b(?:experience|pengalaman)\b/.test(text) || !/\b(?:years?|yrs?|tahun)\b/.test(text)) return empty
 
+  // Pola "years of X experience".
   const direct = /\byears?\s+of\s+(.+?)\s+experience\b/.exec(text)
+  // Cocok:
   if (direct) {
+    // subjek dari bagian X.
     const subject = subjectTokens(direct[1])
+    // Ada subjek: kuat.
     if (subject) return { subject, strong: true }
   }
+  // Pola "experience with/using/in X".
   const prep = /\b(?:experience|pengalaman)\b[^?]*?\b(with|using|in|on|of|dengan|menggunakan|di|dalam)\s+(.+)$/.exec(text)
+  // Cocok:
   if (prep) {
+    // subjek setelah kata depan.
     const subject = subjectTokens(prep[2])
+    // Subjek; kuat bila kata depan with, using, dengan, atau menggunakan.
     if (subject) return { subject, strong: ['with', 'using', 'dengan', 'menggunakan'].includes(prep[1]) }
   }
+  // Tidak ada pola: kosong.
   return empty
 }
 
@@ -331,10 +373,15 @@ export function experienceSubjectConflict(a: unknown, b: unknown): boolean {
   // Konflik bila: kedua label punya subjek dan subjeknya berbeda; atau hanya satu label punya subjek dan subjek itu `strong`
   // (pengalaman umum vs teknologi tertentu yang tegas); selain itu tidak konflik. Dipakai agar jawaban "5 tahun Python" tidak dipinjam untuk "years of Java".
   const x = experienceSubject(a)
+  // Subjek pertanyaan kedua.
   const y = experienceSubject(b)
+  // Dua subjek ada: konflik bila berbeda.
   if (x.subject && y.subject) return x.subject !== y.subject
+  // Hanya subjek pertama ada: konflik bila kuat.
   if (x.subject) return x.strong
+  // Hanya subjek kedua ada: konflik bila kuat.
   if (y.subject) return y.strong
+  // Tidak ada konflik.
   return false
 }
 
@@ -345,8 +392,8 @@ export function experienceSubjectConflict(a: unknown, b: unknown): boolean {
 export type PlannerPersonalCategory = NeedsUserCategory | 'salary' | 'age' | 'date_of_birth'
 
 export interface PlannerPersonalVerdict {
-  category: PlannerPersonalCategory
-  reason: string
+  category: PlannerPersonalCategory  // kategori
+  reason: string  // alasan untuk pengguna
 }
 
 /**
@@ -358,10 +405,16 @@ export function classifyPlannerPersonalFact(label: unknown, options?: unknown): 
   // (4) 'date_of_birth' -> 'date_of_birth'; (5) selain itu null. 'age_requirement' sengaja TIDAK dikembalikan: pertanyaan syarat usia
   // ("Are you over 18?") masih boleh dijawab otomatis.
   const base: PersonalFactVerdict | null = classifyPersonalFact(label, options)
+  // Aturan dasar sudah menandai: pakai itu.
   if (base) return base
+  // Konsep sensitif dari label.
   const concept = sensitiveConcept(label)
+  // Gaji: hanya pengguna yang tahu.
   if (isSalaryConcept(concept)) return { category: 'salary', reason: 'Gaji dan ekspektasi gaji hanya kamu yang tahu.' }
+  // Usia.
   if (concept === 'age') return { category: 'age', reason: 'Usiamu hanya kamu yang tahu.' }
+  // Tanggal lahir.
   if (concept === 'date_of_birth') return { category: 'date_of_birth', reason: 'Tanggal lahirmu hanya kamu yang tahu.' }
+  // Bukan fakta pribadi: null.
   return null
 }

@@ -66,13 +66,13 @@ export const MAX_RUNS_PER_APPROVAL = 20
 
 // Bagian baris approval_requests yang dibaca: status, expires_at, job_id, apply_channel, application_id, company (opsional/nullable).
 export interface RerunApproval {
-  status?: string | null
-  expires_at?: string | null
-  job_id?: string | null
-  apply_channel?: string | null
+  status?: string | null  // status persetujuan
+  expires_at?: string | null  // batas waktu persetujuan (ISO)
+  job_id?: string | null  // id lowongan
+  apply_channel?: string | null  // kanal lamaran yang tercatat (worker atau extension)
   /** Dipakai pemeriksaan lamaran ganda. */
   application_id?: string | null
-  company?: string | null
+  company?: string | null  // nama perusahaan
 }
 
 // "Fakta" yang dikumpulkan fetchRerunFacts dan dinilai decideRerun: approval (baris milik pengguna atau null), now, usedCount (log sukses),
@@ -106,32 +106,47 @@ export type RerunVerdict =
 // `facts.resolvedCount ?? 0` = anggap 0 bila properti opsional itu tidak ada. Kalau diubah: memindahkan aturan "sudah terkirim" ke bawah tidak
 // mengubah hasil akhir, tetapi mengganti urutan mengubah status HTTP yang dilihat klien.
 export function decideRerun(facts: RerunFacts): RerunVerdict {
+  // Ambil persetujuan, waktu patokan, dan tiga hitungan dari fakta.
   const { approval, now, usedCount, activeCount, totalCount } = facts
+  // Tidak ada persetujuan: 404.
   if (!approval) return { ok: false, status: 404, error: 'Approval request not found' }
+  // Status bukan 'approved' (pending, ditolak, atau sudah diproses): 409.
   if (approval.status !== 'approved') return { ok: false, status: 409, error: 'Approval is not approved' }
 
   // Same rule as the worker: a missing or unparsable expiry counts as expired. The row is left as it is.
   const expires = approval.expires_at ? new Date(approval.expires_at).getTime() : NaN
+  // Batas waktu tidak terbaca atau sudah lewat: kedaluwarsa.
   if (!Number.isFinite(expires) || expires <= now.getTime()) {
+    // Tolak 410 (Gone): persetujuan sudah kedaluwarsa.
     return { ok: false, status: 410, error: 'Approval request has expired' }
   }
 
+  // Tidak ada id lowongan: tidak ada yang bisa diantrekan.
   if (!approval.job_id) {
+    // Tolak 422.
     return { ok: false, status: 422, error: 'Approval request has no job_id; cannot queue submission' }
   }
+  // Sudah ada log terkirim (success atau submit_unverified): satu persetujuan hanya boleh dikirim sekali.
   if (usedCount > 0) {
+    // Tolak 409.
     return { ok: false, status: 409, error: 'Application was already sent for this approval' }
   }
+  // Ada tugas pending atau processing: agen masih bekerja.
   if (activeCount > 0) {
+    // Tolak 409.
     return { ok: false, status: 409, error: 'Agent is already working on this application' }
   }
   // The user closed this approval or asked for a new one: running it again could send the application twice.
   if ((facts.resolvedCount ?? 0) > 0) {
+    // Tolak 409: persetujuan sudah ditutup atau diganti.
     return { ok: false, status: 409, error: 'Approval was closed or replaced by a new approval' }
   }
+  // Seluruh percobaan (awal + rerun) sudah mencapai MAX_RUNS_PER_APPROVAL (20).
   if (totalCount >= MAX_RUNS_PER_APPROVAL) {
+    // Tolak 429 (terlalu banyak percobaan).
     return { ok: false, status: 429, error: 'Too many reruns for this approval' }
   }
+  // Semua aturan lolos: rerun boleh diantrekan.
   return { ok: true }
 }
 
@@ -140,10 +155,10 @@ export type RerunDb = GuardDb
 
 /** Read the facts decideRerun needs. Throws on a database error (the route answers 500). */
 export async function fetchRerunFacts(
-  db: RerunDb,
-  userId: string,
-  approvalId: string,
-  now: Date = new Date()
+  db: RerunDb,  // klien database minimal
+  userId: string,  // pemilik persetujuan
+  approvalId: string,  // id persetujuan
+  now: Date = new Date()  // waktu patokan (bisa disuntikkan tes)
 ): Promise<RerunFacts> {
   // Langkah kerja fetchRerunFacts (padanan SQL):
   //   1. SELECT id, user_id, job_id, application_id, job_title, company, status, expires_at, apply_channel FROM approval_requests WHERE id=? AND user_id=? LIMIT 1.
@@ -154,82 +169,96 @@ export async function fetchRerunFacts(
   //   4. Tugas antrean: SELECT id, status, job_type FROM automation_queue WHERE user_id=? AND job_type IN ('apply','extension_apply') AND payload->>'approval_request_id'=?;
   //      activeCount = pending/processing; totalCount = semuanya; existingJobType = jenis pertama yang ditemukan.
   // Galat database dilempar (rute menjawab 500).
+  // Kueri 1: baris persetujuan milik pengguna, termasuk kolom apply_channel.
   let appRes = await db
-    .from('approval_requests')
-    .select('id, user_id, job_id, application_id, job_title, company, status, expires_at, apply_channel')
-    .eq('id', approvalId)
-    .eq('user_id', userId)
-    .maybeSingle()
+    .from('approval_requests')  // tabel approval_requests
+    .select('id, user_id, job_id, application_id, job_title, company, status, expires_at, apply_channel')  // kolom yang dibutuhkan
+    .eq('id', approvalId)  // WHERE id = :id
+    .eq('user_id', userId)  // AND user_id = :user
+    .maybeSingle()  // nol atau satu baris
+  // Kolom apply_channel belum ada di database (kode 42703 atau PGRST204, atau pesan galat menyebut apply_channel): ulangi tanpa kolom itu supaya database lama tetap berjalan.
   if (appRes.error && (appRes.error.code === '42703' || appRes.error.code === 'PGRST204' || /apply_channel/i.test(String(appRes.error.message ?? '')))) {
+    // Kueri ulang tanpa kolom apply_channel.
     appRes = await db
-      .from('approval_requests')
-      .select('id, user_id, job_id, application_id, job_title, company, status, expires_at')
-      .eq('id', approvalId)
-      .eq('user_id', userId)
-      .maybeSingle()
+      .from('approval_requests')  // tabel approval_requests
+      .select('id, user_id, job_id, application_id, job_title, company, status, expires_at')  // kolom tanpa apply_channel
+      .eq('id', approvalId)  // WHERE id = :id
+      .eq('user_id', userId)  // AND user_id = :user
+      .maybeSingle()  // nol atau satu baris
   }
+  // Ambil hasil akhir (dari kueri pertama atau kueri ulang).
   const { data: approval, error: approvalErr } = appRes
+  // Galat database: lempar (rute menjawab 500).
   if (approvalErr) throw new Error(`approval lookup failed: ${approvalErr.message}`)
+  // Tidak ada baris: fakta kosong; decideRerun menjawab 404.
   if (!approval) return { approval: null, now, usedCount: 0, activeCount: 0, totalCount: 0 }
 
   // Same filter as the worker's one-approval-one-submission check.
   const { data: used, error: usedErr } = await db
-    .from('application_logs')
-    .select('id')
-    .eq('user_id', userId)
-    .in('status', ['success', 'submit_unverified'])
-    .contains('details', { approval_request_id: approvalId })
-    .limit(1)
+    .from('application_logs')  // tabel log
+    .select('id')  // hanya id (cukup untuk tahu ada atau tidak)
+    .eq('user_id', userId)  // milik pengguna
+    .in('status', ['success', 'submit_unverified'])  // status success atau submit_unverified
+    .contains('details', { approval_request_id: approvalId })  // details memuat approval_request_id ini
+    .limit(1)  // satu baris cukup
+  // Galat database: lempar.
   if (usedErr) throw new Error(`application log lookup failed: ${usedErr.message}`)
 
+  // Kueri 3: log keputusan pengguna (incomplete) untuk persetujuan ini.
   const { data: resolvedLogs, error: resolvedErr } = await db
-    .from('application_logs')
-    .select('id, details')
-    .eq('user_id', userId)
-    .eq('status', 'incomplete')
-    .contains('details', { approval_request_id: approvalId })
+    .from('application_logs')  // tabel log
+    .select('id, details')  // kolom yang dibutuhkan
+    .eq('user_id', userId)  // milik pengguna
+    .eq('status', 'incomplete')  // status incomplete
+    .contains('details', { approval_request_id: approvalId })  // details memuat approval_request_id ini
+  // Galat database: lempar.
   if (resolvedErr) throw new Error(`resolution log lookup failed: ${resolvedErr.message}`)
+  // Hitung log yang alasannya (details.reason) termasuk RESOLVED_UNSENT_REASONS (ditutup atau diganti persetujuan baru). Larik kosong bila data null.
   const resolvedCount = ((resolvedLogs ?? []) as Array<{ details?: { reason?: unknown } | null }>).filter(
-    (r) => typeof r.details?.reason === 'string' && RESOLVED_UNSENT_REASONS.has(r.details.reason)
-  ).length
+    (r) => typeof r.details?.reason === 'string' && RESOLVED_UNSENT_REASONS.has(r.details.reason)  // hanya alasan berupa teks yang ada di himpunan itu
+  ).length  // jumlahnya
 
+  // Kueri 4: tugas antrean untuk persetujuan ini.
   const { data: runs, error: runsErr } = await db
-    .from('automation_queue')
-    .select('id, status, job_type')
-    .eq('user_id', userId)
-    .in('job_type', ['apply', 'extension_apply'])
-    .eq('payload->>approval_request_id', approvalId)
+    .from('automation_queue')  // tabel antrean tugas
+    .select('id, status, job_type')  // kolom yang dibutuhkan
+    .eq('user_id', userId)  // milik pengguna
+    .in('job_type', ['apply', 'extension_apply'])  // jenis apply (worker) atau extension_apply (ekstensi)
+    .eq('payload->>approval_request_id', approvalId)  // payload->>approval_request_id = :id
+  // Galat database: lempar.
   if (runsErr) throw new Error(`queue lookup failed: ${runsErr.message}`)
+  // Tugas sebagai larik; null menjadi larik kosong.
   const rows: Array<{ status?: string; job_type?: string }> = runs ?? []
 
+  // Susun fakta untuk decideRerun.
   return {
-    approval,
-    now,
-    usedCount: used?.length ?? 0,
-    activeCount: rows.filter((r) => r.status === 'pending' || r.status === 'processing').length,
-    totalCount: rows.length,
-    resolvedCount,
-    existingJobType: rows.find((r) => r.job_type === 'extension_apply' || r.job_type === 'apply')?.job_type ?? null,
+    approval,  // baris persetujuan
+    now,  // waktu patokan
+    usedCount: used?.length ?? 0,  // jumlah log terkirim (paling banyak 1, karena kueri memakai limit 1)
+    activeCount: rows.filter((r) => r.status === 'pending' || r.status === 'processing').length,  // tugas pending atau processing
+    totalCount: rows.length,  // semua tugas (percobaan awal dan rerun)
+    resolvedCount,  // jumlah log keputusan pengguna
+    existingJobType: rows.find((r) => r.job_type === 'extension_apply' || r.job_type === 'apply')?.job_type ?? null,  // jenis tugas pertama (extension_apply atau apply), menentukan kanal rerun; null bila tidak ada
   }
 }
 
 export interface RerunQueue {
-  addApprovedApplyJob(userId: string, approvalId: string): Promise<{ id: string }>
-  addApprovedExtensionApplyJob?(userId: string, approvalId: string): Promise<{ id: string }>
+  addApprovedApplyJob(userId: string, approvalId: string): Promise<{ id: string }>  // tambah tugas apply untuk worker
+  addApprovedExtensionApplyJob?(userId: string, approvalId: string): Promise<{ id: string }>  // opsional: tambah tugas untuk ekstensi
 }
 
 export interface RerunReply {
-  status: number
-  body: Record<string, unknown>
+  status: number  // kode status HTTP
+  body: Record<string, unknown>  // isi JSON jawaban
 }
 
 /** Whole rerun flow behind the route: facts, decision, enqueue. Returns the HTTP status and body to send. */
 export async function rerunApproval(
-  db: RerunDb,
-  queue: RerunQueue,
-  userId: string,
-  approvalId: string,
-  now: Date = new Date()
+  db: RerunDb,  // klien database minimal
+  queue: RerunQueue,  // antrean tugas
+  userId: string,  // pemilik persetujuan
+  approvalId: string,  // id persetujuan
+  now: Date = new Date()  // waktu patokan
 ): Promise<RerunReply> {
   try {
     // Alur rerunApproval (di dalam try): (1) tutup tugas mati; (2) kumpulkan fakta; (3) decideRerun, bila `'error' in verdict` kembalikan status itu
@@ -240,38 +269,50 @@ export async function rerunApproval(
     // Tugas `processing` yang sudah mati (ekstensi tanpa heartbeat > 5 menit, worker > 30 menit) ditutup dulu, supaya "Coba lagi"
     // tidak dijawab 409 "Agent is already working" sampai sapuan antrean berikutnya. Aturan: services/stale-queue-jobs.ts.
     await retireStaleApprovalJobsSafe(db, userId, approvalId, now)
+    // Kumpulkan fakta dari database.
     const facts = await fetchRerunFacts(db, userId, approvalId, now)
+    // Nilai dengan aturan rerun.
     const verdict = decideRerun(facts)
+    // Ditolak: jawab dengan status dan galat dari verdict.
     if ('error' in verdict) return { status: verdict.status, body: { error: verdict.error } }
 
     // Lamaran ganda: sama dengan `approve` dan `authorize-submit`. Pengguna yang sudah mengirim ke lowongan atau perusahaan
     // yang sama tidak boleh mengantrekan lagi lewat rerun (fail closed bila pemeriksaan gagal).
     const duplicate = await duplicateReplyForApproval(db, userId, facts.approval ?? {})
+    // Ada lamaran ganda: jawab dengan balasan dari pemeriksaan itu.
     if (duplicate) return { status: duplicate.status, body: duplicate.body }
 
+    // Pakai ekstensi bila persetujuan atau tugas sebelumnya sudah memakai kanal extension.
     let useExtension = facts.approval?.apply_channel === 'extension' || facts.existingJobType === 'extension_apply'
+    // Bila belum jelas (bukan 'worker', belum ada tugas sebelumnya, ada lowongan): tanya resolveApplyChannel kanal lowongan.
     if (!useExtension && facts.approval?.apply_channel !== 'worker' && !facts.existingJobType && facts.approval?.job_id) {
+      // try: pencarian kanal bisa gagal.
       try {
+        // Cari kanal lowongan di database.
         const ch = await resolveApplyChannel(db, facts.approval.job_id)
+        // Kanalnya mengarah ke ekstensi: pakai ekstensi.
         if (routesToExtension(ch)) useExtension = true
-      } catch {
+      } catch {  // pencarian kanal gagal
         // biarkan fallback ke jalur worker bila lookup jobs tidak tersedia (mis. FakeDb minimal)
       }
     }
 
     const queued =
-      useExtension && typeof queue.addApprovedExtensionApplyJob === 'function'
-        ? await queue.addApprovedExtensionApplyJob(userId, approvalId)
-        : await queue.addApprovedApplyJob(userId, approvalId)
+      useExtension && typeof queue.addApprovedExtensionApplyJob === 'function'  // syarat jalur ekstensi: dipilih dan antrean mendukungnya
+        ? await queue.addApprovedExtensionApplyJob(userId, approvalId)  // jalur ekstensi: tugas extension_apply
+        : await queue.addApprovedApplyJob(userId, approvalId)  // jalur worker: tugas apply
+    // Sukses: 200 beserta id tugas antrean.
     return { status: 200, body: { success: true, queue_job_id: queued.id } }
   // Galat yang termasuk galat klien (mis. persetujuan kedaluwarsa di antara pemeriksaan dan penambahan ke antrean) dijawab 4xx lewat clientErrorReply.
   // Galat lain: pesan database/antrean hanya masuk log server, klien menerima pesan generik 'Failed to queue rerun' (kode rerun_failed).
   } catch (err: any) {
     // Consent that lapsed between the checks above and the enqueue is a client-side condition (403).
     const client = clientErrorReply(err)
+    // Galat klien (misalnya izin kedaluwarsa, 403): jawab apa adanya.
     if (client) return { status: client.statusCode, body: client.body }
     // The database or queue message goes to the server log only, never to the client.
     console.error('[rerun] failed to queue rerun:', String(err?.message ?? err))
+    // Jawab 500 dengan pesan umum.
     return { status: 500, body: { error: 'Failed to queue rerun', code: 'rerun_failed' } }
   }
 }

@@ -52,9 +52,9 @@ import { currenciesIn } from './personal-fact-concepts.js'
 // pengaturan yang meminta angka rupiah" (false).
 export interface SavedSalaryCurrency {
   /** Kode huruf kecil sesuai `personal-fact-concepts` ("idr", "usd"). */
-  code: string
+  code: string  // kode mata uang huruf kecil
   /** true bila mata uang tertulis di data pengguna, false bila hanya tersirat dari layar pengaturan (rupiah). */
-  explicit: boolean
+  explicit: boolean  // true bila mata uang tertulis di data pengguna
 }
 
 // Kode mata uang ISO 4217 = tepat tiga huruf (`^[A-Za-z]{3}$`), mis. IDR, USD, SGD. Anchor ^ dan $ mencegah kecocokan sebagian.
@@ -70,10 +70,14 @@ const ISO_RE = /^[A-Za-z]{3}$/
  * Kalau diubah: mengganti bawaan 'idr' mengubah asumsi untuk semua pengguna yang tidak menulis mata uangnya.
  */
 export function savedSalaryCurrency(settings: Record<string, any> | null | undefined): SavedSalaryCurrency {
+  // Coba tiga nama kolom pengaturan berurutan; yang pertama terisi menang.
   for (const key of ['desired_salary_currency', 'expected_salary_currency', 'salary_currency']) {
+    // Nilai kolom ini (undefined bila tidak ada pengaturan).
     const raw = settings?.[key]
+    // Hanya kode tiga huruf yang sah (misalnya IDR atau USD): kembalikan huruf kecil dan tandai tertulis jelas.
     if (typeof raw === 'string' && ISO_RE.test(raw.trim())) return { code: raw.trim().toLowerCase(), explicit: true }
   }
+  // Tidak ada yang tertulis: anggap rupiah, tetapi bukan pilihan eksplisit pengguna (explicit false).
   return { code: 'idr', explicit: false }
 }
 
@@ -81,14 +85,14 @@ export function savedSalaryCurrency(settings: Record<string, any> | null | undef
 // array yang tidak boleh diubah isinya.
 /** Teks kolom tempat mata uang bisa disebut: label, placeholder, teks bantuan, judul grup/bagian, atribut, dan pilihan. */
 export interface SalaryFieldText {
-  label?: string
-  placeholder?: string
-  helperText?: string
-  groupLabel?: string
-  groupHeading?: string
-  sectionHeading?: string
-  name?: string
-  options?: readonly string[]
+  label?: string  // label kolom
+  placeholder?: string  // placeholder
+  helperText?: string  // teks bantuan
+  groupLabel?: string  // label grup
+  groupHeading?: string  // judul grup
+  sectionHeading?: string  // judul bagian
+  name?: string  // atribut name kolom
+  options?: readonly string[]  // pilihan kolom (select atau radio)
 }
 
 // Langkah: kumpulkan semua teks petunjuk kolom (label, placeholder, dst., ditambah semua pilihan di `options` lewat
@@ -96,8 +100,9 @@ export interface SalaryFieldText {
 // minta currenciesIn() mendeteksi mata uang yang disebut. Hasil: Set kode mata uang (bisa kosong).
 export function salaryFieldCurrencies(field: SalaryFieldText): Set<string> {
   const text = [field.label, field.placeholder, field.helperText, field.groupLabel, field.groupHeading, field.sectionHeading, field.name, ...(field.options ?? [])]
-    .map((t) => String(t ?? ''))
-    .join(' ')
+    .map((t) => String(t ?? ''))  // ubah tiap elemen jadi teks (undefined menjadi teks kosong)
+    .join(' ')  // gabung dengan spasi
+  // Deteksi kode mata uang yang disebut di teks itu.
   return currenciesIn(text)
 }
 
@@ -108,8 +113,12 @@ export function salaryFieldCurrencies(field: SalaryFieldText): Set<string> {
 // Kalau diubah: mengganti `found.size === 1` menjadi `>= 1` membuat kolom "IDR atau USD" ikut terisi dengan angka rupiah.
 /** Apakah `{{expected_salary}}` boleh mengisi kolom ini. */
 export function salaryTokenAllowedForField(field: SalaryFieldText, settings: Record<string, any> | null | undefined): boolean {
+  // Ambil mata uang tersimpan.
   const saved = savedSalaryCurrency(settings)
+  // Ambil mata uang yang disebut kolom.
   const found = salaryFieldCurrencies(field)
+  // Kolom tidak menyebut mata uang: boleh hanya bila mata uang tersimpan eksplisit.
   if (found.size === 0) return saved.explicit
+  // Kolom menyebut tepat satu mata uang dan sama dengan yang tersimpan: boleh.
   return found.size === 1 && found.has(saved.code)
 }

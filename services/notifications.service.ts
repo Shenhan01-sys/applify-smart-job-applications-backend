@@ -53,11 +53,11 @@ import { isTestRuntime, networkErrorCode, notifyTimeoutSignal } from './notifica
 // Token bot dan id chat Telegram dari env (kosong bila belum diatur). Nilainya tidak boleh ditulis ke log.
 // Dibaca sekali saat modul pertama kali dimuat.
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || ''
-const CHAT_ID = process.env.TELEGRAM_CHAT_ID || ''
+const CHAT_ID = process.env.TELEGRAM_CHAT_ID || ''  // id chat tujuan Telegram (kosong bila belum diatur)
 
 /** Bentuk jawaban `status()`; dikirim ke frontend lewat GET /api/notifications/status. */
 export interface NotificationChannelStatus {
-  telegram: boolean
+  telegram: boolean  // true bila token dan id chat terisi
 }
 
 class NotificationsService {
@@ -66,11 +66,13 @@ class NotificationsService {
    * `Boolean(a && b)` = true hanya bila kedua string tidak kosong.
    */
   isTelegramConfigured(): boolean {
+    // Siap bila token bot dan id chat keduanya terisi.
     return Boolean(BOT_TOKEN && CHAT_ID)
   }
 
   /** Ringkasan kanal untuk antarmuka; saat ini hanya satu kanal, `telegram`. */
   status(): NotificationChannelStatus {
+    // Satu kanal saja: telegram.
     return { telegram: this.isTelegramConfigured() }
   }
 
@@ -92,39 +94,50 @@ class NotificationsService {
    *             membuat pesan panjang ditolak Telegram (HTTP 400).
    */
   async sendTelegram(message: string): Promise<{ ok: boolean; error?: string }> {
+    // Saat tes: dimatikan, tidak ada pesan nyata yang dikirim.
     if (isTestRuntime()) return { ok: false, error: 'telegram_disabled_in_test' }
+    // Belum dikonfigurasi: lewati dengan peringatan.
     if (!this.isTelegramConfigured()) {
+      // Peringatan tanpa nilai rahasia.
       console.warn('[notifications] TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set — skipping Telegram send')
+      // Kembalikan gagal.
       return { ok: false, error: 'telegram not configured' }
     }
+    // try: galat jaringan ditangkap di catch.
     try {
       // `fetch` = pemanggil HTTP bawaan Node (padanan `Http::post()` di Laravel). `await` menunggu balasan.
       // Token bot ada di URL (cara kerja Bot API Telegram), jadi URL ini jangan pernah ditulis ke log.
       // Body JSON: chat_id = tujuan, text = isi (dipotong 4096), parse_mode HTML = tag <b>/<i> berlaku,
       // disable_web_page_preview = tautan tidak diberi kartu pratinjau.
       const resp = await fetch(
-        `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`,
+        `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`,  // URL Bot API Telegram (memuat token, jangan dicatat)
         {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chat_id: CHAT_ID,
-            text: message.slice(0, 4096),
-            parse_mode: 'HTML',
-            disable_web_page_preview: true,
+          method: 'POST',  // metode POST
+          headers: { 'Content-Type': 'application/json' },  // isi berformat JSON
+          body: JSON.stringify({  // isi permintaan
+            chat_id: CHAT_ID,  // tujuan pesan
+            text: message.slice(0, 4096),  // isi pesan dipotong 4096 karakter (batas Telegram)
+            parse_mode: 'HTML',  // tag HTML dasar berlaku
+            disable_web_page_preview: true,  // tanpa pratinjau tautan
           }),
-          signal: notifyTimeoutSignal(),
+          signal: notifyTimeoutSignal(),  // batas waktu 5 detik
         }
       )
+      // Telegram menjawab selain 2xx.
       if (!resp.ok) {
         // Isi balasan Telegram hanya untuk log server; pemanggil (dan klien) menerima kode generik.
         console.error('[notifications] Telegram error: HTTP', resp.status)
+        // Kembalikan kode generik berisi status HTTP.
         return { ok: false, error: `telegram_http_${resp.status}` }
       }
+      // Sukses.
       return { ok: true }
-    } catch (e: unknown) {
+    } catch (e: unknown) {  // galat jaringan atau melewati batas waktu
+      // Ubah galat menjadi kode generik (tanpa membocorkan detail).
       const code = networkErrorCode('telegram', e)
+      // Catat hanya kodenya.
       console.error('[notifications] Telegram send failed:', code)
+      // Kembalikan gagal.
       return { ok: false, error: code }
     }
   }

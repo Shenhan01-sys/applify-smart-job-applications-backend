@@ -65,12 +65,12 @@
  * trim, lalu buang tanda baca dan spasi di akhir (`/[.!:;,\s]+$/`). Contoh: "Yes. " -> "yes".
  */
 export function normalizeOptionText(raw: unknown): string {
-  return String(raw ?? '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[.!:;,\s]+$/, '')
+  return String(raw ?? '')  // null atau undefined menjadi teks kosong
+    .normalize('NFKC')  // normalisasi Unicode NFKC (bentuk huruf yang ekuivalen disamakan)
+    .toLowerCase()  // huruf kecil
+    .replace(/\s+/g, ' ')  // rapatkan spasi
+    .trim()  // buang spasi pinggir
+    .replace(/[.!:;,\s]+$/, '')  // buang tanda baca dan spasi di akhir
 }
 
 // Batas kata = karakter yang BUKAN huruf atau angka. `\p{L}` = properti unicode "huruf apa pun", `\p{N}` = "angka apa pun"; flag `u` wajib
@@ -85,57 +85,58 @@ const isBoundaryChar = (ch: string): boolean => !/[\p{L}\p{N}]/u.test(ch)
 // dan sebaliknya (ya/yes, tidak/no, pria/male, sarjana/bachelor, nama bulan, tipe kerja, ...). Kalau diubah: menambah sinonim longgar
 // (mis. "mungkin" dengan "maybe") boleh asal maknanya pasti sama; kelompok yang terlalu longgar membuat jawaban terpetakan salah.
 const ALIAS_GROUPS: readonly (readonly string[])[] = [
-  ['indonesia', 'indonesian', 'wni'],
-  ['ya', 'yes', 'y'],
-  ['tidak', 'no', 'tdk', 'n'],
-  ['laki-laki', 'laki laki', 'pria', 'male', 'man'],
-  ['perempuan', 'wanita', 'female', 'woman'],
-  ['lainnya', 'lain-lain', 'other', 'others'],
-  ['belum', 'not yet'],
-  ['sudah', 'already'],
-  ['bersedia', 'willing'],
-  ['tidak bersedia', 'not willing', 'unwilling'],
-  ['sekarang', 'saat ini', 'present', 'current'],
-  ['segera', 'langsung', 'immediate', 'immediately'],
-  ['s1', 'sarjana', 'bachelor', 'undergraduate', 'strata 1'],
-  ['s2', 'magister', 'master', 'postgraduate', 'strata 2'],
-  ['d3', 'diploma', 'diploma 3', 'associate'],
-  ['sma', 'smk', 'sma/smk', 'high school', 'senior high school'],
-  ['full-time', 'full time', 'fulltime', 'penuh waktu'],
-  ['part-time', 'part time', 'parttime', 'paruh waktu'],
-  ['magang', 'internship', 'intern'],
-  ['kontrak', 'contract'],
-  ['remote', 'jarak jauh', 'wfh', 'work from home'],
-  ['hybrid', 'hibrida'],
-  ['onsite', 'on-site', 'on site', 'wfo', 'di kantor'],
-  ['januari', 'january', 'jan'],
-  ['februari', 'february', 'feb'],
-  ['maret', 'march', 'mar'],
-  ['april', 'apr'],
-  ['mei', 'may'],
-  ['juni', 'june', 'jun'],
-  ['juli', 'july', 'jul'],
-  ['agustus', 'august', 'agu', 'agt', 'aug'],
-  ['september', 'sep', 'sept'],
-  ['oktober', 'october', 'okt', 'oct'],
-  ['november', 'nov'],
-  ['desember', 'december', 'des', 'dec'],
+  ['indonesia', 'indonesian', 'wni'],  // Indonesia
+  ['ya', 'yes', 'y'],  // ya
+  ['tidak', 'no', 'tdk', 'n'],  // tidak
+  ['laki-laki', 'laki laki', 'pria', 'male', 'man'],  // laki-laki
+  ['perempuan', 'wanita', 'female', 'woman'],  // perempuan
+  ['lainnya', 'lain-lain', 'other', 'others'],  // lainnya
+  ['belum', 'not yet'],  // belum
+  ['sudah', 'already'],  // sudah
+  ['bersedia', 'willing'],  // bersedia
+  ['tidak bersedia', 'not willing', 'unwilling'],  // tidak bersedia
+  ['sekarang', 'saat ini', 'present', 'current'],  // sekarang
+  ['segera', 'langsung', 'immediate', 'immediately'],  // segera
+  ['s1', 'sarjana', 'bachelor', 'undergraduate', 'strata 1'],  // S1
+  ['s2', 'magister', 'master', 'postgraduate', 'strata 2'],  // S2
+  ['d3', 'diploma', 'diploma 3', 'associate'],  // D3
+  ['sma', 'smk', 'sma/smk', 'high school', 'senior high school'],  // SMA atau SMK
+  ['full-time', 'full time', 'fulltime', 'penuh waktu'],  // penuh waktu
+  ['part-time', 'part time', 'parttime', 'paruh waktu'],  // paruh waktu
+  ['magang', 'internship', 'intern'],  // magang
+  ['kontrak', 'contract'],  // kontrak
+  ['remote', 'jarak jauh', 'wfh', 'work from home'],  // jarak jauh
+  ['hybrid', 'hibrida'],  // hibrida
+  ['onsite', 'on-site', 'on site', 'wfo', 'di kantor'],  // di kantor
+  ['januari', 'january', 'jan'],  // Januari
+  ['februari', 'february', 'feb'],  // Februari
+  ['maret', 'march', 'mar'],  // Maret
+  ['april', 'apr'],  // April
+  ['mei', 'may'],  // Mei
+  ['juni', 'june', 'jun'],  // Juni
+  ['juli', 'july', 'jul'],  // Juli
+  ['agustus', 'august', 'agu', 'agt', 'aug'],  // Agustus
+  ['september', 'sep', 'sept'],  // September
+  ['oktober', 'october', 'okt', 'oct'],  // Oktober
+  ['november', 'nov'],  // November
+  ['desember', 'december', 'des', 'dec'],  // Desember
 ]
 
 // Indeks pencarian: untuk setiap kata di setiap kelompok, simpan kelompoknya (kata -> seluruh kelompok). Loop `for ... for ...` bersarang
 // tanpa kurung kurawal: baris di bawahnya adalah isi loop dalam. Bila satu kata muncul di dua kelompok, kelompok terakhir yang dipakai.
 const ALIASES = new Map<string, readonly string[]>()
+// Setiap kata menunjuk ke seluruh kelompok padanannya.
 for (const group of ALIAS_GROUPS) for (const word of group) ALIASES.set(word, group)
 
 /** Teks dibandingkan tanpa huruf besar, aksen, dan tanda baca ("company?No" dan "company? no" sama). */
 // Bentuk inti teks: NFKC, huruf kecil, semua deretan karakter BUKAN huruf/angka (`/[^\p{L}\p{N}]+/gu`) diganti satu spasi, lalu trim.
 // Sehingga "company?No" dan "company? no" sama-sama menjadi "company no".
 const questionCore = (raw: unknown): string =>
-  String(raw ?? '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
+  String(raw ?? '')  // null atau undefined menjadi teks kosong
+    .normalize('NFKC')  // normalisasi NFKC
+    .toLowerCase()  // huruf kecil
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')  // ganti semua yang bukan huruf atau angka dengan spasi
+    .trim()  // buang spasi pinggir
 
 /**
  * Sisa `text` sesudah awalan pertanyaan dibuang: "<pertanyaan> <pilihan>" menjadi "<pilihan>". Awalan hanya dibuang bila
@@ -149,11 +150,16 @@ export function stripQuestionPrefix(text: string, questions: readonly string[]):
   // Langkah: untuk tiap pertanyaan q (bentuk intinya qc): bila teks lebih panjang dari qc dan diawali "qc " (dengan spasi, sehingga hanya
   // cocok pada batas kata), kembalikan sisa teks (tanpa awalan, sudah dinormalkan). Tidak ada yang cocok -> teks asli.
   // Kalau diubah: bila `core.length > qc.length` dihapus, teks yang persis sama dengan pertanyaan menjadi string kosong.
+  // Inti teks: tanpa tanda baca.
   const core = questionCore(text)
+  // Untuk tiap pertanyaan yang diberikan.
   for (const q of questions) {
+    // Inti pertanyaan.
     const qc = questionCore(q)
+    // Teks diawali pertanyaan itu dan masih ada sisa: kembalikan sisanya.
     if (qc && core.length > qc.length && core.startsWith(`${qc} `)) return core.slice(qc.length + 1)
   }
+  // Tidak ada awalan yang cocok: teks apa adanya.
   return text
 }
 
@@ -161,7 +167,9 @@ export function stripQuestionPrefix(text: string, questions: readonly string[]):
 export function optionAliases(answer: unknown): string[] {
   // Padanan jawaban = isi kelompok ALIASES milik jawaban itu, tanpa jawaban itu sendiri (`filter((w) => w !== wanted)`).
   // Tidak ada kelompok -> `?? []` memberi daftar kosong.
+  // Jawaban dinormalisasi.
   const wanted = normalizeOptionText(answer)
+  // Padanan dari kelompok, kecuali kata itu sendiri.
   return (ALIASES.get(wanted) ?? []).filter((w) => w !== wanted)
 }
 
@@ -171,14 +179,21 @@ function matchOne(wanted: string, list: string[]): string | 'ambiguous' | null {
   // (pilihan duplikat). Kedua: pilihan yang BERAWALAN jawaban dan sesudah awalan itu sampai akhir atau ada batas kata
   // (isBoundaryChar). Satu -> kembalikan; lebih dari satu -> 'ambiguous'; nol -> null. Tipe `string | 'ambiguous' | null` memakai
   // literal 'ambiguous' sebagai tanda khusus.
+  // Cocok persis (setelah normalisasi).
   const exact = list.filter((o) => normalizeOptionText(o) === wanted)
+  // Tepat satu: itu.
   if (exact.length === 1) return exact[0]
   if (exact.length > 1) return 'ambiguous' // pilihan duplikat
+  // Cocok berawalan: pilihan yang diawali jawaban dan berakhir di batas kata.
   const prefixed = list.filter((o) => {
+    // Pilihan dinormalisasi.
     const norm = normalizeOptionText(o)
+    // Diawali jawaban; sama panjang, atau huruf berikutnya bukan huruf atau angka.
     return norm.startsWith(wanted) && (norm.length === wanted.length || isBoundaryChar(norm[wanted.length]))
   })
+  // Tepat satu: itu.
   if (prefixed.length === 1) return prefixed[0]
+  // Lebih dari satu: ambigu; tidak ada: null.
   return prefixed.length > 1 ? 'ambiguous' : null
 }
 
@@ -190,21 +205,33 @@ export function matchOptionStrict(answer: unknown, options: readonly unknown[]):
   //   3. Tidak ada: coba SEMUA padanan jawaban (ID-EN). Salah satu ambigu -> null. Kumpulkan pilihan yang cocok di Set (`hits`).
   //   4. Hanya bila `hits` berisi TEPAT SATU pilihan -> kembalikan; nol atau lebih dari satu -> null.
   // Kalau diubah: mengganti `hits.size === 1` menjadi `>= 1` membuat jawaban ambigu terpetakan ke pilihan acak pertama.
+  // Jawaban dinormalisasi.
   const wanted = normalizeOptionText(answer)
+  // Kosong: tidak ada pilihan.
   if (!wanted) return null
+  // Daftar pilihan sebagai teks, buang yang kosong.
   const list = options.map((o) => String(o ?? '')).filter((o) => o.trim() !== '')
 
+  // Coba cocok langsung.
   const direct = matchOne(wanted, list)
+  // Ambigu: null (jangan menebak).
   if (direct === 'ambiguous') return null
+  // Ada satu: pilih itu.
   if (direct) return direct
 
   // Padanan ID-EN: setiap padanan dicoba; semua yang cocok harus menunjuk pilihan yang sama.
+  // Himpunan pilihan yang cocok lewat padanan.
   const hits = new Set<string>()
+  // Coba tiap padanan jawaban.
   for (const alias of optionAliases(wanted)) {
+    // Cari pilihan untuk padanan itu.
     const hit = matchOne(alias, list)
+    // Ambigu: null.
     if (hit === 'ambiguous') return null
+    // Ketemu: tambahkan.
     if (hit) hits.add(hit)
   }
+  // Tepat satu pilihan yang cocok: itu; selain itu null.
   return hits.size === 1 ? [...hits][0] : null
 }
 
@@ -220,17 +247,28 @@ export function matchOptionForQuestion(answer: unknown, options: readonly unknow
   // pertanyaan dari jawaban DAN dari setiap pilihan (stripQuestionPrefix); bila tidak ada yang berubah -> null. (3) Cocokkan sisa
   // dengan matchOptionStrict. (4) Pulihkan pilihan ASLI (rawOptions) berdasarkan indeksnya; hanya bila tepat satu pilihan
   // menghasilkan teks itu (`flatMap` mengumpulkan indeks yang cocok), kalau tidak null.
+  // Coba cocok langsung.
   const direct = matchOptionStrict(answer, options)
+  // Cocok, atau tidak ada pertanyaan untuk dibuang: selesai.
   if (direct !== null || questions.length === 0) return direct
 
+  // Jawaban asli sebagai teks.
   const rawAnswer = String(answer ?? '')
+  // Pilihan asli sebagai teks.
   const rawOptions = options.map((o) => String(o ?? ''))
+  // Buang awalan pertanyaan dari jawaban.
   const strippedAnswer = stripQuestionPrefix(rawAnswer, questions)
+  // Buang awalan pertanyaan dari tiap pilihan.
   const strippedOptions = rawOptions.map((o) => stripQuestionPrefix(o, questions))
+  // Tidak ada yang berubah: tidak ada hasil baru, null.
   if (strippedAnswer === rawAnswer && strippedOptions.every((o, i) => o === rawOptions[i])) return null
 
+  // Coba cocok lagi setelah awalan dibuang.
   const hit = matchOptionStrict(strippedAnswer, strippedOptions)
+  // Tidak cocok: null.
   if (hit === null) return null
+  // Cari posisi pilihan yang hasilnya sama.
   const at = strippedOptions.flatMap((o, i) => (o === hit ? [i] : []))
+  // Tepat satu posisi: kembalikan pilihan aslinya (dengan awalan); selain itu null.
   return at.length === 1 ? rawOptions[at[0]] : null
 }

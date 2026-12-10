@@ -40,12 +40,12 @@
  */
 // queue-guard.ts: guardQueuePayload (memvalidasi payload klien), requireApprovedRow (memastikan persetujuan sah), kelas galat bisnis (409/400/429), GuardDb (tipe klien database minimal).
 import {
-  ApprovalChannelConflictError,
-  guardQueuePayload,
-  InvalidPayloadError,
-  PlatformLimitReachedError,
-  requireApprovedRow,
-  type GuardDb,
+  ApprovalChannelConflictError,  // galat konflik kanal
+  guardQueuePayload,  // penjaga payload
+  InvalidPayloadError,  // galat payload ditolak
+  PlatformLimitReachedError,  // galat batas platform
+  requireApprovedRow,  // baca persetujuan yang sudah disetujui
+  type GuardDb,  // tipe klien database
 } from './queue-guard.js'
 // rateLimitService = objek tunggal pembatas laju (checkPlatformLimit: batas lamaran per jam per platform).
 import { rateLimitService } from './rate-limit.service.js'
@@ -55,7 +55,7 @@ import { triggerWorkerWake, type WorkerWakeTrigger } from './worker-wake.js'
 // Antarmuka kecil yang cukup untuk memeriksa batas platform: memudahkan tes memberi pembatas tiruan (dependency injection lewat konstruktor).
 /** Bagian RateLimitService yang dipakai antrean apply (diganti di tes). */
 export interface PlatformLimiter {
-  checkPlatformLimit(platform: string, userId: string): Promise<{ allowed: boolean; remaining: number; resetAt: Date }>
+  checkPlatformLimit(platform: string, userId: string): Promise<{ allowed: boolean; remaining: number; resetAt: Date }>  // cek batas lamaran per jam untuk satu platform
 }
 
 /**
@@ -80,11 +80,11 @@ export interface PlatformLimiter {
 // Daftar nama job_type yang dipahami worker. `as const` membuat objek ini read-only dengan tipe literal ('search', 'apply', ...), bukan sekadar string,
 // sehingga `typeof JOB.apply` bisa dipakai sebagai tipe. Titik koma di akhir adalah gaya penulisan file ini (tidak mempengaruhi perilaku).
 const JOB = {
-  search: 'search',
-  apply: 'apply',
-  extensionApply: 'extension_apply',
-  emailApply: 'email_apply',
-  companyInsight: 'company_insight',
+  search: 'search',  // tugas pencarian lowongan
+  apply: 'apply',  // tugas lamar lewat worker
+  extensionApply: 'extension_apply',  // tugas lamar lewat ekstensi
+  emailApply: 'email_apply',  // tugas lamar lewat email
+  companyInsight: 'company_insight',  // tugas analisis perusahaan
 } as const;
 
 /**
@@ -107,9 +107,9 @@ const JOB = {
 // pengguna; prioritas semuanya 0 (nilai ditetapkan server).
 // Kalau diubah: menambah 'company_insight' di sini membuka biaya LLM global ke pengguna; menambah 'extension_apply' melewati pemeriksaan persetujuan dan kanal.
 export const USER_JOB_PRIORITY = {
-  [JOB.apply]: 0,
-  [JOB.emailApply]: 0,
-  [JOB.search]: 0,
+  [JOB.apply]: 0,  // lamar: prioritas 0
+  [JOB.emailApply]: 0,  // lamar email: prioritas 0
+  [JOB.search]: 0,  // pencarian: prioritas 0
 } as const
 
 // `keyof typeof USER_JOB_PRIORITY` = gabungan kunci objek itu: 'apply' | 'email_apply' | 'search'. Dipakai untuk menandai job type yang sah.
@@ -120,6 +120,7 @@ function userJobPriority(jobType: unknown): number | undefined {
   // `Object.hasOwn(obj, kunci)` = apakah kunci itu milik objek sendiri (bukan warisan prototype seperti "toString"). Mencegah jenis tugas semacam "__proto__" lolos.
   // Jenis tidak diizinkan -> undefined, dan addUserJob menolak dengan InvalidPayloadError (400).
   if (typeof jobType !== 'string' || !Object.hasOwn(USER_JOB_PRIORITY, jobType)) return undefined
+  // Ambil prioritas dari tabel.
   return USER_JOB_PRIORITY[jobType as UserJobType]
 }
 
@@ -158,10 +159,13 @@ export class QueueService {
    * untuk job type worker. Tidak pernah melempar dan tidak pernah memperlambat pemanggil: galat apa pun ditelan.
    */
   private wakeWorkers(jobType: string): void {
+    // Hanya jenis tugas yang perlu worker yang membangunkan host.
     if (!WORKER_WAKE_JOB_TYPES.has(jobType)) return
+    // try: pembangunan worker tidak boleh menggagalkan antrean.
     try {
+      // Bangunkan host worker (tanpa menunggu).
       this.wake()
-    } catch {
+    } catch {  // galat ditelan
       // Host tambahan hanyalah bantuan; worker Railway tetap mengerjakan tugasnya.
     }
   }
@@ -169,6 +173,7 @@ export class QueueService {
   // Klien database dimuat MALAS: `await import('../api/index.js')` baru dijalankan saat pertama dipakai. Bila di-import di atas file, modul ini menyalakan
   // server saat di-import (dan tes tak bisa memuatnya). `as unknown as GuardDb` = pernyataan tipe bertahap karena tipe klien asli lebih lebar dari GuardDb.
   private async db(): Promise<GuardDb> {
+    // Pakai klien suntikan; bila tidak ada, muat klien Supabase aplikasi.
     return this.client ?? ((await import('../api/index.js')).supabase as unknown as GuardDb)
   }
 
@@ -178,25 +183,29 @@ export class QueueService {
   // addScanJob: menyimpan tugas 'search' (cari lowongan di latar). INSERT INTO automation_queue (user_id, job_type, payload, status) VALUES (:user, 'search', :params, 'pending')
   // lalu `.select('id').single()` mengembalikan id baris baru (RETURNING id). Galat -> Error('addScanJob failed'). Efek samping: menulis tabel + membangunkan worker.
   async addScanJob(
-    userId: string,
-    params: { keywords?: string; location?: string; platforms?: string[] }
+    userId: string,  // pemilik
+    params: { keywords?: string; location?: string; platforms?: string[] }  // kata kunci, lokasi, dan platform yang dipindai
   ) {
+    // Ambil klien database.
     const supabase = await this.db()
+    // INSERT tugas pencarian ke antrean. SQL padanan: INSERT INTO automation_queue (user_id, job_type, payload, status) VALUES (:user, 'search', :payload, 'pending') RETURNING id.
     const { data, error } = await supabase
-      .from('automation_queue')
-      .insert({
-        user_id: userId,
-        job_type: JOB.search,
-        payload: params ?? {},
-        status: 'pending',
+      .from('automation_queue')  // tabel antrean tugas
+      .insert({  // sisipkan
+        user_id: userId,  // pemilik
+        job_type: JOB.search,  // jenis tugas search
+        payload: params ?? {},  // parameter pencarian (kosong bila tidak ada)
+        status: 'pending',  // menunggu diproses
       })
-      .select('id')
-      .single();
+      .select('id')  // minta id baris
+      .single();  // tepat satu baris
 
+    // Galat database: lempar.
     if (error) throw new Error(`addScanJob failed: ${error.message}`);
     // Sesudah INSERT berhasil: bangunkan host worker tambahan (hanya untuk jenis tugas worker).
 // STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
     this.wakeWorkers(JOB.search);
+    // Kembalikan id tugas.
     return { id: data.id };
   }
 
@@ -208,23 +217,28 @@ export class QueueService {
   // addApplyJob: payload klien dibersihkan guardQueuePayload ('apply': tanpa persetujuan berarti isi-saja; dengan persetujuan diverifikasi dan server menetapkan approved:true),
   // lalu INSERT job_type 'apply' status 'pending'. Kalau diubah: melewati guardQueuePayload membiarkan klien menentukan approved:true sendiri.
   async addApplyJob(userId: string, jobData: any) {
+    // Ambil klien database.
     const supabase = await this.db()
+    // Verifikasi payload klien (persetujuan, lowongan, dan seterusnya).
     const payload = await guardQueuePayload(supabase, userId, JOB.apply, jobData)
+    // INSERT tugas lamar ke antrean.
     const { data, error } = await supabase
-      .from('automation_queue')
-      .insert({
-        user_id: userId,
-        job_type: JOB.apply,
-        payload,
-        status: 'pending',
+      .from('automation_queue')  // tabel antrean tugas
+      .insert({  // sisipkan
+        user_id: userId,  // pemilik
+        job_type: JOB.apply,  // jenis tugas apply
+        payload,  // payload terverifikasi
+        status: 'pending',  // menunggu diproses
       })
-      .select('id')
-      .single();
+      .select('id')  // minta id baris
+      .single();  // tepat satu baris
 
+    // Galat database: lempar.
     if (error) throw new Error(`addApplyJob failed: ${error.message}`);
     // Sesudah INSERT berhasil: bangunkan host worker tambahan.
 // STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
     this.wakeWorkers(JOB.apply);
+    // Kembalikan id tugas.
     return { id: data.id };
   }
 
@@ -233,13 +247,15 @@ export class QueueService {
    * di worker (`apply`) dan ekstensi (`extension_apply`) sekaligus.
    */
   private async ensureMutualExclusion(
-    supabase: GuardDb,
-    userId: string,
-    approvalId: string,
-    targetChannel: 'worker' | 'extension',
-    rowChannel?: string | null
+    supabase: GuardDb,  // klien database
+    userId: string,  // pemilik
+    approvalId: string,  // id persetujuan
+    targetChannel: 'worker' | 'extension',  // kanal tujuan
+    rowChannel?: string | null  // kanal yang tercatat di persetujuan
   ): Promise<void> {
+    // Persetujuan sudah terikat ke kanal lain: tolak.
     if (rowChannel && rowChannel !== targetChannel) {
+      // Lempar konflik kanal.
       throw new ApprovalChannelConflictError(
         `Approval belongs to channel '${rowChannel}', cannot queue to '${targetChannel}'`
       )
@@ -250,26 +266,36 @@ export class QueueService {
     //         AND payload->>'approval_request_id' = :id LIMIT 1   (sudah ada tugas aktif? `->>` = ambil bidang JSON sebagai teks)
     // Tabel klaim yang belum ada (kode 42P01 / PGRST205) diabaikan. Ada klaim atau tugas aktif -> ApprovalChannelConflictError (409).
     const [claimRes, activeRes] = await Promise.all([
+      // Cek klaim kirim persetujuan ini.
       supabase.from('approval_submit_claims').select('approval_request_id').eq('approval_request_id', approvalId).limit(1),
+      // Cek tugas aktif untuk persetujuan ini.
       supabase
-        .from('automation_queue')
-        .select('id, job_type')
-        .eq('user_id', userId)
-        .in('job_type', [JOB.apply, JOB.extensionApply])
-        .in('status', ['pending', 'processing'])
-        .eq('payload->>approval_request_id', approvalId)
-        .limit(1),
+        .from('automation_queue')  // tabel antrean tugas
+        .select('id, job_type')  // kolom yang diminta
+        .eq('user_id', userId)  // milik pengguna ini
+        .in('job_type', [JOB.apply, JOB.extensionApply])  // jenis apply atau extension_apply
+        .in('status', ['pending', 'processing'])  // pending atau processing
+        .eq('payload->>approval_request_id', approvalId)  // payload->>approval_request_id = id persetujuan
+        .limit(1),  // satu baris cukup
     ])
+    // Galat tabel klaim selain "tabel belum ada": lempar.
     if (claimRes.error && claimRes.error.code !== '42P01' && claimRes.error.code !== 'PGRST205') {
+      // Lempar galat.
       throw new Error(`claim lookup failed: ${claimRes.error.message}`)
     }
+    // Klaim sudah ada: konflik.
     if (Array.isArray(claimRes.data) && claimRes.data.length > 0) {
+      // Lempar konflik.
       throw new ApprovalChannelConflictError('Approval submit claim is already active or consumed')
     }
+    // Galat saat cek tugas aktif: lempar.
     if (activeRes.error) {
+      // Lempar galat.
       throw new Error(`active queue check failed: ${activeRes.error.message}`)
     }
+    // Sudah ada tugas aktif: konflik.
     if (Array.isArray(activeRes.data) && activeRes.data.length > 0) {
+      // Lempar konflik.
       throw new ApprovalChannelConflictError('Approval already has an active queue job')
     }
   }
@@ -283,15 +309,20 @@ export class QueueService {
     // Langkah: tanpa pembatas (tes) -> lewati. Baca platform dari baris persetujuan; kosong -> tidak dibatasi. checkPlatformLimit(platform, user): bila tidak
     // diizinkan -> PlatformLimitReachedError (429) berisi waktu reset.
     if (!this.limiter) return
+    // Ambil platform persetujuan. SQL padanan: SELECT platform FROM approval_requests WHERE id = :id AND user_id = :user.
     const { data } = await supabase
-      .from('approval_requests')
-      .select('platform')
-      .eq('id', approvalId)
-      .eq('user_id', userId)
-      .maybeSingle()
+      .from('approval_requests')  // tabel persetujuan
+      .select('platform')  // kolom platform
+      .eq('id', approvalId)  // id persetujuan
+      .eq('user_id', userId)  // pemilik
+      .maybeSingle()  // satu baris
+    // Platform huruf kecil.
     const platform = typeof data?.platform === 'string' ? data.platform.trim().toLowerCase() : ''
+    // Tanpa platform: tidak ada batas.
     if (!platform) return
+    // Cek batas per jam platform itu.
     const limit = await this.limiter.checkPlatformLimit(platform, userId)
+    // Batas tercapai: lempar galat batas platform.
     if (!limit.allowed) throw new PlatformLimitReachedError(platform, limit.resetAt ?? null)
   }
 
@@ -303,42 +334,53 @@ export class QueueService {
    * Kalau diubah: payload dari klien di sini akan mengembalikan celah pemalsuan persetujuan.
    */
   private async addApprovedChannelJob(
-    userId: string,
-    approvalId: string,
-    jobType: typeof JOB.apply | typeof JOB.extensionApply
+    userId: string,  // pemilik
+    approvalId: string,  // id persetujuan
+    jobType: typeof JOB.apply | typeof JOB.extensionApply  // jenis tugas
   ): Promise<{ id: string }> {
+    // Ambil klien database.
     const supabase = await this.db()
+    // Persetujuan harus sah.
     const row = await requireApprovedRow(supabase, userId, approvalId)
+    // Kanal tujuan: ekstensi atau worker.
     const targetChannel = jobType === JOB.extensionApply ? 'extension' : 'worker'
+    // Cek eksklusi: kanal tidak bentrok dan tidak ada klaim atau tugas aktif.
     await this.ensureMutualExclusion(supabase, userId, row.id, targetChannel, row.apply_channel ?? null)
+    // Cek batas lamaran per jam platform.
     await this.assertPlatformLimit(supabase, userId, row.id)
 
+    // INSERT tugas lamar yang terikat persetujuan.
     const { data, error } = await supabase
-      .from('automation_queue')
-      .insert({
-        user_id: userId,
-        job_type: jobType,
-        payload: {
-          job_id: row.job_id,
-          application_id: row.application_id ?? null,
-          approval_request_id: row.id,
-          approved: true,
+      .from('automation_queue')  // tabel antrean tugas
+      .insert({  // sisipkan
+        user_id: userId,  // pemilik
+        job_type: jobType,  // jenis tugas
+        payload: {  // payload
+          job_id: row.job_id,  // id lowongan
+          application_id: row.application_id ?? null,  // id kartu lamaran
+          approval_request_id: row.id,  // id persetujuan
+          approved: true,  // ditandai disetujui
         },
-        status: 'pending',
+        status: 'pending',  // menunggu diproses
       })
-      .select('id')
-      .single();
+      .select('id')  // minta id baris
+      .single();  // tepat satu baris
 
+    // Galat insert.
     if (error) {
+      // Kode 23505 (unique violation): indeks unik mencegah dua tugas aktif untuk persetujuan yang sama.
       if (error.code === '23505') {
+        // Lempar konflik.
         throw new ApprovalChannelConflictError('Approval already has an active queue job')
       }
+      // Lempar galat lain.
       throw new Error(`${jobType === JOB.extensionApply ? 'addApprovedExtensionApplyJob' : 'addApprovedApplyJob'} failed: ${error.message}`)
     }
     // Sesudah INSERT berhasil dan bukan galat duplikat.
 // STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
     // Hanya kanal worker: tugas `extension_apply` diklaim ekstensi di browser pengguna, bukan host worker.
     this.wakeWorkers(jobType)
+    // Kembalikan id tugas.
     return { id: data.id };
   }
 
@@ -346,6 +388,7 @@ export class QueueService {
    * Dipanggil hanya oleh POST /api/approvals/:id/approve (atau rerun) setelah pengguna menyetujui untuk kanal worker (`apply`).
    */
   async addApprovedApplyJob(userId: string, approvalId: string) {
+    // Antrekan lewat jalur worker.
     return this.addApprovedChannelJob(userId, approvalId, JOB.apply);
   }
 
@@ -354,6 +397,7 @@ export class QueueService {
    * yang diabaikan worker dan diklaim ekstensi browser.
    */
   async addApprovedExtensionApplyJob(userId: string, approvalId: string) {
+    // Antrekan lewat jalur ekstensi.
     return this.addApprovedChannelJob(userId, approvalId, JOB.extensionApply);
   }
 
@@ -365,14 +409,18 @@ export class QueueService {
   // addUserJob: pintu untuk POST /api/automation/queue. Prioritas dicari lewat userJobPriority (server); jenis di luar daftar -> InvalidPayloadError 400 job_type_not_allowed.
   // Parameter `_clientPriority` (awalan "_" = sengaja tidak dipakai) menerima kiriman klien tetapi mengabaikannya. Lalu addGenericJob menjalankan guard dan INSERT.
   async addUserJob(userId: string, jobType: unknown, payload: unknown, _clientPriority?: unknown) {
+    // Prioritas jenis tugas (undefined bila tidak diizinkan).
     const priority = userJobPriority(jobType)
+    // Tidak diizinkan: tolak.
     if (priority === undefined) {
+      // Lempar InvalidPayloadError.
       throw new InvalidPayloadError(
-        'Jenis pekerjaan tidak diizinkan. Jenis yang boleh dimasukkan ke antrean: ' +
+        'Jenis pekerjaan tidak diizinkan. Jenis yang boleh dimasukkan ke antrean: ' +  // pesan memuat daftar jenis yang diizinkan
           `${Object.keys(USER_JOB_PRIORITY).join(', ')}.`,
-        'job_type_not_allowed'
+        'job_type_not_allowed'  // kode galat job_type_not_allowed
       )
     }
+    // Teruskan ke antrean umum.
     return this.addGenericJob(userId, jobType as UserJobType, payload, priority)
   }
 
@@ -383,19 +431,23 @@ export class QueueService {
    * `approved: true` atau email_apply tanpa persetujuan.
    */
   async addGenericJob(userId: string, jobType: string, payload: unknown, priority = 0) {
+    // Ambil klien database.
     const supabase = await this.db()
     // Padanan SQL: INSERT INTO automation_queue (user_id, job_type, payload, priority, status) VALUES (:user, :type, :safe, :priority, 'pending') RETURNING *.
     // `.select()` tanpa argumen mengembalikan seluruh baris; `data?.[0]` = baris pertama (aman bila data null).
     const safe = await guardQueuePayload(supabase, userId, jobType, payload)
+    // INSERT tugas umum.
     const { data, error } = await supabase
-      .from('automation_queue')
-      .insert({ user_id: userId, job_type: jobType, payload: safe, priority, status: 'pending' })
-      .select()
+      .from('automation_queue')  // tabel antrean tugas
+      .insert({ user_id: userId, job_type: jobType, payload: safe, priority, status: 'pending' })  // sisipkan dengan payload yang sudah diverifikasi
+      .select()  // minta baris hasil
 
+    // Galat database: lempar.
     if (error) throw new Error(`addGenericJob failed: ${error.message}`);
     // Sesudah INSERT berhasil.
 // STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
     this.wakeWorkers(jobType)
+    // Kembalikan baris pertama.
     return data?.[0]
   }
 
@@ -406,6 +458,7 @@ export class QueueService {
    */
   // Selalu melempar UnsupportedJobTypeError; rute POST /api/queue/analyze menjawab 501. Parameter berawalan "_" sengaja tidak dipakai (hanya menjaga bentuk lama).
   async addAnalyzeJob(_userId: string, _jobDescription: string, _userSkills: string[]): Promise<{ id: string }> {
+    // Tidak didukung: analisis tidak dijalankan worker.
     throw new UnsupportedJobTypeError('analyze jobs are not processed by the worker; use POST /api/ai/analyze-match');
   }
 
@@ -413,33 +466,39 @@ export class QueueService {
    * Ringkasan status antrian per job-type worker. `scan` dipertahankan sebagai alias `search`.
    */
   async getQueueStatus(userId: string) {
+    // Ambil klien database.
     const supabase = await this.db()
+    // Ambil jenis dan status semua tugas pengguna.
     const { data, error } = await supabase
-      .from('automation_queue')
-      .select('job_type, status')
-      .eq('user_id', userId);
+      .from('automation_queue')  // tabel antrean tugas
+      .select('job_type, status')  // kolom yang diminta
+      .eq('user_id', userId);  // milik pengguna ini
 
+    // Galat database: lempar.
     if (error) throw new Error(`getQueueStatus failed: ${error.message}`);
 
     // Dua fungsi pembantu: count = jumlah baris berjenis dan berstatus tertentu (`filter(...).length`); group = ringkasan 4 status (waiting=pending, active=processing,
     // completed, failed). `scan` adalah alias `search` (nama lama yang masih dipakai frontend). Padanan SQL: SELECT job_type, status FROM automation_queue WHERE user_id = :user.
     const count = (rows: any[], type: string, status: string) =>
-      rows.filter((r) => r.job_type === type && r.status === status).length;
+      rows.filter((r) => r.job_type === type && r.status === status).length;  // hitung baris dengan jenis dan status tertentu
 
+    // Ringkasan satu jenis tugas.
     const group = (type: string) => ({
-      waiting: count(data, type, 'pending'),
-      active: count(data, type, 'processing'),
-      completed: count(data, type, 'completed'),
-      failed: count(data, type, 'failed'),
+      waiting: count(data, type, 'pending'),  // menunggu
+      active: count(data, type, 'processing'),  // sedang diproses
+      completed: count(data, type, 'completed'),  // selesai
+      failed: count(data, type, 'failed'),  // gagal
     });
 
+    // Ringkasan pencarian.
     const search = group(JOB.search);
+    // Kembalikan ringkasan per jenis tugas.
     return {
-      search,
-      scan: search,
-      apply: group(JOB.apply),
-      email_apply: group(JOB.emailApply),
-      company_insight: group(JOB.companyInsight),
+      search,  // pencarian
+      scan: search,  // alias pemindaian
+      apply: group(JOB.apply),  // lamar
+      email_apply: group(JOB.emailApply),  // lamar email
+      company_insight: group(JOB.companyInsight),  // analisis perusahaan
     };
   }
 }
@@ -450,6 +509,7 @@ export class QueueService {
  * tidak perlu in-process worker di sini.
  */
 export function initializeWorkers(): void {
+  // Worker berjalan sebagai proses terpisah; fungsi ini hanya mencatat pesan.
   console.log('[queue.service] Workers dijalankan oleh proses Worker eksternal (DB-as-queue).');
 }
 

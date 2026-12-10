@@ -65,7 +65,7 @@ export type ReplayScope = 'oauth_start_ticket' | 'kapso_webhook'
 
 /** Bentuk minimal klien database: cukup punya `from(tabel)`. Klien Supabase asli cocok; tes memberi tiruan. */
 export interface ReplayStoreDb {
-  from(table: string): any
+  from(table: string): any  // nama tabel diberikan, hasilnya objek pembangun query (tipe any karena tiruan tes)
 }
 
 /**
@@ -75,9 +75,9 @@ export interface ReplayStoreDb {
  * - store    : 'db' = keputusan dari database (lintas server); 'memory' = keputusan dari peta lokal proses ini.
  */
 export interface ConsumeReplayResult {
-  consumed: boolean
-  duplicate: boolean
-  store: 'db' | 'memory'
+  consumed: boolean  // true bila token baru berhasil dicatat (boleh dipakai)
+  duplicate: boolean  // true bila token sudah pernah dicatat (replay, harus ditolak)
+  store: 'db' | 'memory'  // tempat pencatatan yang dipakai: tabel database atau peta memori proses
 }
 
 // Batas jumlah entri di peta memori (5000; `5_000` = pemisah angka agar mudah dibaca, nilainya 5000).
@@ -94,9 +94,13 @@ const MISSING_TABLE_RE = /does not exist|schema cache|42P01|PGRST205|relation/i
  * ditemukan di schema cache PostgREST (API Supabase). Kalau kode tidak cocok, cek teks pesan dengan regex di atas.
  */
 function isMissingTableError(err: any): boolean {
+  // Tidak ada galat: bukan masalah tabel.
   if (!err) return false
+  // Kode galat sebagai teks ('' bila tidak ada).
   const code = String(err.code ?? '')
+  // Kode Postgres 42P01 (undefined_table) atau PostgREST PGRST205 (tabel tak ada di cache skema): pasti tabel hilang.
   if (code === '42P01' || code === 'PGRST205') return true
+  // Kode lain: cek lewat teks pesan memakai regex.
   return MISSING_TABLE_RE.test(String(err.message ?? ''))
 }
 
@@ -105,9 +109,13 @@ function isMissingTableError(err: any): boolean {
  * (`duplicate key` atau `unique constraint`) menjadi cadangan bila kode tidak diteruskan klien.
  */
 function isUniqueViolation(err: any): boolean {
+  // Tanpa galat: bukan pelanggaran unik.
   if (!err) return false
+  // Kode galat sebagai teks.
   const code = String(err.code ?? '')
+  // 23505 = kode Postgres untuk unique_violation: token yang sama sudah tercatat.
   if (code === '23505') return true
+  // Cadangan: cek teks pesan "duplicate key" atau "unique constraint" tanpa peduli huruf besar-kecil.
   return /duplicate key|unique constraint/i.test(String(err.message ?? ''))
 }
 
@@ -128,17 +136,25 @@ function isUniqueViolation(err: any): boolean {
  *             peta bisa tumbuh tanpa batas.
  */
 function consumeInMemory(map: Map<string, number>, key: string, expiresAtMs: number, nowMs: number): ConsumeReplayResult {
+  // Bersihkan dulu entri yang sudah kedaluwarsa. Menghapus dari Map saat iterasi aman di JavaScript.
   for (const [k, exp] of map) {
-    if (exp <= nowMs) map.delete(k)
+    if (exp <= nowMs) map.delete(k)  // kedaluwarsa: hapus
   }
+  // Kunci sudah ada dan belum kedaluwarsa: ini replay.
   if (map.has(key)) {
+    // Tolak: consumed false, duplicate true.
     return { consumed: false, duplicate: true, store: 'memory' }
   }
+  // Peta sudah penuh (5000 entri): buang satu entri tertua agar memori tidak membengkak.
   if (map.size >= MAX_MEMORY_ENTRIES) {
+    // Map mempertahankan urutan penyisipan, jadi kunci pertama = entri tertua.
     const oldest = map.keys().next().value
+    // Hapus bila ada (undefined hanya bila peta kosong).
     if (oldest !== undefined) map.delete(oldest)
   }
+  // Catat kunci baru beserta waktu kedaluwarsanya (milidetik sejak epoch).
   map.set(key, expiresAtMs)
+  // Berhasil: token baru, consumed true, duplicate false.
   return { consumed: true, duplicate: false, store: 'memory' }
 }
 
@@ -166,56 +182,70 @@ function consumeInMemory(map: Map<string, number>, key: string, expiresAtMs: num
  *             menghapus penanganan 23505 membuat setiap token duplikat dianggap galat.
  */
 export async function consumeReplayToken(
-  db: ReplayStoreDb | null | undefined,
-  params: {
-    scope: ReplayScope
-    tokenId: string
-    expiresAtMs: number
-    nowMs?: number
-    fallbackMap: Map<string, number>
+  db: ReplayStoreDb | null | undefined,  // klien database (null atau undefined berarti hanya memori yang dipakai)
+  params: {  // parameter lain dikelompokkan dalam satu objek
+    scope: ReplayScope  // jenis token (oauth_start_ticket atau kapso_webhook)
+    tokenId: string  // id unik token dari pemanggil
+    expiresAtMs: number  // kapan token kedaluwarsa (milidetik sejak epoch)
+    nowMs?: number  // waktu sekarang (opsional, untuk tes); bawaan Date.now()
+    fallbackMap: Map<string, number>  // peta memori cadangan milik pemanggil
   }
 ): Promise<ConsumeReplayResult> {
+  // Waktu sekarang: pakai parameter bila diberikan (untuk tes), jika tidak Date.now().
   const nowMs = params.nowMs ?? Date.now()
   // `String(x ?? '')` = ubah ke string aman (null/undefined menjadi ''); `slice(0, 256)` sesuai batas CHECK di tabel.
   const tokenId = String(params.tokenId ?? '').trim().slice(0, 256)
+  // Id kosong setelah dibersihkan: tidak bisa dilacak, perlakukan sebagai duplikat (ditolak) supaya aman.
   if (!tokenId) return { consumed: false, duplicate: true, store: 'memory' }
   // Kunci memori memuat scope agar token jenis berbeda dengan id sama tidak saling bentrok.
   const memKey = `${params.scope}:${tokenId}`
 
   // Cek cepat di memori proses sendiri lebih dulu (hindari round-trip ganda untuk replay beruntun).
   const existingExp = params.fallbackMap.get(memKey)
+  // Kunci ada di memori dan belum kedaluwarsa: sudah dipakai di proses ini.
   if (existingExp !== undefined && existingExp > nowMs) {
+    // Tolak sebagai duplikat tanpa menyentuh database.
     return { consumed: false, duplicate: true, store: 'memory' }
   }
 
+  // Ada klien database: coba catat ke tabel security_replay_tokens (jalur utama, berlaku lintas proses).
   if (db) {
+    // try: galat tak terduga (misalnya tabel tiruan tak lengkap) ditangkap di catch di bawah.
     try {
+      // Pilih tabel.
       const table = db.from('security_replay_tokens')
+      // Lanjut hanya bila tabel punya fungsi insert (tiruan tes mungkin tidak).
       if (table && typeof table.insert === 'function') {
         // `await table.insert({...})` mengirim INSERT; supabase-js tidak melempar saat galat database,
         // melainkan mengembalikan `{ error }`, sehingga `res?.error` yang diperiksa.
-        const res = await table.insert({
-          scope: params.scope,
-          token_id: tokenId,
-          expires_at: new Date(params.expiresAtMs).toISOString(),
+        const res = await table.insert({  // SQL padanan: INSERT INTO security_replay_tokens (scope, token_id, expires_at) VALUES (...)
+          scope: params.scope,  // scope token
+          token_id: tokenId,  // id token (kunci unik bersama scope)
+          expires_at: new Date(params.expiresAtMs).toISOString(),  // waktu kedaluwarsa dalam format ISO
         })
+        // Galat dari database (null bila sukses).
         const err = res?.error ?? null
         // Sukses: token baru. Catat juga di memori supaya pemanggilan berikutnya di proses ini cepat ditolak.
         if (!err) {
+          // Catat juga di peta memori.
           consumeInMemory(params.fallbackMap, memKey, params.expiresAtMs, nowMs)
+          // Token baru dan tersimpan di database: boleh dipakai.
           return { consumed: true, duplicate: false, store: 'db' }
         }
         // Kunci unik dilanggar: token ini sudah pernah dicatat (oleh proses ini atau proses lain) -> duplikat.
         if (isUniqueViolation(err)) {
+          // Catat juga di peta memori.
           consumeInMemory(params.fallbackMap, memKey, params.expiresAtMs, nowMs)
+          // Duplikat: ditolak.
           return { consumed: false, duplicate: true, store: 'db' }
         }
+        // Galat selain "tabel tidak ada" dan bukan duplikat (misalnya jaringan putus).
         if (!isMissingTableError(err)) {
           // Galat DB lain (mis. jaringan sesaat): tetap lindungi di memori agar proses tidak gagal terbuka.
           return consumeInMemory(params.fallbackMap, memKey, params.expiresAtMs, nowMs)
         }
       }
-    } catch {
+    } catch {  // tabel tak bisa dipakai (atau tiruan tanpa tabel): lanjut ke memori
       // Tabel belum ada atau DB tiruan tanpa tabel ini -> fallback memori aman.
     }
   }

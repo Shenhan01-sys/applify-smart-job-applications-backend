@@ -52,13 +52,13 @@
 // `kepemimpinan(?:\b.*)?` = "kepemimpinan" diikuti apa saja; `detail[- ]oriented` = tanda hubung atau spasi.
 // Flag `i` = tidak peka huruf besar-kecil.
 const GENERIC_SKILL_RE =
-  /^(?:public speaking|team ?work|kerja ?sama(?: tim)?|komunikasi|communication(?: skills?)?|leadership|kepemimpinan(?:\b.*)?|problem solving|critical thinking|time management|manajemen waktu|microsoft office|ms office|office|google workspace|adaptab\w*|kreatif\w*|creativity|detail[- ]oriented|fast learner|portofolio|portfolio|analytical thinking|kemampuan analitis|berpikir kritis|teliti|disiplin|bertanggung jawab|jujur|inisiatif|kolaborasi|collaboration|presentation|presentasi|negosiasi|negotiation)$/i
+  /^(?:public speaking|team ?work|kerja ?sama(?: tim)?|komunikasi|communication(?: skills?)?|leadership|kepemimpinan(?:\b.*)?|problem solving|critical thinking|time management|manajemen waktu|microsoft office|ms office|office|google workspace|adaptab\w*|kreatif\w*|creativity|detail[- ]oriented|fast learner|portofolio|portfolio|analytical thinking|kemampuan analitis|berpikir kritis|teliti|disiplin|bertanggung jawab|jujur|inisiatif|kolaborasi|collaboration|presentation|presentasi|negosiasi|negotiation)$/i  // daftar kemampuan umum (kerja sama tim, komunikasi, kepemimpinan, dan sejenisnya)
 
 /** Skill bahasa (Indonesian, English, Mandarin, ...) bukan kata kunci lowongan: "Indonesian" mencocokkan nama perusahaan. */
 // Regex nama bahasa: awalan "bahasa " opsional (`(?:bahasa\s+)?`), lalu salah satu nama bahasa, lalu akhiran opsional
 // "language/native/fluent" (`(?:\s+(?:language|native|fluent))?`). Mencocokkan "Bahasa Inggris", "English native", "Mandarin".
 const LANGUAGE_SKILL_RE =
-  /^(?:bahasa\s+)?(?:indonesia|indonesian|english|inggris|mandarin|chinese|cina|japanese|jepang|korean|korea|arabic|arab|german|jerman|french|perancis|prancis|spanish|spanyol|javanese|jawa|sundanese|sunda|dutch|belanda|thai|vietnamese|malay|melayu|hindi|tagalog)(?:\s+(?:language|native|fluent))?$/i
+  /^(?:bahasa\s+)?(?:indonesia|indonesian|english|inggris|mandarin|chinese|cina|japanese|jepang|korean|korea|arabic|arab|german|jerman|french|perancis|prancis|spanish|spanyol|javanese|jawa|sundanese|sunda|dutch|belanda|thai|vietnamese|malay|melayu|hindi|tagalog)(?:\s+(?:language|native|fluent))?$/i  // daftar nama bahasa
 
 // Regex akhiran tingkat penguasaan di AKHIR nama (`$`): "dasar", "basic", "mahir", "advanced", "expert", dst.
 // `\s+` mewajibkan ada spasi sebelum kata tingkat, jadi kata seperti "Basic" yang berdiri sendiri tidak ikut terbuang.
@@ -68,15 +68,15 @@ const LEVEL_SUFFIX_RE = /\s+(?:dasar|dasar-dasar|basic|beginner|pemula|intermedi
 // ReadonlySet<string> = himpunan tak berubah (tidak ada .add) berisi nama teknologi dalam huruf kecil. `new Set([...])`
 // membuat himpunan dari array. Dicari dengan `.has(nama)` yang jauh lebih cepat dari mencari di array.
 const SEARCHABLE_SKILLS: ReadonlySet<string> = new Set([
-  'python', 'java', 'javascript', 'typescript', 'sql', 'mysql', 'postgresql', 'postgres', 'mongodb', 'redis', 'react', 'reactjs', 'vue', 'angular', 'svelte',
-  'node.js', 'nodejs', 'next.js', 'nextjs', 'express', 'php', 'laravel', 'golang', 'go', 'kotlin', 'swift', 'flutter', 'dart', 'c#', 'c++', 'rust', 'ruby', 'rails',
-  'html', 'html5', 'css', 'css3', 'tailwind', 'sass', 'figma', 'sketch', 'canva', 'photoshop', 'illustrator', 'premiere', 'capcut', 'after effects',
-  'docker', 'kubernetes', 'aws', 'azure', 'gcp', 'linux', 'git', 'github', 'terraform', 'ci/cd', 'supabase', 'firebase', 'graphql', 'rest api', 'api',
-  'excel', 'microsoft excel', 'tableau', 'power bi', 'powerbi', 'looker', 'pandas', 'numpy', 'pytorch', 'tensorflow', 'scikit-learn', 'nlp', 'llm',
-  'machine learning', 'deep learning', 'data analysis', 'data analytics', 'data science', 'statistics', 'etl', 'spark', 'airflow', 'bigquery',
-  'ui/ux', 'ux', 'ui', 'ui design', 'ux design', 'seo', 'sem', 'google analytics', 'wordpress', 'shopify', 'odoo', 'sap', 'accurate', 'zahir',
-  'jira', 'scrum', 'agile', 'selenium', 'playwright', 'cypress', 'postman', 'jest', 'junit', 'appium', 'testing', 'qa', 'cybersecurity', 'penetration testing', 'ethical hacking',
-  'accounting', 'akuntansi', 'taxation', 'perpajakan', 'bookkeeping', 'digital marketing', 'content writing', 'copywriting', 'social media',
+  'python', 'java', 'javascript', 'typescript', 'sql', 'mysql', 'postgresql', 'postgres', 'mongodb', 'redis', 'react', 'reactjs', 'vue', 'angular', 'svelte',  // bahasa pemrograman dan basis data
+  'node.js', 'nodejs', 'next.js', 'nextjs', 'express', 'php', 'laravel', 'golang', 'go', 'kotlin', 'swift', 'flutter', 'dart', 'c#', 'c++', 'rust', 'ruby', 'rails',  // kerangka kerja web dan bahasa pemrograman
+  'html', 'html5', 'css', 'css3', 'tailwind', 'sass', 'figma', 'sketch', 'canva', 'photoshop', 'illustrator', 'premiere', 'capcut', 'after effects',  // antarmuka web dan perangkat desain
+  'docker', 'kubernetes', 'aws', 'azure', 'gcp', 'linux', 'git', 'github', 'terraform', 'ci/cd', 'supabase', 'firebase', 'graphql', 'rest api', 'api',  // infrastruktur, cloud, dan perkakas pengembangan
+  'excel', 'microsoft excel', 'tableau', 'power bi', 'powerbi', 'looker', 'pandas', 'numpy', 'pytorch', 'tensorflow', 'scikit-learn', 'nlp', 'llm',  // analisis data dan machine learning
+  'machine learning', 'deep learning', 'data analysis', 'data analytics', 'data science', 'statistics', 'etl', 'spark', 'airflow', 'bigquery',  // sains data dan rekayasa data
+  'ui/ux', 'ux', 'ui', 'ui design', 'ux design', 'seo', 'sem', 'google analytics', 'wordpress', 'shopify', 'odoo', 'sap', 'accurate', 'zahir',  // desain, pemasaran digital, dan perangkat lunak bisnis
+  'jira', 'scrum', 'agile', 'selenium', 'playwright', 'cypress', 'postman', 'jest', 'junit', 'appium', 'testing', 'qa', 'cybersecurity', 'penetration testing', 'ethical hacking',  // manajemen proyek, pengujian, dan keamanan siber
+  'accounting', 'akuntansi', 'taxation', 'perpajakan', 'bookkeeping', 'digital marketing', 'content writing', 'copywriting', 'social media',  // akuntansi, pajak, dan pemasaran konten
 ])
 
 /**
@@ -99,16 +99,23 @@ const SEARCHABLE_SKILLS: ReadonlySet<string> = new Set([
  */
 /** Nama skill yang siap dipakai sebagai kata kunci, atau '' bila skill itu tidak layak (umum, bahasa, atau terlalu panjang). */
 export function searchableSkillName(raw: unknown): string {
+  // Bukan teks: kosong.
   if (typeof raw !== 'string') return ''
+  // Rapatkan spasi beruntun lalu buang spasi pinggir.
   let name = raw.replace(/\s+/g, ' ').trim()
   // Potongan hasil pemisahan koma: "dan CapCut", "& Excel".
   name = name.replace(/^(?:dan|and|serta|&)\s+/i, '')
   // Keterangan dalam kurung ("Python (Dasar)"), kurung terpotong ("Microsoft Excel (Chart"), dan penutup yatim ("Pivot Table)").
   name = name.replace(/\s*\([^)]*\)/g, '').replace(/\s*\([^)]*$/, '').replace(/[()]/g, '')
+  // Buang akhiran tingkat penguasaan ("dasar", "advanced", dan sejenisnya) lalu tanda baca di ujung.
   name = name.replace(LEVEL_SUFFIX_RE, '').replace(/[\s,;:.&-]+$/, '').trim()
+  // Kosong atau lebih dari 28 karakter: bukan nama teknologi, tolak.
   if (name.length < 1 || name.length > 28) return ''
+  // Lebih dari dua kata: terlalu panjang untuk kata kunci, tolak.
   if (name.split(' ').length > 2) return ''
+  // Kemampuan umum atau nama bahasa: tidak membantu pencarian, tolak.
   if (GENERIC_SKILL_RE.test(name) || LANGUAGE_SKILL_RE.test(name)) return ''
+  // Nama skill yang layak dipakai sebagai kata kunci.
   return name
 }
 
@@ -118,5 +125,6 @@ export function isSearchableSkill(name: string): boolean {
   // (lebih dari 2 huruf agar "ui"/"go" tidak asal cocok pada kata lain) ada di himpunan itu. `.some(...)` = true
   // bila minimal satu elemen memenuhi syarat. Contoh: "react native" true karena kata "react" dikenal.
   const n = name.toLowerCase()
+  // Cocok bila seluruh nama ada di himpunan, atau salah satu kata tunggal (lebih dari dua huruf) ada di himpunan.
   return SEARCHABLE_SKILLS.has(n) || n.split(' ').some((w) => w.length > 2 && SEARCHABLE_SKILLS.has(w))
 }

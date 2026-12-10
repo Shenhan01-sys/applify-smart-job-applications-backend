@@ -72,6 +72,7 @@ import crypto from 'crypto'
  *             tidak terbaca (kecuali kunci lama dipindah ke PREVIOUS).
  */
 function getKey(): string {
+  // Kunci utama: pakai OAUTH_TOKEN_ENCRYPTION_KEY; bila kosong, pakai SESSION_ENCRYPTION_KEY; bila keduanya kosong, hasilnya teks kosong (artinya "tidak ada kunci", dicek oleh pemanggil).
   return process.env.OAUTH_TOKEN_ENCRYPTION_KEY || process.env.SESSION_ENCRYPTION_KEY || ''
 }
 
@@ -80,11 +81,13 @@ function getKey(): string {
  * Langkah: `split(',')` pecah menjadi larik, `map(trim)` buang spasi, `filter(Boolean)` buang entri kosong.
  */
 function getPreviousKeys(): string[] {
+  // Ambil daftar kunci lama dari env (dipisah koma); teks kosong bila tidak diisi.
   const raw = process.env.OAUTH_TOKEN_ENCRYPTION_KEY_PREVIOUS || ''
+  // Olah teks mentah menjadi larik kunci.
   return raw
-    .split(',')
-    .map((k) => k.trim())
-    .filter(Boolean)
+    .split(',')  // pecah di tiap koma
+    .map((k) => k.trim())  // buang spasi di pinggir tiap kunci
+    .filter(Boolean)  // buang entri kosong (misalnya koma ganda)
 }
 
 /**
@@ -102,6 +105,7 @@ function deriveKey32(secret: string): Buffer {
 
 // Kunci AES aktif (dari kunci utama saat ini).
 function key32(): Buffer {
+  // Kunci AES aktif = turunan 32 byte dari kunci utama saat ini.
   return deriveKey32(getKey())
 }
 
@@ -114,12 +118,16 @@ const MIN_GCM_BYTES = 28 // 12-byte IV + 16-byte GCM auth tag
  * `decipher.final()` melempar galat bila tag tidak cocok (kunci salah atau data diubah); pemanggil menangkapnya.
  */
 function decryptWithSecret(buf: Buffer, secret: string): string {
-  const iv = buf.subarray(0, 12)
-  const tag = buf.subarray(12, 28)
-  const enc = buf.subarray(28)
+  const iv = buf.subarray(0, 12)  // 12 byte pertama = IV (nilai awal acak)
+  const tag = buf.subarray(12, 28)  // 16 byte berikutnya = tag autentikasi GCM
+  const enc = buf.subarray(28)  // sisanya = ciphertext (data terenkripsi)
+  // Siapkan dekripsi AES-256-GCM dengan kunci turunan dari `secret` dan IV tadi.
   const decipher = crypto.createDecipheriv('aes-256-gcm', deriveKey32(secret), iv)
+  // Pasang tag autentikasi; bila data diubah orang atau kunci salah, final() di bawah melempar galat.
   decipher.setAuthTag(tag)
+  // update() memproses data, final() memverifikasi tag lalu menutup proses; hasilnya digabung.
   const dec = Buffer.concat([decipher.update(enc), decipher.final()])
+  // Byte hasil dekripsi diubah menjadi teks UTF-8 (token aslinya).
   return dec.toString('utf8')
 }
 
@@ -138,11 +146,17 @@ function decryptWithSecret(buf: Buffer, secret: string): string {
  *             12-28, dan 28+.
  */
 export function encrypt(plain: string): string {
+  // Tanpa kunci tidak ada yang bisa dienkripsi: lempar galat jelas (lebih aman gagal daripada menyimpan token apa adanya).
   if (!getKey()) throw new Error('OAUTH_TOKEN_ENCRYPTION_KEY (or SESSION_ENCRYPTION_KEY) is required to encrypt tokens')
+  // IV 12 byte acak baru untuk SETIAP enkripsi; IV yang sama dengan kunci yang sama merusak keamanan GCM.
   const iv = crypto.randomBytes(12)
+  // Siapkan sandi AES-256-GCM dengan kunci aktif dan IV tadi.
   const cipher = crypto.createCipheriv('aes-256-gcm', key32(), iv)
+  // Enkripsi teks asli menjadi ciphertext.
   const enc = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
+  // Ambil tag autentikasi GCM (16 byte) setelah enkripsi selesai; dipakai untuk mendeteksi data yang diubah.
   const tag = cipher.getAuthTag()
+  // Gabungkan IV + tag + ciphertext lalu ubah ke base64 agar aman disimpan sebagai teks di database. Urutan ini harus sama dengan yang dibaca decryptWithSecret dan worker.
   return Buffer.concat([iv, tag, enc]).toString('base64')
 }
 
@@ -162,21 +176,29 @@ export function encrypt(plain: string): string {
  *             menyambung ulang Gmail).
  */
 export function decrypt(b64: string): string {
+  // Kunci utama saat ini.
   const primary = getKey()
+  // Tanpa kunci tidak bisa mendekripsi: lempar galat.
   if (!primary) throw new Error('OAUTH_TOKEN_ENCRYPTION_KEY (or SESSION_ENCRYPTION_KEY) is required to decrypt tokens')
+  // Ubah teks base64 kembali menjadi byte.
   const buf = Buffer.from(b64, 'base64')
+  // Payload kurang dari 28 byte tidak mungkin memuat IV + tag: jelas rusak, tolak sebelum mencoba dekripsi.
   if (buf.length < MIN_GCM_BYTES) throw new Error('invalid encrypted token payload')
+  // Coba dulu dengan kunci utama.
   try {
+    // Berhasil: kembalikan token asli.
     return decryptWithSecret(buf, primary)
-  } catch (primaryErr) {
+  } catch (primaryErr) {  // kunci utama gagal (kunci sudah dirotasi atau data rusak)
     // BS-U4-05: dukungan rotasi kunci tanpa memutus sesi aktif melalui OAUTH_TOKEN_ENCRYPTION_KEY_PREVIOUS.
     for (const fallback of getPreviousKeys()) {
-      try {
+      try {  // coba satu kunci lama
+        // Berhasil dengan kunci lama: kembalikan token asli.
         return decryptWithSecret(buf, fallback)
-      } catch {
+      } catch {  // kunci lama ini juga gagal
         // coba kunci cadangan berikutnya
       }
     }
+    // Semua kunci gagal: lempar galat dari kunci utama (data rusak atau kunci salah).
     throw primaryErr
   }
 }
@@ -191,9 +213,13 @@ export function decrypt(b64: string): string {
  * Kalau diubah: mengganti dengan `a === b` membuka celah serangan pengukuran waktu pada tanda tangan state.
  */
 export function timingSafeStringEqual(a: unknown, b: unknown): boolean {
+  // Hanya teks yang dibandingkan; nilai lain (angka, null, objek) langsung dianggap tidak sama.
   if (typeof a !== 'string' || typeof b !== 'string') return false
+  // Ubah kedua teks menjadi byte UTF-8 agar bisa dibandingkan oleh crypto.
   const ba = Buffer.from(a, 'utf8')
+  // Sama seperti di atas, untuk teks kedua.
   const bb = Buffer.from(b, 'utf8')
+  // Panjang harus sama dulu (timingSafeEqual melempar galat bila panjang berbeda), baru dibandingkan dalam waktu tetap sehingga penyerang tak bisa menebak isi dari lamanya respons.
   return ba.length === bb.length && crypto.timingSafeEqual(ba, bb)
 }
 
@@ -206,6 +232,7 @@ export function timingSafeStringEqual(a: unknown, b: unknown): boolean {
  * Kembali: string heksadesimal 64 karakter.
  */
 export function hashOAuthNonce(nonce: string): string {
+  // Hash satu arah SHA-256 dari nonce, ditulis heksadesimal (64 karakter); nonce asli tak bisa dipulihkan dari hasilnya.
   return crypto.createHash('sha256').update(nonce, 'utf8').digest('hex')
 }
 
@@ -223,9 +250,13 @@ export function hashOAuthNonce(nonce: string): string {
  * Kalau diubah: format "body.sig" harus tetap agar verifyState bisa memecahnya dengan split('.').
  */
 export function signState(payload: object): string {
+  // Tanpa kunci tidak bisa menandatangani state: lempar galat.
   if (!getKey()) throw new Error('OAUTH_TOKEN_ENCRYPTION_KEY (or SESSION_ENCRYPTION_KEY) is required to sign OAuth state')
+  // Payload diubah ke JSON lalu base64url (base64 yang aman dipakai di URL).
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url')
+  // Tanda tangan HMAC-SHA256 atas isi payload memakai kunci utama, juga base64url. Tanpa kunci, state tak bisa dipalsukan.
   const sig = crypto.createHmac('sha256', getKey()).update(body).digest('base64url')
+  // Format hasil: isi.tandatangan (dua bagian dipisah titik).
   return `${body}.${sig}`
 }
 
@@ -249,19 +280,31 @@ export function signState(payload: object): string {
  *             korban (menyambungkan Gmail penyerang ke akun korban); menghapus `exp` membuat tiket bisa dipakai ulang.
  */
 export function verifyState<T = any>(state: string, maxAgeSec = 600): T {
+  // Tanpa kunci tidak bisa memverifikasi: lempar galat.
   if (!getKey()) throw new Error('OAUTH_TOKEN_ENCRYPTION_KEY (or SESSION_ENCRYPTION_KEY) is required to verify OAuth state')
+  // state harus berupa teks.
   if (typeof state !== 'string') throw new Error('malformed state')
+  // Pecah di tanda titik; harus tepat dua bagian.
   const parts = state.split('.')
+  // Bukan dua bagian, atau ada bagian kosong: salah format.
   if (parts.length !== 2 || !parts[0] || !parts[1]) throw new Error('malformed state')
   // Destructuring larik: `body` = bagian isi, `sig` = bagian tanda tangan.
   const [body, sig] = parts
+  // Hitung ulang tanda tangan dari isi yang diterima.
   const expected = crypto.createHmac('sha256', getKey()).update(body).digest('base64url')
+  // Bandingkan dengan tanda tangan kiriman lewat perbandingan waktu-tetap; beda berarti state dipalsukan atau kunci berubah.
   if (!timingSafeStringEqual(sig, expected)) throw new Error('invalid state signature')
+  // Tanda tangan cocok: baru isi di-decode dari base64url lalu diurai sebagai JSON.
   const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as any
+  // Hasil bukan objek: salah format.
   if (!payload || typeof payload !== 'object') throw new Error('malformed state')
+  // exp = waktu kedaluwarsa (milidetik sejak epoch) yang ditulis pembuat state; sudah lewat berarti kedaluwarsa.
   if (typeof payload.exp === 'number' && Date.now() > payload.exp) throw new Error('state expired')
+  // Tanpa exp, pakai iat (waktu dibuat): umur lebih dari maxAgeSec detik (bawaan 600 = 10 menit) berarti kedaluwarsa.
   if (payload.exp === undefined && typeof payload.iat === 'number' && Date.now() - payload.iat > maxAgeSec * 1000) {
+    // Kedaluwarsa: tolak.
     throw new Error('state expired')
   }
+  // State sah: kembalikan isi payload bertipe T.
   return payload as T
 }

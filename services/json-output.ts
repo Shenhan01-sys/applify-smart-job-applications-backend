@@ -83,21 +83,25 @@ import { stripCodeFence, stripReasoning, type AcceptOutcome } from './ai-output-
 export function acceptJsonObject(raw: string): AcceptOutcome {
   // Langkah 1: buang blok penalaran. `r.text` = teks bersih, `r.removed` = true bila ada yang dibuang.
   const r = stripReasoning(raw)
+  // Teks kosong setelah penalaran dibuang: tolak dengan alasan 'empty'. Contoh: model hanya menjawab blok penalaran tanpa isi, hasilnya ditolak dan pemanggil boleh mencoba ulang atau memakai cadangan.
   if (!r.text) return { ok: false, reasons: ['empty'] }
   // Langkah 2: buang pagar kode markdown. Hasilnya string baru; `fenced !== r.text` nanti menandakan ada pagar yang dibuang.
   const fenced = stripCodeFence(r.text)
   // Langkah 3: indexOf('{') = posisi kurung kurawal buka pertama, lastIndexOf('}') = posisi tutup terakhir
   // (keduanya -1 bila tidak ada). `end <= start` menangkap kasus "}" muncul sebelum "{" atau tidak ada pasangan.
   const start = fenced.indexOf('{')
-  const end = fenced.lastIndexOf('}')
+  const end = fenced.lastIndexOf('}')  // posisi "}" terakhir, -1 bila tidak ada
+  // Tidak ada pasangan kurung kurawal yang masuk akal: tolak dengan alasan 'json_unparseable' (jawaban tanpa objek JSON, misalnya hanya kalimat biasa).
   if (start < 0 || end <= start) return { ok: false, reasons: ['json_unparseable'] }
   // slice(start, end + 1): +1 karena batas akhir slice bersifat eksklusif, supaya "}" ikut terbawa.
   const slice = fenced.slice(start, end + 1)
+  // try: urai potongan teks sebagai JSON.
   try {
     // Langkah 4: JSON.parse melempar SyntaxError bila bukan JSON valid -> ditangkap di catch di bawah.
     const parsed = JSON.parse(slice)
     // Tolak null (typeof null === 'object' di JavaScript, makanya dicek !parsed lebih dulu), nilai primitif, dan larik.
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, reasons: ['json_not_object'] }
+  // catch: potongan teks bukan JSON valid (misalnya koma berlebih atau tanda kutip tidak ditutup); tolak dengan alasan 'json_unparseable', tidak ada perbaikan otomatis.
   } catch {
     // `catch {` tanpa variabel galat (optional catch binding): galat tidak dipakai, cukup tahu parse gagal.
     return { ok: false, reasons: ['json_unparseable'] }
@@ -105,9 +109,9 @@ export function acceptJsonObject(raw: string): AcceptOutcome {
   // Langkah 5: catatan diagnostik. Pola `...(kondisi ? [x] : [])` = sisipkan elemen x ke larik hanya bila kondisi benar
   // (spread larik kosong tidak menambah apa pun).
   const repaired = [
-    ...(r.removed ? ['reasoning_removed'] : []),
-    ...(fenced !== r.text ? ['code_fence_removed'] : []),
-    ...(slice !== fenced ? ['json_extracted'] : []),
+    ...(r.removed ? ['reasoning_removed'] : []),  // Blok penalaran ada yang dibuang
+    ...(fenced !== r.text ? ['code_fence_removed'] : []),  // Pagar kode markdown dibuang
+    ...(slice !== fenced ? ['json_extracted'] : []),  // JSON diambil dari teks yang punya kalimat lain di sekitarnya
   ]
   // `text: slice` = JSON polos. `warnings: []` selalu kosong karena fungsi ini tidak membuat peringatan.
   return { ok: true, text: slice, warnings: [], repaired }

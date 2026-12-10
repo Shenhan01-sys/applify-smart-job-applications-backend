@@ -98,7 +98,7 @@ import { MAX_PROFILE_QUERIES, buildProfileFilter, buildProfileQueryPlan, type Pr
  * Analogi Laravel: seperti array hasil $request->validated() yang dikirim ke sebuah Service.
  */
 export interface AggregateParams {
-  keywords?: string
+  keywords?: string  // kata kunci jabatan yang diketik pengguna
   /** Default 'Indonesia'. Isi 'any' untuk tanpa filter lokasi. */
   location?: string
   /** Default: semua sumber non-browser (LinkedIn butuh sesi sehingga opt-in). */
@@ -174,14 +174,14 @@ const sleep = (ms: number) => (ms > 0 ? new Promise<void>((r) => setTimeout(r, m
  * `extends` = pewarisan tipe TypeScript (interface baru memuat semua field interface induk).
  */
 export interface RankedJob extends JobPosting {
-  platform: string
-  relevance: number
+  platform: string  // nama sumber (jobstreet, dealls, dan seterusnya)
+  relevance: number  // skor relevansi lama (kata kunci ditambah skill)
   /** Skor peringkat hybrid C1 (0..100), atau null bila tidak ada dasar kecocokan. */
   rank_score?: number | null
   /** Alasan skor C1 yang mudah diaudit pengguna (camelCase & snake_case untuk kompatibilitas UI/API). */
   score_reasons?: string[]
-  scoreReasons?: string[]
-  score_breakdown?: RankBreakdown
+  scoreReasons?: string[]  // salinan score_reasons dengan nama camelCase untuk frontend
+  score_breakdown?: RankBreakdown  // rincian skor C1 per komponen
   /**
    * Nilai untuk kolom `jobs.match_score`: relevance bulat 0-100, atau null bila pencarian tidak punya kata
    * kunci dan pengguna tidak punya skill (tidak ada yang dibandingkan). Disimpan oleh job-ingest.service.ts.
@@ -199,8 +199,8 @@ export interface RankedJob extends JobPosting {
   location_eligible?: boolean | null
   /** Hanya pada pencarian turunan profil: skor kecocokan dengan jabatan dan skill profil (lihat ProfileFit). Dasar urutan utama. */
   profile_fit?: number
-  matchedKeywords: string[]
-  matchedSkills: string[]
+  matchedKeywords: string[]  // kata kunci pencarian yang ditemukan di lowongan
+  matchedSkills: string[]  // skill profil yang ditemukan di lowongan
 }
 
 /**
@@ -210,14 +210,14 @@ export interface RankedJob extends JobPosting {
  * buildSearchHints dan log pencarian di AutomationService.
  */
 export interface SourceStat {
-  platform: string
-  displayName: string
-  kind: string
-  boards: string[]
-  fetched: number
-  afterFilter: number
-  errors: string[]
-  ms: number
+  platform: string  // kode sumber
+  displayName: string  // nama sumber yang ditampilkan
+  kind: string  // jenis sumber: ats, board, atau browser
+  boards: string[]  // daftar papan perusahaan yang dipindai (hanya sumber ATS)
+  fetched: number  // jumlah lowongan yang diterima dari sumber
+  afterFilter: number  // jumlah yang tersisa setelah semua saringan
+  errors: string[]  // pesan galat selama pengambilan
+  ms: number  // lama pengambilan dalam milidetik
   /** True bila kueri utuh kosong di portal ini sehingga pencarian diulang per kata (lihat token-fallback.ts). */
   tokenFallback?: boolean
   /** Lowongan yang lolos saringan kata kunci tetapi dibuang saringan lokasi (dasar petunjuk `location_filtered`). */
@@ -247,11 +247,11 @@ export interface SourceStat {
  *  - profile_no_fit: pencarian dari profil membuang lowongan yang hanya cocok lewat kata jabatan umum ("Developer"); sarannya mengetik nama jabatan.
  */
 export interface SearchHint {
-  code: 'location_filtered' | 'keywords_no_title_match' | 'profile_no_fit'
-  message: string
+  code: 'location_filtered' | 'keywords_no_title_match' | 'profile_no_fit'  // jenis petunjuk
+  message: string  // teks petunjuk dalam bahasa Indonesia untuk pengguna
   /** Jumlah lowongan yang terdampak (dibuang saringan lokasi atau kata kunci). */
   count: number
-  samples?: string[]
+  samples?: string[]  // contoh lokasi atau judul yang dibuang
 }
 
 /**
@@ -260,26 +260,28 @@ export interface SearchHint {
  * (lokasi 'any' berarti tanpa saringan lokasi).
  */
 export interface AggregateResult {
-  query: { keywords: string; location: string; platforms: string[] }
-  jobs: RankedJob[]
-  total: number
-  stats: SourceStat[]
+  query: { keywords: string; location: string; platforms: string[] }  // kueri yang dipakai
+  jobs: RankedJob[]  // daftar lowongan hasil, sudah diurutkan
+  total: number  // jumlah lowongan
+  stats: SourceStat[]  // statistik per sumber
   /** Petunjuk cara melonggarkan pencarian bila hasilnya sedikit (kosong = tidak ada yang perlu disarankan). */
   hints: SearchHint[]
-  startedAt: string
-  durationMs: number
+  startedAt: string  // waktu mulai pencarian (ISO)
+  durationMs: number  // lama pencarian, milidetik
 }
 
 // Ubah teks tanggal ISO menjadi milidetik (angka) agar bisa diurutkan. Tanggal kosong/rusak jadi 0 (dianggap paling lama).
 // Date.parse(undefined ?? '') = NaN, jadi `Number.isNaN` menangkap kedua kasus itu.
 const timeOf = (s?: string) => {
+  // Ubah teks tanggal ke milidetik
   const t = Date.parse(s ?? '')
+  // Tanggal tidak terbaca dihitung 0 (dianggap paling lama)
   return Number.isNaN(t) ? 0 : t
 }
 // Ambil rank_score hanya bila angka sah (bukan null/undefined/NaN/Infinity), selain itu null.
 // Dipakai pembanding urutan agar membandingkan "null" tidak menghasilkan NaN.
 const numericRank = (job: RankedJob): number | null =>
-  typeof job.rank_score === 'number' && Number.isFinite(job.rank_score) ? job.rank_score : null
+  typeof job.rank_score === 'number' && Number.isFinite(job.rank_score) ? job.rank_score : null  // skor C1 hanya dipakai bila angka terbatas
 
 /**
  * PEMBANDING URUTAN dasar (comparator untuk Array.prototype.sort).
@@ -297,11 +299,17 @@ const numericRank = (job: RankedJob): number | null =>
  * lalu relevansi legacy, lalu tanggal terbit terbaru. Tidak ada NaN dari perbandingan null.
  */
 export const byRelevanceThenDate = (a: RankedJob, b: RankedJob) => {
+  // Skor C1 lowongan a
   const ar = numericRank(a)
+  // Skor C1 lowongan b
   const br = numericRank(b)
+  // Keduanya punya skor: yang skornya lebih tinggi lebih dulu; bila seri, relevansi lama, lalu tanggal terbaru
   if (ar !== null && br !== null) return br - ar || b.relevance - a.relevance || timeOf(b.posted_at) - timeOf(a.posted_at)
+  // Hanya a punya skor: a lebih dulu
   if (ar !== null) return -1
+  // Hanya b punya skor: b lebih dulu
   if (br !== null) return 1
+  // Keduanya tanpa skor: urutkan dengan relevansi lama lalu tanggal terbaru
   return b.relevance - a.relevance || timeOf(b.posted_at) - timeOf(a.posted_at)
 }
 
@@ -320,11 +328,11 @@ export const byRelevanceThenDate = (a: RankedJob, b: RankedJob) => {
  * lalu kecocokan kata kunci (cocok semua token, lalu skor judul > deskripsi), baru urutan lama (skor C1, relevansi legacy, tanggal) sebagai penentu bila kecocokan kata kunci sama.
  */
 export const byKeywordThenRelevance = (a: RankedJob, b: RankedJob) =>
-  Number(a.location_eligible === false) - Number(b.location_eligible === false) ||
-  compareKeywordScore(
-    { all: a.keyword_all_matched ?? true, score: a.keyword_score ?? 0 },
-    { all: b.keyword_all_matched ?? true, score: b.keyword_score ?? 0 },
-  ) || byRelevanceThenDate(a, b)
+  Number(a.location_eligible === false) - Number(b.location_eligible === false) ||  // lokasi yang memenuhi syarat didahulukan dari yang tidak
+  compareKeywordScore(  // lalu bandingkan skor kata kunci
+    { all: a.keyword_all_matched ?? true, score: a.keyword_score ?? 0 },  // lowongan a: semua kata kunci cocok dan skornya
+    { all: b.keyword_all_matched ?? true, score: b.keyword_score ?? 0 },  // lowongan b: semua kata kunci cocok dan skornya
+  ) || byRelevanceThenDate(a, b)  // bila seri, pakai urutan relevansi lalu tanggal
 
 /**
  * PEMBANDING hasil pencarian turunan profil (kata kunci kosong, jabatan dan skill diambil dari profil pengguna).
@@ -339,9 +347,9 @@ export const byKeywordThenRelevance = (a: RankedJob, b: RankedJob) =>
  * profil (profile_fit, makin besar makin atas), baru urutan kata kunci biasa sebagai penentu.
  */
 export const byProfileFitThenKeyword = (a: RankedJob, b: RankedJob) =>
-  Number(a.location_eligible === false) - Number(b.location_eligible === false) ||
-  (b.profile_fit ?? 0) - (a.profile_fit ?? 0) ||
-  byKeywordThenRelevance(a, b)
+  Number(a.location_eligible === false) - Number(b.location_eligible === false) ||  // lokasi yang memenuhi syarat didahulukan dari yang tidak
+  (b.profile_fit ?? 0) - (a.profile_fit ?? 0) ||  // lalu kecocokan dengan profil, yang tertinggi lebih dulu
+  byKeywordThenRelevance(a, b)  // bila seri, pakai urutan kata kunci
 
 // Rumus: max(3, ceil(limit / 5)). Contoh limit 25 -> ceil(5) = 5 per papan; limit 10 -> ceil(2) = 2 tetapi minimal 3.
 // Kalau diubah: pembagi 5 lebih kecil berarti satu papan boleh mengisi porsi lebih besar dari hasil.
@@ -370,20 +378,33 @@ export const perBoardCap = (limit: number): number => Math.max(3, Math.ceil(limi
  * mendapat seluruh `limit`. Urutan keluaran mengikuti peringkat masukan.
  */
 export function capPerBoard<T extends { board?: string }>(ranked: T[], limit: number, perBoard: number): T[] {
+  // Jumlah lowongan yang sudah diambil per papan
   const taken = new Map<string, number>()
+  // Lowongan terpilih
   const chosen = new Set<T>()
+  // Putaran pertama: ambil dari urutan teratas, batasi per papan
   for (const j of ranked) {
+    // Berhenti bila sudah mencapai batas total
     if (chosen.size >= limit) break
+    // Nama papan (kosong bila tidak ada)
     const key = j.board ?? ''
+    // Jumlah yang sudah diambil dari papan ini
     const n = taken.get(key) ?? 0
+    // Papan ini sudah penuh: lewati
     if (n >= perBoard) continue
+    // Tambah hitungan papan
     taken.set(key, n + 1)
+    // Pilih lowongan
     chosen.add(j)
   }
+  // Putaran kedua: sisa slot diisi dari urutan teratas tanpa batas per papan
   for (const j of ranked) {
+    // Berhenti bila sudah mencapai batas total
     if (chosen.size >= limit) break
+    // Pilih lowongan
     chosen.add(j)
   }
+  // Kembalikan dengan urutan semula, hanya yang terpilih
   return ranked.filter((j) => chosen.has(j))
 }
 
@@ -414,44 +435,51 @@ export const FEW_RESULTS = 5
  * pengguna yang sudah mendapat banyak lowongan tidak perlu diberi tahu tentang yang dibuang.
  */
 export function buildSearchHints(input: {
-  keywords: string
-  locFilter: string
-  jobsKept: number
-  stats: readonly SourceStat[]
+  keywords: string  // kata kunci pencarian
+  locFilter: string  // saringan lokasi (kosong berarti semua lokasi)
+  jobsKept: number  // jumlah lowongan yang lolos saringan
+  stats: readonly SourceStat[]  // statistik per sumber
   /** Jabatan profil, hanya pada pencarian turunan profil; dipakai sebagai contoh kata kunci pada petunjuk profile_no_fit. */
   profileTitle?: string
-}): SearchHint[] {
+}): SearchHint[] {  // daftar petunjuk untuk pengguna
   // Destructuring: mengambil lima properti dari objek `input` menjadi lima variabel lokal sekaligus.
   const { keywords, locFilter, jobsKept, stats, profileTitle } = input
+  // Daftar petunjuk yang akan dikembalikan
   const hints: SearchHint[] = []
+  // Hasil sudah cukup banyak: tidak perlu petunjuk
   if (jobsKept >= FEW_RESULTS) return hints
 
   // reduce = menjumlahkan: mulai dari 0, tambahkan droppedByLocation tiap sumber (`?? 0` bila belum diisi).
   // Padanan SQL: SELECT SUM(COALESCE(dropped_by_location, 0)) FROM stats.
   const dropped = stats.reduce((n, s) => n + (s.droppedByLocation ?? 0), 0)
-  if (dropped > 0 && locFilter) {
+  if (dropped > 0 && locFilter) {  // ada lowongan yang dibuang karena lokasi
     // flatMap = meratakan contoh lokasi dari semua sumber jadi satu array; `new Set` membuang duplikat;
     // `[...set]` mengubah Set kembali jadi array; slice(0, 4) mengambil paling banyak 4 contoh.
     const samples = [...new Set(stats.flatMap((s) => s.droppedLocationSamples ?? []))].slice(0, 4)
     // Bila lokasi yang dipakai adalah bawaan ("Indonesia, Remote"), pesan menyebut "di Indonesia atau remote ...",
     // bukan nama lokasi mentah. Bila pengguna sudah mengetik remote atau memakai bawaan, saran "tambahkan Remote" ditiadakan.
     const isDefault = locFilter === DEFAULT_SEARCH_LOCATION
+    // Kalimat lingkup lokasi untuk pengguna
     const scope = isDefault ? 'di Indonesia atau remote yang bisa diambil dari Indonesia' : `di lokasi "${locFilter}"`
+    // Pengguna sudah mengetik remote atau sejenisnya di kolom lokasi
     const wantsRemote = splitLocations(locFilter).some((p) => REMOTE_TYPED.has(p))
+    // Saran bagi pengguna agar hasil lebih banyak
     const advice =
-      isDefault || wantsRemote
-        ? 'Ketik any di kolom lokasi untuk melihat semuanya.'
-        : 'Tambahkan Remote (mis. "' + locFilter + ', Remote") atau ketik any di kolom lokasi untuk melihat semuanya.'
+      isDefault || wantsRemote  // lokasi bawaan atau sudah ada remote: sarankan mengetik any
+        ? 'Ketik any di kolom lokasi untuk melihat semuanya.'  // saran jika lokasi bawaan atau sudah ada remote
+        : 'Tambahkan Remote (mis. "' + locFilter + ', Remote") atau ketik any di kolom lokasi untuk melihat semuanya.'  // saran untuk menambahkan Remote atau mengetik any
+    // Tambah petunjuk lokasi
     hints.push({
-      code: 'location_filtered',
-      count: dropped,
-      samples,
-      message: `${dropped} lowongan cocok dengan kata kunci ditemukan, tetapi tidak ${scope}${samples.length ? ` (contoh: ${samples.join(' / ')})` : ''}. ${advice}`,
+      code: 'location_filtered',  // jenis petunjuk
+      count: dropped,  // jumlah yang dibuang
+      samples,  // contoh lokasi
+      message: `${dropped} lowongan cocok dengan kata kunci ditemukan, tetapi tidak ${scope}${samples.length ? ` (contoh: ${samples.join(' / ')})` : ''}. ${advice}`,  // pesan untuk pengguna
     })
   }
 
   // Total lowongan mentah dari semua sumber (sebelum saringan apa pun).
   const fetched = stats.reduce((n, s) => n + s.fetched, 0)
+  // Jumlah yang dibuang karena kata kunci tidak ada di judul
   const droppedByKeywords = stats.reduce((n, s) => n + (s.droppedByKeywords ?? 0), 0)
   // keywordTokens memecah kata kunci jadi token (tanpa stopword/duplikat); requiredKeywordTokens membuang
   // kata penentu jenjang (intern, junior, ...) sehingga tersisa kata jabatan yang wajib cocok di judul. Dipakai untuk isi pesan.
@@ -459,25 +487,30 @@ export function buildSearchHints(input: {
   // STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
   // Pencarian turunan profil yang membuang lowongan tanpa penanda bidang: bila hasil sedikit, pengguna perlu tahu dan diberi jalan keluar.
   const droppedByProfile = stats.reduce((n, s) => n + (s.droppedByProfile ?? 0), 0)
-  if (droppedByProfile > 0) {
+  if (droppedByProfile > 0) {  // ada lowongan dibuang karena hanya cocok lewat kata jabatan umum
+    // Contoh judul yang dibuang
     const samples = [...new Set(stats.flatMap((s) => s.droppedProfileSamples ?? []))].slice(0, 3)
+    // Contoh profil untuk pesan
     const example = profileTitle && profileTitle.trim() ? ` (misalnya "${profileTitle.trim()}")` : ''
+    // Tambah petunjuk profil
     hints.push({
-      code: 'profile_no_fit',
-      count: droppedByProfile,
-      samples,
-      message: `${droppedByProfile} lowongan dari pencarian berdasarkan profil dibuang karena hanya cocok lewat kata jabatan umum seperti "Developer" dan tidak memuat bidang atau skill Anda${samples.length ? ` (contoh: ${samples.join(' / ')})` : ''}. Ketik nama jabatan yang Anda cari di kolom kata kunci${example} untuk hasil yang lebih luas.`,
+      code: 'profile_no_fit',  // jenis petunjuk
+      count: droppedByProfile,  // jumlah yang dibuang
+      samples,  // contoh judul
+      message: `${droppedByProfile} lowongan dari pencarian berdasarkan profil dibuang karena hanya cocok lewat kata jabatan umum seperti "Developer" dan tidak memuat bidang atau skill Anda${samples.length ? ` (contoh: ${samples.join(' / ')})` : ''}. Ketik nama jabatan yang Anda cari di kolom kata kunci${example} untuk hasil yang lebih luas.`,  // pesan untuk pengguna
     })
   }
   // Hint ketiga hanya bila: tidak ada hasil, tidak ada yang dibuang lokasi/profil, sumber memang mengirim
   // lowongan (fetched > 0), ada yang dibuang saringan kata kunci, dan masih ada kata jabatan untuk disebut.
   if (jobsKept === 0 && dropped === 0 && droppedByProfile === 0 && fetched > 0 && droppedByKeywords > 0 && role.length > 0) {
+    // Tambah petunjuk judul tidak cocok
     hints.push({
-      code: 'keywords_no_title_match',
-      count: droppedByKeywords,
-      message: `Sumber mengirim ${fetched} lowongan, tetapi tidak satu pun cocok dengan "${role.join(' ')}". Coba kata jabatan yang lebih umum, misalnya satu nama jabatan saja.`,
+      code: 'keywords_no_title_match',  // jenis petunjuk
+      count: droppedByKeywords,  // jumlah yang dibuang
+      message: `Sumber mengirim ${fetched} lowongan, tetapi tidak satu pun cocok dengan "${role.join(' ')}". Coba kata jabatan yang lebih umum, misalnya satu nama jabatan saja.`,  // pesan untuk pengguna
     })
   }
+  // Kembalikan semua petunjuk
   return hints
 }
 
@@ -505,22 +538,29 @@ export function buildSearchHints(input: {
  * galat pertama dikembalikan supaya tampil di statistik sumber.
  */
 export async function searchPortalPage(
-  client: Pick<BaseMCPClient, 'searchJobs'>,
-  base: ClientSearchParams,
-  plan: readonly string[],
-): Promise<MCPResponse> {
-  if (plan.length <= 1) return client.searchJobs(plan.length === 1 ? { ...base, keywords: plan[0] } : base)
+  client: Pick<BaseMCPClient, 'searchJobs'>,  // klien portal (hanya fungsi searchJobs yang dipakai)
+  base: ClientSearchParams,  // parameter dasar pencarian
+  plan: readonly string[],  // daftar kueri; kosong atau satu berarti satu panggilan biasa
+): Promise<MCPResponse> {  // hasil gabungan seperti satu panggilan biasa
+  if (plan.length <= 1) return client.searchJobs(plan.length === 1 ? { ...base, keywords: plan[0] } : base)  // rencana kosong atau satu kueri: satu panggilan biasa
   // `merged` = penampung hasil gabungan semua kueri; `seen` = kunci (url/id) yang sudah masuk; `failures` = jumlah kueri gagal.
+  // Gabungan lowongan dari semua kueri
   const merged: JobPosting[] = []
+  // Kunci untuk membuang duplikat
   const seen = new Set<string>()
+  // Jumlah kueri yang gagal
   let failures = 0
+  // Galat pertama
   let firstError: string | undefined
-  for (const keywords of plan) {
+  for (const keywords of plan) {  // jalankan tiap kueri berurutan
+    // Cari dengan kueri ini; tanpa fallback per kata
     const res = await client.searchJobs({ ...base, keywords, tokenFallback: false })
-    if (!res.success) {
+    if (!res.success) {  // kueri ini gagal
+      // Hitung kegagalan
       failures++
       // `??=` = isi hanya bila firstError masih undefined/null (simpan galat PERTAMA saja). `||` = bila res.error kosong, pakai teks 'gagal'.
       firstError ??= res.error || 'gagal'
+      // Lanjut ke kueri berikutnya
       continue
     }
     // `res.data?.jobs` = akses aman (undefined bila data tidak ada); `?? []` = daftar kosong sebagai cadangan;
@@ -528,12 +568,17 @@ export async function searchPortalPage(
     for (const job of (res.data?.jobs ?? []) as JobPosting[]) {
       // Kunci dedup: URL (huruf kecil) bila ada, kalau tidak id. Tanpa keduanya kunci kosong dan lowongan itu tidak dideduplikasi.
       const key = String(job.url || job.id || '').toLowerCase()
+      // Lowongan duplikat (URL atau id sama) dilewati
       if (key && seen.has(key)) continue
+      // Catat kunci
       if (key) seen.add(key)
+      // Masukkan ke hasil
       merged.push(job)
     }
   }
+  // Semua kueri gagal: gagal
   if (failures === plan.length) return { success: false, error: firstError }
+  // Sebagian atau semua berhasil: kembalikan gabungan
   return { success: true, data: { jobs: merged, total: merged.length, keywordMode: 'full', queries: plan.length } }
 }
 
@@ -571,8 +616,11 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
   const portalLocation = locFilter === DEFAULT_SEARCH_LOCATION ? 'Indonesia' : locFilter
   // `limit` = batas lowongan per sumber SETELAH disaring (bawaan 25). `maxBoards` di bawahnya = batas papan ATS per sumber.
   const limit = params.limitPerSource ?? 25
+  // Batas papan per sumber ATS
   const maxBoards = params.maxBoardsPerSource ?? DEFAULT_MAX_BOARDS
+  // Mode kata kunci: title (judul harus cocok) atau relevance
   const keywordMode: KeywordMode = params.keywordMode ?? 'title'
+  // Batas waktu satu sumber ATS
   const sourceDeadlineMs = params.sourceDeadlineMs ?? ATS_SOURCE_DEADLINE_MS
   // Penjepit (clamp) jumlah halaman ke rentang 1..MAX_PAGES: floor membulatkan ke bawah, max(...,1) mencegah < 1, min(...,5) mencegah > 5.
   const pages = Math.min(Math.max(Math.floor(params.pages ?? 1), 1), MAX_PAGES)
@@ -582,22 +630,26 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
   // STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts, tests/integration/search-profile-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
   // Pencarian turunan profil: saringan bidang (dipakai semua sumber) dan rencana kueri portal. Tanpa profileQuery keduanya kosong.
   const profileFilter = params.profileQuery ? buildProfileFilter(params.profileQuery) : null
+  // Saringan profil aktif bila ada kueri profil yang bermakna
   const profileScope = profileFilter?.active ? profileFilter : null
+  // Urutan hasil: kecocokan profil lebih dulu bila ada profil, kalau tidak urutan kata kunci
   const rankOrder = profileScope ? byProfileFitThenKeyword : byKeywordThenRelevance
 
   // LANGKAH 3. describe() = daftar metadata semua sumber terdaftar ({ name, kind, ... }).
   // Bila pemanggil menyebut platforms, pakai itu (huruf kecil); bila tidak, semua sumber yang kind-nya bukan 'browser'
   // (LinkedIn butuh sesi browser, sehingga harus diminta eksplisit/opt-in). `params.platforms?.length` bernilai undefined bila array tidak ada.
   const available = mcpRegistry.describe()
+  // Sumber yang diminta: dari parameter bila ada
   const requested = params.platforms?.length
-    ? params.platforms.map((p) => p.toLowerCase())
-    : available.filter((s) => s.kind !== 'browser').map((s) => s.name)
+    ? params.platforms.map((p) => p.toLowerCase())  // dari parameter, huruf kecil
+    : available.filter((s) => s.kind !== 'browser').map((s) => s.name)  // bila tidak ada, semua sumber selain jenis browser
   // Buang nama platform yang tidak terdaftar (get() mengembalikan undefined = falsy sehingga tersaring).
   const platforms = requested.filter((p) => mcpRegistry.get(p))
 
   // Dua penampung bersama yang diisi dari dalam callback tiap platform. Aman tanpa kunci (lock) karena JavaScript
   // berjalan satu utas; urutan pengisiannya acak sehingga `stats` diurutkan ulang di akhir.
   const stats: SourceStat[] = []
+  // Lowongan terkumpul dari semua sumber
   const collected: RankedJob[] = []
 
   // LANGKAH 4. Jalankan callback untuk setiap platform dengan paling banyak 4 sekaligus (pool pekerja di
@@ -605,55 +657,63 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
   await mapWithConcurrency(platforms, 4, async (platform) => {
     // Tanda `!` (non-null assertion) = janji ke TypeScript bahwa hasilnya tidak undefined; aman karena `platforms` sudah disaring di atas.
     const client = mcpRegistry.get(platform)!
+    // Waktu mulai sumber
     const s0 = Date.now()
     // Rekaman statistik awal untuk sumber ini; field lain diisi bertahap di bawah.
     const stat: SourceStat = {
-      platform,
-      displayName: client.displayName || platform,
-      kind: client.kind,
-      boards: [],
-      fetched: 0,
-      afterFilter: 0,
-      errors: [],
-      ms: 0,
+      platform,  // kode sumber
+      displayName: client.displayName || platform,  // nama tampilan
+      kind: client.kind,  // jenis sumber
+      boards: [],  // papan perusahaan (diisi untuk sumber ATS)
+      fetched: 0,  // jumlah diterima
+      afterFilter: 0,  // jumlah lolos saringan
+      errors: [],  // galat
+      ms: 0,  // lama, milidetik
     }
     // `raw` = lowongan mentah dari sumber ini sebelum disaring.
     const raw: JobPosting[] = []
     // Klien ATS menyaring lokasi sendiri (di daftar ringan, sebelum mengunduh deskripsi) dan melaporkan berapa lowongan yang cocok
     // kata kunci tetapi dibuang lokasi; jumlah itu dijumlahkan di sini bersama yang dibuang saringan lokasi di aggregator.
     let clientDroppedByLocation = 0
+    // Contoh lokasi yang dibuang oleh klien
     const clientLocationSamples = new Set<string>()
 
     // JALUR ATS (Greenhouse, Lever, Ashby, dst.): API-nya per perusahaan, jadi yang dipindai adalah daftar "papan"
     // (company slug). Papan dari override pemanggil (params.companies[platform]) bila ada, kalau tidak dari
     // config/job-boards.json lewat mcpRegistry.boardsFor(). Dipotong ke maxBoards.
     if (client.requiresCompany) {
+      // Daftar slug dari parameter
       const override = params.companies?.[platform]
+      // Daftar papan: dari parameter atau dari registri, dipotong sesuai batas
       const boards: BoardEntry[] = (override?.length ? override.map((slug) => ({ slug })) : mcpRegistry.boardsFor(platform)).slice(0, maxBoards)
+      // Catat papan yang dipindai
       stat.boards = boards.map((b) => b.slug)
-      if (boards.length === 0) stat.errors.push('tidak ada papan (company) terdaftar untuk sumber ini')
+      if (boards.length === 0) stat.errors.push('tidak ada papan (company) terdaftar untuk sumber ini')  // tidak ada papan: catat galat
       // Pindai papan paling banyak ATS_BOARD_CONCURRENCY (6) sekaligus. Papan yang belum mulai setelah melewati batas waktu sumber dilewati.
       await mapWithConcurrency(boards, ATS_BOARD_CONCURRENCY, async (board) => {
-        if (Date.now() - s0 > sourceDeadlineMs) {
-          stat.errors.push(`${board.slug}: dilewati, batas waktu pemindaian ${Math.round(sourceDeadlineMs / 1000)} detik terlampaui`)
+        if (Date.now() - s0 > sourceDeadlineMs) {  // batas waktu sumber terlampaui
+          stat.errors.push(`${board.slug}: dilewati, batas waktu pemindaian ${Math.round(sourceDeadlineMs / 1000)} detik terlampaui`)  // catat galat batas waktu
+          // Lewati papan ini
           return
         }
         // Satu permintaan ke API papan. Klien ATS menyaring kata kunci dan lokasi sendiri; limit 50 per papan sebelum dipotong capPerBoard.
         // Jawaban berbentuk amplop { success, data, error }: galat dicatat di stat.errors, bukan dilempar.
         const res = await client.searchJobs({ keywords, keywordMode, company: board.slug, location: locFilter, limit: 50 })
-        if (!res.success) {
+        if (!res.success) {  // pencarian papan gagal
+          // Catat galat
           stat.errors.push(res.error || `gagal: ${board.slug}`)
+          // Lewati papan ini
           return
         }
-        for (const j of (res.data?.jobs ?? []) as JobPosting[]) {
+        for (const j of (res.data?.jobs ?? []) as JobPosting[]) {  // tiap lowongan dari papan ini
           // Spread `...j` menyalin semua field lowongan, lalu menimpa `board` (penanda asal papan, dipakai capPerBoard) dan
           // `company`: bila klien hanya mengisi slug sebagai nama perusahaan, ganti dengan nama cantik dari konfigurasi papan.
           raw.push({ ...j, board: board.slug, company: board.name && j.company === board.slug ? board.name : j.company })
         }
-        if (typeof res.data?.droppedByLocation === 'number') clientDroppedByLocation += res.data.droppedByLocation
-        for (const sample of (res.data?.droppedLocationSamples ?? []) as string[]) clientLocationSamples.add(sample)
+        if (typeof res.data?.droppedByLocation === 'number') clientDroppedByLocation += res.data.droppedByLocation  // klien melaporkan lowongan dibuang karena lokasi
+        for (const sample of (res.data?.droppedLocationSamples ?? []) as string[]) clientLocationSamples.add(sample)  // catat contoh lokasi yang dibuang
       })
-    } else {
+    } else {  // jalur portal
       // JALUR PORTAL (Dealls, Kalibrr, JobStreet, Glints, LinkedIn): satu pencarian per halaman. (Komentar lama di bawah
       // menyebut "Jalur browser (Glints, LinkedIn)"; menurut kode, hanya LinkedIn bertipe 'browser', Glints bertipe 'board'
       // tetapi memang dibatasi satu kueri lewat pengecekan nama `client.name !== 'glints'`.)
@@ -661,20 +721,27 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
       // Rencana kueri: kosong [] untuk pencarian biasa (satu panggilan apa adanya). Untuk pencarian dari profil: sampai
       // MAX_PROFILE_QUERIES kueri bila sumbernya bertipe 'board' selain Glints, selain itu hanya 1 kueri (jabatan profil).
       const portalPlan = profileScope && params.profileQuery ? buildProfileQueryPlan(params.profileQuery, client.kind === 'board' && client.name !== 'glints' ? MAX_PROFILE_QUERIES : 1) : []
-      if (portalPlan.length > 1) stat.queries = portalPlan.length
+      if (portalPlan.length > 1) stat.queries = portalPlan.length  // lebih dari satu kueri: catat jumlahnya
       // Loop halaman 1..pages. Berhenti (break) bila galat atau halaman kosong; ada jeda PAGE_DELAY_MS sebelum halaman berikutnya.
       // `res.data?.keywordMode === 'tokens'` berarti klien jatuh ke pencarian per kata (token fallback); dicatat di stat.
       // Halaman 1..pages; berhenti bila halaman kosong atau gagal. Jeda antarhalaman supaya tidak membanjiri portal.
       for (let page = 1; page <= pages; page++) {
-        if (page > 1) await sleep(PAGE_DELAY_MS)
+        if (page > 1) await sleep(PAGE_DELAY_MS)  // jeda sebelum halaman berikutnya
+        // Cari satu halaman (dengan banyak kueri bila ada)
         const res = await searchPortalPage(client, { keywords, location: portalLocation, limit: Math.max(limit, 30), page }, portalPlan)
-        if (!res.success) {
+        if (!res.success) {  // gagal
+          // Catat galat
           stat.errors.push(res.error || 'gagal')
+          // Hentikan halaman berikutnya
           break
         }
+        // Lowongan dari halaman ini
         const got = (res.data?.jobs ?? []) as JobPosting[]
+        // Klien jatuh ke pencarian per kata: catat
         if (res.data?.keywordMode === 'tokens') stat.tokenFallback = true
+        // Tambahkan ke daftar mentah
         raw.push(...got)
+        // Halaman kosong: berhenti
         if (got.length === 0) break
       }
     }
@@ -690,11 +757,13 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
     // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
     // STATUS UAT-022: SELESAI | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru: "QA intern" Dealls 5 dari 5 kartu QA; "QA Engineer" Remote Greenhouse 0 hasil dengan petunjuk lokasi, bukti vault 51) | BEKU: jangan ubah
     const filterKeywordsLocally =
-      client.kind === 'ats' || platform === 'glints' || keywordMode === 'title' || stat.tokenFallback === true
+      client.kind === 'ats' || platform === 'glints' || keywordMode === 'title' || stat.tokenFallback === true  // ATS, Glints, mode title, atau pencarian per kata: saring di sini
+    // Pencocok kata kunci: ketat untuk ATS dan Glints, longgar untuk portal lain
     const matchKeywords = client.kind === 'ats' || platform === 'glints' ? matchesKeywords : matchesPortalKeywords
     // Padanan SQL kasarnya: WHERE title/description cocok kata kunci. matchKeywords dipilih: ATS dan Glints pakai matchesKeywords,
     // portal lain matchesPortalKeywords (lebih longgar pada lowongan tanpa judul dan deskripsi). Bila saringan lokal tidak berlaku, semua lolos.
     const keywordKept = filterKeywordsLocally ? raw.filter((j) => matchKeywords(j, keywords, keywordMode)) : raw
+    // Catat jumlah yang dibuang
     stat.droppedByKeywords = raw.length - keywordKept.length
     // Hanya untuk pencarian dari profil: buang lowongan yang tidak punya penanda bidang profil (hanya cocok lewat kata jabatan umum).
     // `fit(j)` mengembalikan { pass, score }. Contoh judul yang dibuang disimpan (maks 3) untuk petunjuk.
@@ -702,21 +771,30 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
     // Pencarian turunan profil: kata jabatan umum ("Developer") tidak cukup. Saringan ini sebelum lokasi supaya petunjuk lokasi
     // hanya menghitung lowongan yang memang cocok dengan profil.
     const profileKept = profileScope ? keywordKept.filter((j) => profileScope.fit(j).pass) : keywordKept
-    if (profileScope) {
+    if (profileScope) {  // ada saringan profil
+      // Catat jumlah yang dibuang
       stat.droppedByProfile = keywordKept.length - profileKept.length
+      // Catat contoh judul
       stat.droppedProfileSamples = keywordKept.filter((j) => !profileScope.fit(j).pass).slice(0, 3).map((j) => j.title)
     }
     // Saringan lokasi: matchesLocation membandingkan lokasi lowongan dengan locFilter ('' = lolos semua).
     // Jumlah dibuang = yang dibuang klien ATS (clientDroppedByLocation) + yang dibuang di sini. Hingga 4 contoh lokasi disimpan (Set = tanpa duplikat).
     const located = profileKept.filter((j) => matchesLocation(j.location, locFilter))
+    // Jumlah dibuang karena lokasi: dari klien ditambah saringan di sini
     stat.droppedByLocation = clientDroppedByLocation + (profileKept.length - located.length)
-    if (stat.droppedByLocation > 0) {
+    if (stat.droppedByLocation > 0) {  // ada yang dibuang
+      // Contoh lokasi, dimulai dari contoh klien
       const samples = new Set<string>(clientLocationSamples)
+      // Cari contoh dari lowongan yang dibuang
       for (const j of profileKept) {
+        // Cukup 4 contoh
         if (samples.size >= 4) break
+        // Lokasi lowongan
         const loc = (j.location ?? '').trim()
+        // Simpan lokasi yang tidak cocok
         if (loc && !matchesLocation(loc, locFilter)) samples.add(loc)
       }
+      // Simpan paling banyak 4 contoh
       stat.droppedLocationSamples = [...samples].slice(0, 4)
     }
     // LANGKAH 6: beri skor lalu urutkan. Untuk setiap lowongan: kw = skor kata kunci, legacy = skor relevansi lama
@@ -725,36 +803,40 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
     // kondisinya benar (profile_fit hanya saat pencarian profil, location_eligible hanya saat lokasi 'any').
     // Catatan: `softLocation: !locFilter` berarti saat 'any' lokasi hanya menjadi preferensi lunak untuk skor C1, bukan saringan.
     const ranked = located
-      .map((j) => {
+      .map((j) => {  // beri skor tiap lowongan
+        // Skor kata kunci
         const kw = keywordScore(j, keywords)
+        // Skor relevansi lama
         const legacy = relevanceScore(j, keywords, params.skills ?? [])
+        // Skor hybrid C1
         const c1 = rankJobC1(j, {
-          keywords,
-          skills: params.skills ?? [],
+          keywords,  // kata kunci
+          skills: params.skills ?? [],  // skill profil
           // "any": tanpa saringan, tetapi pelamar di Indonesia melihat lowongan yang bisa diambilnya lebih dulu (preferensi lunak).
           location: locFilter || DEFAULT_SEARCH_LOCATION,
-          softLocation: !locFilter,
-          workTypes: params.workTypes,
-          experienceLevels: params.experienceLevels,
-          desiredSalary: params.desiredSalary,
-          yearsOfExperience: params.yearsOfExperience,
-          nowMs: params.nowMs ?? t0,
+          softLocation: !locFilter,  // lokasi lunak bila tidak ada saringan
+          workTypes: params.workTypes,  // tipe kerja pilihan
+          experienceLevels: params.experienceLevels,  // tingkat pengalaman pilihan
+          desiredSalary: params.desiredSalary,  // gaji harapan
+          yearsOfExperience: params.yearsOfExperience,  // lama pengalaman
+          nowMs: params.nowMs ?? t0,  // waktu acuan, supaya skor stabil dalam satu pencarian
         })
+        // Susun lowongan beserta skor
         return {
-          ...j,
-          platform,
-          relevance: legacy.score,
-          rank_score: c1.score,
-          score_reasons: c1.reasons,
-          scoreReasons: c1.reasons,
-          score_breakdown: c1.breakdown,
-          match_score: matchScoreOf(legacy),
-          keyword_score: kw.score,
-          keyword_all_matched: kw.all,
-          ...(profileScope ? { profile_fit: profileScope.fit(j).score } : {}),
-          ...(locFilter ? {} : { location_eligible: (j.location ?? '').trim() ? matchesLocation(j.location, DEFAULT_SEARCH_LOCATION) : null }),
-          matchedKeywords: c1.matchedKeywords,
-          matchedSkills: c1.matchedSkills,
+          ...j,  // salin semua field lowongan
+          platform,  // sumber
+          relevance: legacy.score,  // skor relevansi lama
+          rank_score: c1.score,  // skor C1
+          score_reasons: c1.reasons,  // alasan skor
+          scoreReasons: c1.reasons,  // alasan skor, nama camelCase
+          score_breakdown: c1.breakdown,  // rincian skor
+          match_score: matchScoreOf(legacy),  // skor kecocokan 0 sampai 100 untuk kartu
+          keyword_score: kw.score,  // skor kata kunci
+          keyword_all_matched: kw.all,  // semua kata kunci cocok
+          ...(profileScope ? { profile_fit: profileScope.fit(j).score } : {}),  // kecocokan profil, hanya pada pencarian dari profil
+          ...(locFilter ? {} : { location_eligible: (j.location ?? '').trim() ? matchesLocation(j.location, DEFAULT_SEARCH_LOCATION) : null }),  // kelayakan lokasi, hanya saat lokasi any
+          matchedKeywords: c1.matchedKeywords,  // kata kunci yang cocok
+          matchedSkills: c1.matchedSkills,  // skill yang cocok
         }
       })
       // Peringkat dulu, baru dipotong, supaya yang tersisa adalah lowongan paling relevan per sumber.
@@ -763,10 +845,13 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
     // STATUS UAT-047: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/ashby-discovery.test.ts) | E2E BELUM
     // Sumber ATS: satu papan besar (bjakcareer, 157 judul "software engineer") tidak boleh mengisi seluruh batas per sumber.
     const kept = client.requiresCompany ? capPerBoard(ranked, limit, perBoardCap(limit)) : ranked.slice(0, limit * pages)
+    // Catat jumlah akhir
     stat.afterFilter = kept.length
+    // Catat lama
     stat.ms = Date.now() - s0
     // `...kept` (spread) memasukkan semua elemen sekaligus ke `collected`; statistik sumber ikut didorong ke `stats`.
     collected.push(...kept)
+    // Simpan statistik sumber
     stats.push(stat)
   })
 
@@ -775,26 +860,30 @@ export async function aggregateJobs(params: AggregateParams): Promise<AggregateR
   // hanya muncul sekali (yang sumbernya lebih dulu di `collected`; urutan antarsumber tidak dijamin karena pengisiannya paralel).
   // Deduplikasi lintas sumber berdasarkan URL (fallback: judul+perusahaan).
   const seen = new Set<string>()
-  const jobs = collected
-    .filter((j) => {
+  const jobs = collected  // gabungkan semua sumber dan buang duplikat
+    .filter((j) => {  // saring duplikat
+      // Kunci: URL, atau judul dan perusahaan
       const key = (j.url || `${j.title}|${j.company}`).toLowerCase()
+      // Sudah ada: buang
       if (seen.has(key)) return false
+      // Catat kunci
       seen.add(key)
+      // Pertahankan
       return true
     })
-    .sort(rankOrder)
+    .sort(rankOrder)  // urutkan ulang seluruh hasil
 
   // Kembalikan urutan statistik sesuai urutan platform yang diminta (karena callback paralel selesai tidak berurutan).
   stats.sort((a, b) => platforms.indexOf(a.platform) - platforms.indexOf(b.platform))
-  return {
+  return {  // hasil akhir
     // Objek hasil yang dikembalikan. `locFilter || 'any'` menampilkan 'any' bila tidak ada saringan lokasi. `hints` dihitung dari stats akhir.
     // Catatan: AutomationService menghitung ulang hints sesudah blacklist/filter pengguna.
     query: { keywords, location: locFilter || 'any', platforms },
-    jobs,
-    total: jobs.length,
-    stats,
-    hints: buildSearchHints({ keywords, locFilter, jobsKept: jobs.length, stats, profileTitle: params.profileQuery?.title }),
-    startedAt: new Date(t0).toISOString(),
-    durationMs: Date.now() - t0,
+    jobs,  // daftar lowongan
+    total: jobs.length,  // jumlah
+    stats,  // statistik per sumber
+    hints: buildSearchHints({ keywords, locFilter, jobsKept: jobs.length, stats, profileTitle: params.profileQuery?.title }),  // petunjuk untuk pengguna
+    startedAt: new Date(t0).toISOString(),  // waktu mulai
+    durationMs: Date.now() - t0,  // lama pencarian
   }
 }

@@ -1,23 +1,32 @@
 # Dependencies
 node_modules/
+# Log npm saat ada galat
 npm-debug.log*
+# Log yarn mode debug
 yarn-debug.log*
+# Log galat yarn
 yarn-error.log*
+# Berkas kunci yarn (proyek ini memakai npm)
 yarn.lock
 # package-lock.json sengaja ikut di git: Dockerfile memakai `npm ci`.
 
 # Environment variables
 .env
+# Variabel lokal yang dibuat per mesin
 .env.local
+# Variabel lokal per lingkungan (misalnya .env.production.local)
 .env.*.local
 
 # Build output
 dist/
+# Hasil build generik
 build/
+# Cache build incremental TypeScript
 *.tsbuildinfo
 
 # Logs
 logs/
+# Semua berkas berakhiran .log
 *.log
 
 # Docker
@@ -25,33 +34,45 @@ logs/
 
 # IDE
 .vscode/
+# Pengaturan IDE JetBrains
 .idea/
+# Berkas swap editor vim
 *.swp
+# Berkas swap editor vim (varian)
 *.swo
 
 # OS
 .DS_Store
+# Berkas gambar mini Windows
 Thumbs.db
 
 # Testing
 coverage/
+# Cache alat cakupan tes nyc
 .nyc_output/
 
 # Temporary files
 tmp/
+# Folder sementara temp
 temp/
+# Berkas sementara
 *.tmp
 
 # SSL Certificates
 *.pem
+# Kunci privat
 *.key
+# Sertifikat
 *.crt
 
 # Database
 *.db
+# Database SQLite
 *.sqlite
+# Database SQLite versi 3
 *.sqlite3
 
 # Playwright
 playwright-report/
+# Hasil tes Playwright
 test-results/

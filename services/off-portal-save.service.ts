@@ -88,11 +88,11 @@ import { isValidApplyEmail } from './email-address.js'
 // fingerprint penerbitan (hash untuk deteksi duplikat), dan tipe sumber
 // ('off_portal_poster' | 'off_portal_caption' | 'off_portal_link').
 import {
-  MAX_OFF_PORTAL_CANDIDATES,
-  MAX_OFF_PORTAL_TEXT_CHARS,
-  buildPublicationFingerprint,
-  type OffPortalSourceType,
-} from './off-portal-ingest.service.js'
+  MAX_OFF_PORTAL_CANDIDATES,  // batas jumlah kandidat per penyimpanan
+  MAX_OFF_PORTAL_TEXT_CHARS,  // batas panjang teks sumber
+  buildPublicationFingerprint,  // fungsi sidik jari publikasi, dipakai untuk mendeteksi duplikat
+  type OffPortalSourceType,  // tipe sumber: poster, teks keterangan, atau tautan
+} from './off-portal-ingest.service.js'  // modul ingest off-portal
 
 /**
  * Penyimpanan lowongan privat off-portal milik pengguna (`POST /api/jobs/off-portal/save`).
@@ -119,7 +119,7 @@ export const PRIVATE_JOBS_LIMIT_MESSAGE = `Daftar lowongan pribadi sudah mencapa
 export const PRIVATE_JOBS_MIGRATION_FILE = 'DRAFT_2026-11-26_private_offportal_jobs.sql'
 // Pesan untuk pengguna bila migrasi belum dijalankan di database.
 export const PRIVATE_JOBS_MIGRATION_MESSAGE =
-  'Penyimpanan lowongan pribadi belum aktif di database karena migrasi DRAFT_2026-11-26_private_offportal_jobs.sql belum dijalankan. Pratinjau tetap bisa dibaca, tetapi lowongan belum disimpan ke daftar.'
+  'Penyimpanan lowongan pribadi belum aktif di database karena migrasi DRAFT_2026-11-26_private_offportal_jobs.sql belum dijalankan. Pratinjau tetap bisa dibaca, tetapi lowongan belum disimpan ke daftar.'  // pesan bila migrasi database untuk lowongan pribadi belum dijalankan
 
 // Daftar kolom yang ditambahkan migrasi privat. Dipakai sebagai argumen
 // select(...) untuk menguji apakah semua kolom itu ada (lihat
@@ -133,45 +133,45 @@ const PRIVATE_COLUMNS = 'id, created_by, visibility, source_type, source_group_i
 // dan "schema cache" dari pesan galat. Catatan: pola ini cukup longgar, galat
 // apa pun yang menyebut salah satu nama kolom itu akan dianggap "migrasi belum ada".
 const MISSING_PRIVATE_COLUMN_RE =
-  /created_by|visibility|source_type|source_group_id|publication_fingerprint|PGRST204|42703|does not exist|schema cache/i
+  /created_by|visibility|source_type|source_group_id|publication_fingerprint|PGRST204|42703|does not exist|schema cache/i  // nama kolom yang menandakan kolom lowongan pribadi belum ada di database
 
 // Bentuk satu kandidat lowongan yang dikirim klien di `body.jobs`. Semua field
 // bertipe `unknown` dan opsional (`?`) karena isi JSON dari klien tidak bisa
 // dipercaya; tiap field diperiksa tipenya di savePrivateOffPortalJobs.
 export interface SaveOffPortalJobItemInput {
-  title?: unknown
-  company?: unknown
-  location?: unknown
-  description?: unknown
-  sourceType?: unknown
-  sourceGroupId?: unknown
-  publicationFingerprint?: unknown
-  applyUrl?: unknown
-  applyEmail?: unknown
-  whatsappUrl?: unknown
+  title?: unknown  // judul lowongan
+  company?: unknown  // nama perusahaan
+  location?: unknown  // lokasi
+  description?: unknown  // deskripsi
+  sourceType?: unknown  // jenis sumber
+  sourceGroupId?: unknown  // ID kelompok sumber (satu unggahan atau satu teks)
+  publicationFingerprint?: unknown  // sidik jari publikasi untuk mendeteksi duplikat
+  applyUrl?: unknown  // tautan melamar
+  applyEmail?: unknown  // email melamar
+  whatsappUrl?: unknown  // tautan WhatsApp melamar
 }
 
 // Bentuk satu baris tabel `jobs` yang dikembalikan ke klien setelah disimpan
 // (hanya field yang dipakai). `alreadySaved` bernilai true bila baris itu sudah
 // ada sebelumnya (duplikat), false bila baru saja dibuat.
 export interface SavedOffPortalJobRow {
-  id: string
-  title: string
-  company: string
-  location: string
-  type: string
-  workplace_type: string | null
-  description: string
-  platform_source: string
-  external_url: string | null
-  status: string
-  posted_at: string | null
-  created_by: string
-  visibility: 'private'
-  source_type: OffPortalSourceType
-  source_group_id: string
-  publication_fingerprint: string
-  alreadySaved?: boolean
+  id: string  // ID baris jobs
+  title: string  // judul
+  company: string  // perusahaan
+  location: string  // lokasi
+  type: string  // jenis pekerjaan (full-time, magang, dan sebagainya)
+  workplace_type: string | null  // tipe tempat kerja: remote, hybrid, on-site, atau kosong
+  description: string  // deskripsi
+  platform_source: string  // sumber platform
+  external_url: string | null  // tautan melamar
+  status: string  // status lowongan
+  posted_at: string | null  // tanggal terbit
+  created_by: string  // ID pemilik lowongan
+  visibility: 'private'  // lowongan pribadi, hanya terlihat oleh pemiliknya
+  source_type: OffPortalSourceType  // tipe sumber
+  source_group_id: string  // ID kelompok sumber
+  publication_fingerprint: string  // sidik jari publikasi
+  alreadySaved?: boolean  // true bila lowongan sudah tersimpan sebelumnya
 }
 
 // Bentuk hasil savePrivateOffPortalJobs yang dikirim route sebagai respons:
@@ -182,13 +182,13 @@ export interface SavedOffPortalJobRow {
 // - insertedCount     : jumlah baris baru; duplicateCount: jumlah yang sudah ada
 // - jobs              : baris-baris hasil
 export interface SaveOffPortalResult {
-  saved: boolean
-  migrationRequired: boolean
-  code?: 'private_jobs_migration_required' | 'private_jobs_limit_reached' | 'invalid_items'
-  message: string
-  insertedCount: number
-  duplicateCount: number
-  jobs: SavedOffPortalJobRow[]
+  saved: boolean  // true bila ada lowongan yang tersimpan
+  migrationRequired: boolean  // true bila migrasi database belum dijalankan
+  code?: 'private_jobs_migration_required' | 'private_jobs_limit_reached' | 'invalid_items'  // kode alasan gagal
+  message: string  // pesan untuk pengguna
+  insertedCount: number  // jumlah lowongan baru yang disimpan
+  duplicateCount: number  // jumlah lowongan yang sudah ada sebelumnya
+  jobs: SavedOffPortalJobRow[]  // daftar lowongan hasil
 }
 
 /**
@@ -205,9 +205,13 @@ export interface SaveOffPortalResult {
  * memunculkan 500.
  */
 function isMissingPrivateColumnError(error: any): boolean {
+  // Tanpa galat berarti bukan masalah kolom
   if (!error) return false
+  // Kode galat
   const code = String(error.code ?? '')
+  // Pesan galat
   const msg = String(error.message ?? error.details ?? '')
+  // Kolom tidak ada bila kode 42703 (Postgres) atau PGRST204 (PostgREST), atau pesan cocok pola
   return code === '42703' || code === 'PGRST204' || MISSING_PRIVATE_COLUMN_RE.test(msg)
 }
 
@@ -218,7 +222,8 @@ function isMissingPrivateColumnError(error: any): boolean {
  * `source_type` dan `platform_source`.
  */
 function normalizeSourceType(raw: unknown): OffPortalSourceType {
-  if (raw === 'off_portal_poster' || raw === 'off_portal_caption' || raw === 'off_portal_link') return raw
+  if (raw === 'off_portal_poster' || raw === 'off_portal_caption' || raw === 'off_portal_link') return raw  // hanya tiga nilai yang diizinkan
+  // Nilai tidak dikenal: anggap tautan
   return 'off_portal_link'
 }
 
@@ -235,11 +240,13 @@ function normalizeSourceType(raw: unknown): OffPortalSourceType {
  * sini langsung mengubah nilai kolom `type` pada lowongan yang disimpan.
  */
 function inferJobType(title: string, description: string): string {
+  // Gabungkan judul dan deskripsi, huruf kecil
   const hay = `${title} ${description}`.toLowerCase()
-  if (/\b(magang|intern|internship|kerja praktik|pkl|msib)\b/.test(hay)) return 'internship'
-  if (/\b(part[\s-]*time|paruh waktu)\b/.test(hay)) return 'part-time'
-  if (/\b(freelance|lepas)\b/.test(hay)) return 'freelance'
-  if (/\b(kontrak|contract)\b/.test(hay)) return 'contract'
+  if (/\b(magang|intern|internship|kerja praktik|pkl|msib)\b/.test(hay)) return 'internship'  // kata magang dan sejenisnya: magang
+  if (/\b(part[\s-]*time|paruh waktu)\b/.test(hay)) return 'part-time'  // paruh waktu
+  if (/\b(freelance|lepas)\b/.test(hay)) return 'freelance'  // lepas atau freelance
+  if (/\b(kontrak|contract)\b/.test(hay)) return 'contract'  // kontrak
+  // Selain itu: penuh waktu
   return 'full-time'
 }
 
@@ -253,10 +260,12 @@ function inferJobType(title: string, description: string): string {
  * dianggap hybrid. null disimpan sebagai NULL di kolom `workplace_type`.
  */
 function inferWorkplaceType(location: string, description: string): 'remote' | 'hybrid' | 'on-site' | null {
+  // Gabungkan lokasi dan deskripsi, huruf kecil
   const hay = `${location} ${description}`.toLowerCase()
-  if (/\bhybrid\b/.test(hay)) return 'hybrid'
-  if (/\b(remote|wfh|work from home)\b/.test(hay)) return 'remote'
-  if (/\b(on[\s-]*site|wfo|di kantor)\b/.test(hay)) return 'on-site'
+  if (/\bhybrid\b/.test(hay)) return 'hybrid'  // hybrid
+  if (/\b(remote|wfh|work from home)\b/.test(hay)) return 'remote'  // remote atau kerja dari rumah
+  if (/\b(on[\s-]*site|wfo|di kantor)\b/.test(hay)) return 'on-site'  // di kantor atau on-site
+  // Tidak ketahuan
   return null
 }
 
@@ -266,6 +275,7 @@ function inferWorkplaceType(location: string, description: string): 'remote' | '
  * memeriksa pola UUID 8-4-4-4-12 karakter heksadesimal (tidak peka huruf besar).
  */
 function isUuid(raw: unknown): raw is string {
+  // Harus teks berformat UUID
   return typeof raw === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw.trim())
 }
 
@@ -284,9 +294,11 @@ function isUuid(raw: unknown): raw is string {
  */
 /** Periksa apakah seluruh kolom migrasi privat sudah tersedia di tabel `jobs`. */
 export async function checkPrivateJobsSchemaReady(db: Pick<SupabaseClient, 'from'>): Promise<{ ready: boolean; error?: any }> {
+  // Padanan SQL: SELECT id, created_by, visibility, source_type, source_group_id, publication_fingerprint FROM jobs LIMIT 1
   const { error } = await db.from('jobs').select(PRIVATE_COLUMNS).limit(1)
-  if (!error) return { ready: true }
-  if (isMissingPrivateColumnError(error)) return { ready: false, error }
+  if (!error) return { ready: true }  // tanpa galat: kolom sudah ada
+  if (isMissingPrivateColumnError(error)) return { ready: false, error }  // kolom belum ada: migrasi belum dijalankan
+  // Galat lain dilempar ke pemanggil
   throw new Error(`private jobs schema check failed: ${error.message ?? String(error)}`)
 }
 
@@ -321,36 +333,38 @@ export async function checkPrivateJobsSchemaReady(db: Pick<SupabaseClient, 'from
  * nilai lain bisa membuat lowongan terlihat pengguna lain.
  */
 export async function savePrivateOffPortalJobs(
-  db: Pick<SupabaseClient, 'from'>,
-  userId: string,
-  rawItems: unknown,
-  now: Date = new Date(),
-): Promise<SaveOffPortalResult> {
+  db: Pick<SupabaseClient, 'from'>,  // klien database
+  userId: string,  // ID pengguna pemilik lowongan
+  rawItems: unknown,  // daftar kandidat dari pengguna (belum tentu valid)
+  now: Date = new Date(),  // waktu saat ini, bisa diganti saat tes
+): Promise<SaveOffPortalResult> {  // hasil penyimpanan
   // `Array.isArray` menjaga dua hal sekaligus: nilai harus berupa array dan
   // tidak boleh kosong. Pengguna belum memilih kandidat apa pun bila kosong.
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    // Daftar kosong: tidak ada yang disimpan
     return {
-      saved: false,
-      migrationRequired: false,
-      code: 'invalid_items',
-      message: 'Pilih minimal satu kandidat lowongan untuk disimpan.',
-      insertedCount: 0,
-      duplicateCount: 0,
-      jobs: [],
+      saved: false,  // tidak tersimpan
+      migrationRequired: false,  // bukan karena migrasi
+      code: 'invalid_items',  // kode galat
+      message: 'Pilih minimal satu kandidat lowongan untuk disimpan.',  // pesan untuk pengguna
+      insertedCount: 0,  // tidak ada yang baru
+      duplicateCount: 0,  // tidak ada yang duplikat
+      jobs: [],  // daftar kosong
     }
   }
 
   // Langkah 2: pastikan kolom migrasi ada SEBELUM menyentuh data apa pun.
   const schema = await checkPrivateJobsSchemaReady(db)
-  if (!schema.ready) {
+  if (!schema.ready) {  // kolom lowongan pribadi belum ada
+    // Migrasi belum dijalankan: kembalikan pesan khusus
     return {
-      saved: false,
-      migrationRequired: true,
-      code: 'private_jobs_migration_required',
-      message: PRIVATE_JOBS_MIGRATION_MESSAGE,
-      insertedCount: 0,
-      duplicateCount: 0,
-      jobs: [],
+      saved: false,  // tidak tersimpan
+      migrationRequired: true,  // butuh migrasi
+      code: 'private_jobs_migration_required',  // kode galat
+      message: PRIVATE_JOBS_MIGRATION_MESSAGE,  // pesan migrasi
+      insertedCount: 0,  // tidak ada yang baru
+      duplicateCount: 0,  // tidak ada yang duplikat
+      jobs: [],  // daftar kosong
     }
   }
 
@@ -367,32 +381,36 @@ export async function savePrivateOffPortalJobs(
   // membawa isi baris. `countRes` bertipe any karena bentuk balasan count
   // tidak diketik di sini.
   const countRes: any = await db
-    .from('jobs')
-    .select('id', { count: 'exact', head: true })
-    .eq('created_by', userId)
-    .eq('visibility', 'private')
+    .from('jobs')  // dari tabel jobs
+    .select('id', { count: 'exact', head: true })  // hitung baris tanpa mengambil datanya (COUNT)
+    .eq('created_by', userId)  // milik pengguna ini
+    .eq('visibility', 'private')  // yang bersifat pribadi; padanan SQL: SELECT COUNT(*) FROM jobs WHERE created_by = :userId AND visibility = 'private'
   // Kondisi lengkap: tidak ada galat DAN `count` memang angka DAN jumlah yang
   // sudah ada + jumlah kandidat dalam kiriman ini melebihi batas. Kalau
   // penghitungan gagal (galat), pemeriksaan batas dilewati. Catatan:
   // `items.length` menghitung semua kandidat kiriman, termasuk yang nanti
   // dilewati karena tidak valid atau duplikat, jadi batas ini sedikit konservatif.
   if (!countRes?.error && typeof countRes?.count === 'number' && countRes.count + items.length > MAX_PRIVATE_OFF_PORTAL_JOBS_PER_USER) {
+    // Sudah mencapai batas lowongan pribadi per pengguna: tolak
     return {
-      saved: false,
-      migrationRequired: false,
-      code: 'private_jobs_limit_reached',
-      message: PRIVATE_JOBS_LIMIT_MESSAGE,
-      insertedCount: 0,
-      duplicateCount: 0,
-      jobs: [],
+      saved: false,  // tidak tersimpan
+      migrationRequired: false,  // bukan karena migrasi
+      code: 'private_jobs_limit_reached',  // kode galat
+      message: PRIVATE_JOBS_LIMIT_MESSAGE,  // pesan batas
+      insertedCount: 0,  // tidak ada yang baru
+      duplicateCount: 0,  // tidak ada yang duplikat
+      jobs: [],  // daftar kosong
     }
   }
   // Dipakai bila klien tidak mengirim sourceGroupId yang valid: satu UUID baru
   // yang sama untuk semua kandidat dalam permintaan ini, sehingga mereka
   // dikelompokkan sebagai satu sumber.
   const fallbackGroupId = crypto.randomUUID()
+  // Baris hasil yang akan dikembalikan
   const savedRows: SavedOffPortalJobRow[] = []
+  // Jumlah lowongan baru
   let insertedCount = 0
+  // Jumlah duplikat
   let duplicateCount = 0
 
   // Loop sekuensial (`for...of` dengan `await` di dalamnya): satu kandidat
@@ -405,18 +423,18 @@ export async function savePrivateOffPortalJobs(
     // Judul wajib. `.trim()` buang spasi tepi, `.slice(0, 300)` batasi panjang
     // (padanan batas kolom/keamanan). Judul kosong berarti kandidat dilewati.
     const title = typeof raw.title === 'string' ? raw.title.trim().slice(0, 300) : ''
-    if (!title) continue
+    if (!title) continue  // tanpa judul: lewati
     // Bila perusahaan kosong, dipakai nilai bawaan 'Perusahaan (Off-Portal)'.
     // Ekspresi `a && b ? x : y`: cek tipe string DAN tidak kosong setelah trim.
     const company =
-      (typeof raw.company === 'string' && raw.company.trim() ? raw.company.trim() : 'Perusahaan (Off-Portal)').slice(0, 200)
+      (typeof raw.company === 'string' && raw.company.trim() ? raw.company.trim() : 'Perusahaan (Off-Portal)').slice(0, 200)  // perusahaan, cadangan teks bawaan, dipotong 200 huruf
     // Lokasi kosong diganti 'Indonesia'; dipotong 120 karakter.
     const location = (typeof raw.location === 'string' && raw.location.trim() ? raw.location.trim() : 'Indonesia').slice(0, 120)
     // Tautan lamaran harus URL publik yang valid dan BUKAN postingan media
     // sosial. Bila gagal, applyUrl = null.
     // Tautan postingan Instagram/X/Facebook/dst. bukan tautan lamaran, walau klien lama masih mengirimnya.
     const applyUrl =
-      typeof raw.applyUrl === 'string' && isPublicHttpUrl(raw.applyUrl) && !isSocialPostUrl(raw.applyUrl) ? raw.applyUrl.trim() : null
+      typeof raw.applyUrl === 'string' && isPublicHttpUrl(raw.applyUrl) && !isSocialPostUrl(raw.applyUrl) ? raw.applyUrl.trim() : null  // tautan melamar hanya bila URL publik dan bukan tautan postingan media sosial
     // WhatsApp (mis. wa.me): cukup URL publik valid. Dipakai hanya sebagai
     // cadangan tautan bila applyUrl kosong (lihat externalUrl di bawah).
     const whatsappUrl = typeof raw.whatsappUrl === 'string' && isPublicHttpUrl(raw.whatsappUrl) ? raw.whatsappUrl.trim() : null
@@ -430,9 +448,9 @@ export async function savePrivateOffPortalJobs(
     // Bila ada email rekruter tetapi belum tertulis di deskripsi (dicek tidak
     // peka huruf besar), tambahkan baris "Email rekruter: ..." di akhir.
     const description =
-      applyEmail && !descBase.toLowerCase().includes(applyEmail.toLowerCase())
-        ? `${descBase}\n\nEmail rekruter: ${applyEmail}`
-        : descBase
+      applyEmail && !descBase.toLowerCase().includes(applyEmail.toLowerCase())  // bila ada email rekruter dan belum ada di teks
+        ? `${descBase}\n\nEmail rekruter: ${applyEmail}`  // tambahkan email di akhir deskripsi
+        : descBase  // kalau tidak, pakai deskripsi apa adanya
     // Nilai sourceType dijaga hanya salah satu dari tiga yang sah.
     const sourceType = normalizeSourceType(raw.sourceType)
     // Pakai sourceGroupId dari klien bila bentuknya UUID; kalau tidak, pakai
@@ -443,9 +461,9 @@ export async function savePrivateOffPortalJobs(
     // heksadesimal, regex `^[a-f0-9]{64}$`), dipakai apa adanya (huruf kecil).
     // Bila tidak, dihitung ulang oleh server dari isi lowongan.
     const publicationFingerprint =
-      typeof raw.publicationFingerprint === 'string' && /^[a-f0-9]{64}$/i.test(raw.publicationFingerprint.trim())
-        ? raw.publicationFingerprint.trim().toLowerCase()
-        : buildPublicationFingerprint({ title, company, applyUrl, applyEmail, description })
+      typeof raw.publicationFingerprint === 'string' && /^[a-f0-9]{64}$/i.test(raw.publicationFingerprint.trim())  // sidik jari dari kandidat bila berupa heksadesimal 64 karakter
+        ? raw.publicationFingerprint.trim().toLowerCase()  // pakai sidik jari itu
+        : buildPublicationFingerprint({ title, company, applyUrl, applyEmail, description })  // kalau tidak, hitung sendiri dari isi lowongan
     // Kolom `external_url`: tautan lamaran dulu, kalau tidak ada tautan
     // WhatsApp, kalau tidak ada juga null. (`?? null` di ujung sebenarnya tidak
     // mengubah hasil karena kedua nilai sudah string-atau-null.)
@@ -455,26 +473,28 @@ export async function savePrivateOffPortalJobs(
     // SELECT * FROM jobs WHERE created_by = $userId AND publication_fingerprint = $fp LIMIT 1
     // Idempotensi: cek apakah lowongan privat dengan fingerprint ini sudah disimpan pengguna yang sama.
     const existingRes = await db
-      .from('jobs')
-      .select('*')
-      .eq('created_by', userId)
-      .eq('publication_fingerprint', publicationFingerprint)
-      .limit(1)
+      .from('jobs')  // dari tabel jobs
+      .select('*')  // semua kolom
+      .eq('created_by', userId)  // milik pengguna ini
+      .eq('publication_fingerprint', publicationFingerprint)  // dengan sidik jari yang sama; padanan SQL: SELECT * FROM jobs WHERE created_by = :userId AND publication_fingerprint = :fp
+      .limit(1)  // satu baris sudah cukup
     // Galat query. Bila galatnya "kolom tidak ada" (skema berubah di tengah
     // jalan), kembalikan migrationRequired; galat lain dilempar menjadi Error
     // dan route mengubahnya menjadi HTTP 500.
     if (existingRes.error) {
-      if (isMissingPrivateColumnError(existingRes.error)) {
+      if (isMissingPrivateColumnError(existingRes.error)) {  // galat karena kolom belum ada
+        // Migrasi belum dijalankan
         return {
-          saved: false,
-          migrationRequired: true,
-          code: 'private_jobs_migration_required',
-          message: PRIVATE_JOBS_MIGRATION_MESSAGE,
-          insertedCount: 0,
-          duplicateCount: 0,
-          jobs: [],
+          saved: false,  // tidak tersimpan
+          migrationRequired: true,  // butuh migrasi
+          code: 'private_jobs_migration_required',  // kode galat
+          message: PRIVATE_JOBS_MIGRATION_MESSAGE,  // pesan migrasi
+          insertedCount: 0,  // tidak ada yang baru
+          duplicateCount: 0,  // tidak ada yang duplikat
+          jobs: [],  // daftar kosong
         }
       }
+      // Galat lain dilempar
       throw new Error(`private job lookup failed: ${existingRes.error.message}`)
     }
     // `Array.isArray(...) ? data[0] : null` = ambil baris pertama bila ada.
@@ -484,8 +504,11 @@ export async function savePrivateOffPortalJobs(
     // tanpa INSERT. `{ ...obj, alreadySaved: true }` = salin objek lalu timpa
     // satu field (spread syntax).
     if (existing) {
+      // Lowongan sudah pernah disimpan: hitung sebagai duplikat
       duplicateCount++
+      // Kembalikan baris lama dengan penanda alreadySaved
       savedRows.push({ ...(existing as SavedOffPortalJobRow), alreadySaved: true })
+      // Lanjut ke kandidat berikutnya
       continue
     }
 
@@ -496,21 +519,21 @@ export async function savePrivateOffPortalJobs(
     // - created_by + visibility 'private' = kepemilikan pribadi;
     // - `'private' as const` mengunci tipe menjadi literal 'private', bukan string.
     const rowPayload = {
-      title,
-      company,
-      location,
-      type: inferJobType(title, description),
-      workplace_type: inferWorkplaceType(location, description),
-      description,
-      platform_source: sourceType,
-      external_url: externalUrl,
-      status: 'active',
-      posted_at: now.toISOString(),
-      created_by: userId,
-      visibility: 'private' as const,
-      source_type: sourceType,
-      source_group_id: sourceGroupId,
-      publication_fingerprint: publicationFingerprint,
+      title,  // judul
+      company,  // perusahaan
+      location,  // lokasi
+      type: inferJobType(title, description),  // jenis pekerjaan hasil tebakan dari kata di judul dan deskripsi
+      workplace_type: inferWorkplaceType(location, description),  // tipe tempat kerja hasil tebakan
+      description,  // deskripsi
+      platform_source: sourceType,  // sumber platform sama dengan tipe sumber
+      external_url: externalUrl,  // tautan melamar
+      status: 'active',  // lowongan langsung aktif
+      posted_at: now.toISOString(),  // waktu terbit
+      created_by: userId,  // pemilik lowongan
+      visibility: 'private' as const,  // pribadi: hanya pemilik yang bisa melihat
+      source_type: sourceType,  // tipe sumber
+      source_group_id: sourceGroupId,  // ID kelompok sumber
+      publication_fingerprint: publicationFingerprint,  // sidik jari untuk deteksi duplikat
     }
 
     // Padanan SQL: INSERT INTO jobs (...) VALUES (...) RETURNING *.
@@ -520,15 +543,15 @@ export async function savePrivateOffPortalJobs(
     // (2) kode 23505 (unique_violation Postgres) -> balapan, baca baris yang
     // sudah ada lalu pakai; (3) lainnya -> lempar Error.
     if (insertRes.error) {
-      if (isMissingPrivateColumnError(insertRes.error)) {
-        return {
-          saved: false,
-          migrationRequired: true,
-          code: 'private_jobs_migration_required',
-          message: PRIVATE_JOBS_MIGRATION_MESSAGE,
-          insertedCount: 0,
-          duplicateCount: 0,
-          jobs: [],
+      if (isMissingPrivateColumnError(insertRes.error)) {  // galat saat menyimpan
+        return {  // galat karena kolom belum ada
+          saved: false,  // tidak tersimpan
+          migrationRequired: true,  // butuh migrasi
+          code: 'private_jobs_migration_required',  // kode galat
+          message: PRIVATE_JOBS_MIGRATION_MESSAGE,  // pesan migrasi
+          insertedCount: 0,  // tidak ada yang baru
+          duplicateCount: 0,  // tidak ada yang duplikat
+          jobs: [],  // daftar kosong
         }
       }
       // Dua permintaan simpan bersamaan untuk lowongan yang sama: indeks unik menang, baris yang sudah ada dipakai ulang.
@@ -539,26 +562,33 @@ export async function savePrivateOffPortalJobs(
       // visibility 'private') didefinisikan di berkas migrasi SQL privat.
       // Bila baris pemenang berhasil dibaca, dipakai ulang sebagai duplikat.
       if (String(insertRes.error.code ?? '') === '23505') {
-        const raced = await db
-          .from('jobs')
-          .select('*')
-          .eq('created_by', userId)
-          .eq('publication_fingerprint', publicationFingerprint)
-          .limit(1)
+        const raced = await db  // ambil baris yang disimpan proses lain (balapan)
+          .from('jobs')  // dari tabel jobs
+          .select('*')  // semua kolom
+          .eq('created_by', userId)  // milik pengguna ini
+          .eq('publication_fingerprint', publicationFingerprint)  // dengan sidik jari yang sama
+          .limit(1)  // satu baris
+        // Baris yang ditemukan
         const row = Array.isArray(raced.data) ? raced.data[0] : null
-        if (!raced.error && row) {
+        if (!raced.error && row) {  // ada baris: dihitung duplikat
+          // Hitung duplikat
           duplicateCount++
+          // Kembalikan baris yang sudah ada
           savedRows.push({ ...(row as SavedOffPortalJobRow), alreadySaved: true })
+          // Lanjut ke kandidat berikutnya
           continue
         }
       }
+      // Galat lain dilempar
       throw new Error(`private job insert failed: ${insertRes.error.message}`)
     }
     // `insertRes.data` berupa array (karena .select) atau satu objek; keduanya
     // ditangani. Bila ada baris, hitung sebagai insert baru (alreadySaved: false).
     const inserted = Array.isArray(insertRes.data) ? insertRes.data[0] : insertRes.data
-    if (inserted) {
+    if (inserted) {  // baris berhasil disimpan
+      // Hitung baru
       insertedCount++
+      // Catat baris baru
       savedRows.push({ ...(inserted as SavedOffPortalJobRow), alreadySaved: false })
     }
   }
@@ -566,32 +596,34 @@ export async function savePrivateOffPortalJobs(
   // Tidak ada satu pun baris yang dihasilkan (semua kandidat tanpa judul atau
   // bukan objek): kembalikan 'invalid_items'.
   if (savedRows.length === 0) {
+    // Tidak ada baris sama sekali: kandidat tidak valid
     return {
-      saved: false,
-      migrationRequired: false,
-      code: 'invalid_items',
-      message: 'Tidak ada kandidat lowongan valid yang bisa disimpan.',
-      insertedCount: 0,
-      duplicateCount: 0,
-      jobs: [],
+      saved: false,  // tidak tersimpan
+      migrationRequired: false,  // bukan karena migrasi
+      code: 'invalid_items',  // kode galat
+      message: 'Tidak ada kandidat lowongan valid yang bisa disimpan.',  // pesan untuk pengguna
+      insertedCount: 0,  // tidak ada yang baru
+      duplicateCount: 0,  // tidak ada yang duplikat
+      jobs: [],  // daftar kosong
     }
   }
 
   // Susun pesan ringkasan memakai ternary bertingkat: baru + duplikat, hanya
   // baru, atau semuanya duplikat.
   const msg =
-    insertedCount > 0 && duplicateCount > 0
-      ? `${insertedCount} lowongan pribadi disimpan (${duplicateCount} sudah ada sebelumnya).`
-      : insertedCount > 0
-        ? `${insertedCount} lowongan pribadi berhasil disimpan.`
-        : `${duplicateCount} lowongan pribadi ini sudah pernah kamu simpan sebelumnya.`
+    insertedCount > 0 && duplicateCount > 0  // ada yang baru dan ada yang duplikat
+      ? `${insertedCount} lowongan pribadi disimpan (${duplicateCount} sudah ada sebelumnya).`  // pesan gabungan
+      : insertedCount > 0  // hanya ada yang baru
+        ? `${insertedCount} lowongan pribadi berhasil disimpan.`  // pesan ada yang baru
+        : `${duplicateCount} lowongan pribadi ini sudah pernah kamu simpan sebelumnya.`  // semua duplikat
 
+  // Kembalikan hasil
   return {
-    saved: true,
-    migrationRequired: false,
-    message: msg,
-    insertedCount,
-    duplicateCount,
-    jobs: savedRows,
+    saved: true,  // tersimpan
+    migrationRequired: false,  // tidak perlu migrasi
+    message: msg,  // pesan untuk pengguna
+    insertedCount,  // jumlah baru
+    duplicateCount,  // jumlah duplikat
+    jobs: savedRows,  // daftar lowongan
   }
 }

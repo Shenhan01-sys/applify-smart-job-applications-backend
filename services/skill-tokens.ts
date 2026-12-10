@@ -43,27 +43,27 @@
 // ReadonlySet<string> = himpunan tak berubah. `new Set([...])` membuat himpunan dari array. Kalau diubah: menghapus "go"
 // dari sini membuat kata "go" di teks biasa dihitung sebagai skill Golang.
 export const AMBIGUOUS_SKILL_TOKENS: ReadonlySet<string> = new Set([
-  'go', 'r', 'c', 'ai', 'ml', 'js', 'ts', 'api', 'ui', 'ux', 'qa', 'bi', 'it', 'swift', 'spark', 'express', 'next', 'dart', 'julia',
-  'react', 'rails', 'spring', 'node',
+  'go', 'r', 'c', 'ai', 'ml', 'js', 'ts', 'api', 'ui', 'ux', 'qa', 'bi', 'it', 'swift', 'spark', 'express', 'next', 'dart', 'julia',  // kata pendek yang bisa berarti bahasa pemrograman atau kata biasa
+  'react', 'rails', 'spring', 'node',  // nama framework yang juga kata umum
 ])
 
 /** Padanan nama yang sama persis untuk satu teknologi. Pencocokan padanan tetap tunduk pada aturan token ambigu. */
 // Tipe `readonly (readonly string[])[]` = array yang tidak bisa diubah, berisi array string yang tidak bisa diubah juga.
 // Tiap baris = satu teknologi dengan nama-nama alternatifnya. Dipakai synonymsOf().
 export const SKILL_SYNONYM_GROUPS: readonly (readonly string[])[] = [
-  ['js', 'javascript'],
-  ['ts', 'typescript'],
-  ['postgres', 'postgresql'],
-  ['mongo', 'mongodb'],
-  ['node', 'node.js', 'nodejs'],
-  ['golang', 'go'],
-  ['c#', 'csharp', 'c sharp'],
-  ['c++', 'cpp'],
-  ['k8s', 'kubernetes'],
-  ['react', 'reactjs', 'react.js'],
-  ['vue', 'vuejs', 'vue.js'],
-  ['next.js', 'nextjs'],
-  ['sklearn', 'scikit-learn'],
+  ['js', 'javascript'],  // JavaScript
+  ['ts', 'typescript'],  // TypeScript
+  ['postgres', 'postgresql'],  // PostgreSQL
+  ['mongo', 'mongodb'],  // MongoDB
+  ['node', 'node.js', 'nodejs'],  // Node.js
+  ['golang', 'go'],  // Go (go dan golang)
+  ['c#', 'csharp', 'c sharp'],  // C#
+  ['c++', 'cpp'],  // C++
+  ['k8s', 'kubernetes'],  // Kubernetes
+  ['react', 'reactjs', 'react.js'],  // React
+  ['vue', 'vuejs', 'vue.js'],  // Vue
+  ['next.js', 'nextjs'],  // Next.js
+  ['sklearn', 'scikit-learn'],  // scikit-learn
 ]
 
 /**
@@ -73,6 +73,7 @@ export const SKILL_SYNONYM_GROUPS: readonly (readonly string[])[] = [
  * sendiri). Contoh: "c++" -> "c\+\+". Kalau dihapus: nama seperti "c++" membuat RegExp melempar SyntaxError.
  */
 export function escapeRegex(s: string): string {
+  // Escape: tiap karakter khusus regex diberi garis miring terbalik di depannya ($& = seluruh teks yang cocok). Tanpa ini, token seperti "c++" dianggap pola regex dan memicu galat.
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
@@ -82,7 +83,9 @@ export function escapeRegex(s: string): string {
 // "+" atau "#") + token ter-escape + `(?![a-z0-9+#])` (lookahead negatif: sesudahnya juga tidak boleh). Flag `i` = tidak
 // peka huruf besar-kecil. Token atau teks kosong -> false. Contoh: "java" vs "javascript" -> false; "c" vs "c++" -> false.
 export function hasWholeToken(textLower: string, token: string): boolean {
+  // Token atau teks kosong: false.
   if (!token || !textLower) return false
+  // Bangun regex dinamis: token utuh tidak menempel pada huruf, angka, + atau # di kiri dan kanan; huruf besar-kecil tidak dibedakan.
   return new RegExp(`(?<![a-z0-9+#])${escapeRegex(token)}(?![a-z0-9+#])`, 'i').test(textLower)
 }
 
@@ -90,6 +93,8 @@ export function hasWholeToken(textLower: string, token: string): boolean {
 // Mencari kelompok padanan yang memuat nama (`find` + `includes`). Bila ada, kembalikan salinan kelompok lewat spread `[...group]`
 // (salinan agar array konstanta asli tidak ikut berubah bila pemanggil memodifikasi hasilnya); bila tidak ada, [nameLower] saja.
 export function synonymsOf(nameLower: string): string[] {
+  // Cari kelompok padanan yang memuat nama itu.
   const group = SKILL_SYNONYM_GROUPS.find((g) => g.includes(nameLower))
+  // Ada: kembalikan salinan kelompok (supaya konstanta asli tidak berubah); tidak ada: hanya nama itu sendiri.
   return group ? [...group] : [nameLower]
 }

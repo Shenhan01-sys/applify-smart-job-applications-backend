@@ -75,7 +75,7 @@ export const DEFAULT_MONTHLY_QUOTA = 10
  * database/migrations/DRAFT_2026-11-26_pro_monthly_quota_100.sql. Konstanta ini bukan penegak batas.
  */
 export const FREE_MONTHLY_QUOTA = 10
-export const PRO_MONTHLY_QUOTA = 100
+export const PRO_MONTHLY_QUOTA = 100  // Kuota bulanan paket Pro: 100 draf
 
 /**
  * Kuota draf bulanan bawaan sebuah paket. Paket selain "pro" (termasuk kosong) dianggap Free.
@@ -86,6 +86,7 @@ export const PRO_MONTHLY_QUOTA = 100
  * Kalau diubah: menambah paket baru (mis. 'plus') tanpa cabang di sini membuat paket itu dihitung Free.
  */
 export function monthlyQuotaForTier(tier: unknown): number {
+  // Tier 'pro' (huruf kecil, spasi dibuang) mendapat 100; tier lain atau bukan teks mendapat 10.
   return typeof tier === 'string' && tier.trim().toLowerCase() === 'pro' ? PRO_MONTHLY_QUOTA : FREE_MONTHLY_QUOTA
 }
 
@@ -121,7 +122,9 @@ export interface QuotaSummary {
  *             untuk jatuh ke nilai cadangan.
  */
 const count = (v: unknown): number | undefined => {
+  // Teks angka yang tidak kosong diubah ke Number; nilai lain dipakai apa adanya.
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v
+  // Hanya angka hingga yang tidak negatif yang diterima (dibulatkan ke bawah); selain itu undefined.
   return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined
 }
 
@@ -143,14 +146,21 @@ const count = (v: unknown): number | undefined => {
  *             tak terbatas (celah ini yang dicegah komentar di bagian atas file).
  */
 export function parseQuotaStatus(raw: unknown): QuotaSummary {
+  // PostgREST mengirim larik satu baris untuk fungsi returns table: ambil elemen pertama; kalau sudah objek, pakai langsung.
   const row: any = Array.isArray(raw) ? raw[0] : raw
+  // Tidak ada baris atau bukan objek: pakai kuota bawaan dan anggap boleh (allowed true), supaya kegagalan membaca tidak menutup fitur.
   if (!row || typeof row !== 'object') {
+    // Kembalikan kuota bawaan 10, terpakai 0, sisa 10.
     return { quota: DEFAULT_MONTHLY_QUOTA, used: 0, remaining: DEFAULT_MONTHLY_QUOTA, allowed: true }
   }
   // `??` = ambil nilai kanan bila kiri undefined/null; rantai ini mencoba nama kolom satu per satu.
   const quota = count(row.limit_qty) ?? count(row.limit) ?? DEFAULT_MONTHLY_QUOTA
+  // Jumlah terpakai (0 bila tak terbaca).
   const used = count(row.used) ?? 0
+  // Sisa: dari kolom remaining, atau kuota dikurangi terpakai (tidak di bawah 0).
   const remaining = count(row.remaining) ?? Math.max(0, quota - used)
+  // allowed: pakai nilai boolean dari database bila ada; kalau tidak, boleh bila sisa lebih dari 0.
   const allowed = typeof row.allowed === 'boolean' ? row.allowed : remaining > 0
+  // Kembalikan ringkasan kuota.
   return { quota, used, remaining, allowed }
 }

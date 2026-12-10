@@ -63,10 +63,15 @@ const MISSING_COL_RE = /visibility|created_by|column|schema cache|does not exist
  * visibility belum ada" dan query diulang tanpa kolom, menyembunyikan bug sebenarnya.
  */
 export function isMissingVisibilityColumnError(err: any): boolean {
+  // Tidak ada galat: bukan masalah kolom.
   if (!err) return false
+  // Kode galat sebagai teks.
   const code = String(err.code ?? '')
+  // Pesan galat sebagai teks.
   const msg = String(err.message ?? '')
+  // 42703 (Postgres undefined_column) atau PGRST204 (PostgREST kolom tak ada di cache skema): pasti kolom hilang.
   if (code === '42703' || code === 'PGRST204') return true
+  // Kode lain: pesan cocok pola umum dan menyebut visibility atau created_by.
   return MISSING_COL_RE.test(msg) && /visibility|created_by/i.test(msg)
 }
 
@@ -76,8 +81,8 @@ export function isMissingVisibilityColumnError(err: any): boolean {
  *   - Baris privat (`visibility === 'private'`): hanya bila `userId` cocok persis dengan `created_by`.
  */
 export function isJobAccessibleToUser(
-  row: { visibility?: unknown; created_by?: unknown } | null | undefined,
-  userId?: string | null
+  row: { visibility?: unknown; created_by?: unknown } | null | undefined,  // baris jobs (hanya dua kolom yang dipakai)
+  userId?: string | null  // id pengguna yang meminta (bisa kosong)
 ): boolean {
   // Parameter `row` bertipe objek ber-properti opsional dengan nilai `unknown` (tipe paling longgar yang tetap aman),
   // sehingga fungsi ini bisa dipanggil dengan baris jobs apa pun. Urutan cek: baris kosong -> false; bukan privat -> true;
@@ -85,7 +90,9 @@ export function isJobAccessibleToUser(
   // Kalau diubah: mengganti `===` dengan perbandingan longgar atau menghapus cek `userId.length > 0` bisa membuka
   // lowongan privat bagi pengguna tanpa id.
   if (!row) return false
+  // Bukan privat (publik atau kosong): semua pengguna boleh.
   if (row.visibility !== 'private') return true
+  // Privat: hanya pemilik (created_by sama persis dengan userId).
   return typeof userId === 'string' && userId.length > 0 && row.created_by === userId
 }
 
@@ -94,9 +101,9 @@ export function isJobAccessibleToUser(
  * Bila database belum menjalankan migrasi privat (galat kolom hilang), ulangi secara otomatis hanya dengan `baseCols`.
  */
 export async function selectJobWithVisibility(
-  db: { from(table: string): any },
-  jobId: string,
-  baseCols: string
+  db: { from(table: string): any },  // klien database minimal (tiruan boleh)
+  jobId: string,  // id lowongan
+  baseCols: string  // daftar kolom dasar (tanpa kolom visibilitas)
 ): Promise<{ data: Record<string, any> | null; error: any }> {
   // Padanan SQL query utama:  SELECT {baseCols}, visibility, created_by FROM jobs WHERE id = :jobId LIMIT 1
   // (`maybeSingle()` = paling banyak satu baris; tidak ditemukan bukan galat, hasilnya data: null.)
@@ -104,20 +111,27 @@ export async function selectJobWithVisibility(
   // berisi galat kolom hilang; (b) pemanggilan melempar exception dengan galat itu. Galat lain dilempar ulang (`throw err`).
   // Parameter `db` bertipe `{ from(table): any }` supaya tes bisa memberi tiruan klien tanpa Supabase asli.
   try {
+    // Kueri utama: kolom dasar ditambah visibility dan created_by.
     const first = await db
-      .from('jobs')
-      .select(`${baseCols}, visibility, created_by`)
-      .eq('id', jobId)
-      .maybeSingle()
+      .from('jobs')  // tabel jobs
+      .select(`${baseCols}, visibility, created_by`)  // kolom dasar + visibility + created_by
+      .eq('id', jobId)  // WHERE id = :jobId
+      .maybeSingle()  // nol atau satu baris
 
+    // Galat berupa kolom visibilitas hilang (database lama): ulangi tanpa kolom itu.
     if (first?.error && isMissingVisibilityColumnError(first.error)) {
+      // Kueri ulang tanpa kolom visibilitas; baris tanpa penanda privat dianggap publik oleh isJobAccessibleToUser.
       return db.from('jobs').select(baseCols).eq('id', jobId).maybeSingle()
     }
+    // Berhasil: kembalikan hasil kueri utama.
     return first
-  } catch (err) {
+  } catch (err) {  // pemanggilan melempar exception
+    // Exception berupa kolom hilang: ulangi tanpa kolom itu.
     if (isMissingVisibilityColumnError(err)) {
+      // Kueri ulang tanpa kolom visibilitas.
       return db.from('jobs').select(baseCols).eq('id', jobId).maybeSingle()
     }
+    // Galat lain: lempar ke pemanggil.
     throw err
   }
 }

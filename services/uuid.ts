@@ -62,5 +62,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  *             Postgres 500 muncul lagi; memperketat (mis. mewajibkan versi 4) menolak UUID sah dari sumber lain.
  */
 export function isUuid(value: unknown): value is string {
+  // Benar hanya bila bertipe string dan cocok pola UUID; selain itu false. Kalau diubah: tanpa cek tipe string, RegExp.test mengubah angka atau objek menjadi teks dan hasilnya bisa menyesatkan.
   return typeof value === 'string' && UUID_RE.test(value)
 }

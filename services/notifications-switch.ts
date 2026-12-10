@@ -78,7 +78,9 @@ type Env = Record<string, string | undefined>
  *             sehingga jalur kirim tidak bisa diuji.
  */
 export function isTestRuntime(env: Env = process.env): boolean {
+  // NODE_ENV bernilai test: sedang menjalankan tes.
   if ((env.NODE_ENV ?? '').trim().toLowerCase() === 'test') return true
+  // Atau lingkungan proses asli dengan penanda konteks pengujian bawaan Node (NODE_TEST_CONTEXT): juga tes.
   return env === process.env && Boolean(process.env.NODE_TEST_CONTEXT)
 }
 
@@ -91,7 +93,9 @@ export function isTestRuntime(env: Env = process.env): boolean {
  *             menyala tanpa sengaja; mengubah bawaan menjadi aktif berarti server lokal bisa mengirim pesan nyata.
  */
 export function notificationsEnabled(env: Env = process.env): boolean {
+  // Saat tes: notifikasi selalu mati.
   if (isTestRuntime(env)) return false
+  // Hidup hanya bila NOTIFICATIONS_ENABLED tepat bernilai "true".
   return (env.NOTIFICATIONS_ENABLED ?? '').trim() === 'true'
 }
 
@@ -101,6 +105,7 @@ export function notificationsEnabled(env: Env = process.env): boolean {
  * galat bernama 'TimeoutError' bila waktu habis. Dipakai oleh Kapso, Resend, dan Telegram.
  */
 export function notifyTimeoutSignal(): AbortSignal {
+  // Sinyal yang membatalkan fetch setelah 5 detik.
   return AbortSignal.timeout(NOTIFY_FETCH_TIMEOUT_MS)
 }
 
@@ -115,6 +120,8 @@ export function notifyTimeoutSignal(): AbortSignal {
  * Kalau diubah: bila pesan asli galat dikirim ke klien, rincian internal penyedia (URL, token di pesan) bisa bocor.
  */
 export function networkErrorCode(provider: string, err: unknown): string {
+  // Ambil nama galat (TimeoutError atau AbortError muncul saat melewati batas waktu).
   const name = (err as { name?: string } | null | undefined)?.name
+  // Timeout menjadi {provider}_timeout; galat lain menjadi {provider}_network_error.
   return name === 'TimeoutError' || name === 'AbortError' ? `${provider}_timeout` : `${provider}_network_error`
 }

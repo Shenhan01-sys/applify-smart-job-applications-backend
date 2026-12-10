@@ -77,11 +77,11 @@ const PLAIN_NUMBER_RE = /^\d+(?:[.,]\d+)?$/
 
 // Merapikan jawaban tersimpan: null jadi '', huruf kecil, buang tanda baca akhir (`[.!,;]+$`), spasi berulang jadi satu, trim.
 const cleanSaved = (answer: unknown): string =>
-  String(answer ?? '')
-    .toLowerCase()
-    .replace(/[.!,;]+$/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  String(answer ?? '')  // null atau undefined menjadi teks kosong
+    .toLowerCase()  // huruf kecil
+    .replace(/[.!,;]+$/g, '')  // buang tanda baca di akhir
+    .replace(/\s+/g, ' ')  // rapatkan spasi
+    .trim()  // buang spasi pinggir
 
 /**
  * Jawaban tersimpan sebagai jumlah hari: "Bisa segera", "Immediately", "ASAP", "0" jadi 0; "2 weeks", "1 bulan", "30 days" jadi 14, 30,
@@ -93,11 +93,17 @@ export function savedNoticeDays(answer: unknown): number | null {
   // Contoh: "2 weeks" -> 14, "1 bulan" -> 30, "Bisa segera" -> 0, "< 1 month" -> null (bukan hari yang pasti).
   // Kalau diubah: mengganti 30 hari/bulan mengubah seluruh konversi bulan -> hari.
   const t = cleanSaved(answer)
+  // Teks kosong: tidak ada jawaban, null.
   if (!t) return null
+  // "Bisa segera" dan sejenisnya: 0 hari.
   if (IMMEDIATE_SAVED_RE.test(t)) return 0
+  // Coba cocokkan pola angka + satuan.
   const m = DURATION_SAVED_RE.exec(t)
+  // Tidak cocok: bukan durasi (misalnya "< 1 month"), null.
   if (!m) return null
+  // Ubah angka (koma desimal menjadi titik) ke Number.
   const n = Number(m[1].replace(',', '.'))
+  // Hari = angka x hari per satuan, dibulatkan; bukan angka hingga: null.
   return Number.isFinite(n) ? Math.round(n * (DAYS_PER_UNIT[m[2]] ?? 1)) : null
 }
 
@@ -117,10 +123,10 @@ const isNumericField = (c: SavedNoticeControl): boolean => c.inputType === 'numb
  * `matchesOption` memberi tahu apakah jawaban tersimpan sudah cocok dengan salah satu pilihan (pencocok longgar milik perencana).
  */
 export function adaptSavedNoticeAnswer(
-  control: SavedNoticeControl,
-  questionLabel: string,
-  saved: string,
-  matchesOption: (saved: string, options: string[]) => boolean = () => false
+  control: SavedNoticeControl,  // kontrol formulir
+  questionLabel: string,  // label pertanyaan
+  saved: string,  // jawaban tersimpan
+  matchesOption: (saved: string, options: string[]) => boolean = () => false  // fungsi pencocok pilihan (bawaan: tidak pernah cocok)
 ): string | null | undefined {
   // Langkah kerja:
   //   1. Kotak centang atau bukan pertanyaan masa pemberitahuan -> undefined (aturan tidak berlaku).
@@ -133,9 +139,12 @@ export function adaptSavedNoticeAnswer(
   //   5. Teks bebas: bila jawabannya "langsung" (0 hari) dan pertanyaannya "berapa lama" -> '0'; selain itu undefined.
   // Kalau diubah: menghapus langkah 4 membuat kolom angka Dealls kembali menerima teks "Bisa segera" dan ditolak portal.
   if (control.kind === 'checkbox' || !isNoticePeriodQuestion(questionLabel)) return undefined
+  // Jawaban tersimpan dalam hari (null bila tak bisa dipastikan).
   const days = savedNoticeDays(saved)
 
+  // Kontrol punya pilihan (select atau radio).
   if (control.options.length > 0) {
+    // Jawaban tersimpan sudah cocok salah satu pilihan: biarkan (undefined, dipakai apa adanya).
     if (matchesOption(saved, control.options)) return undefined
     // Tidak cocok dengan pilihan mana pun: jawaban tersimpan yang bisa dibaca sebagai hari dipetakan ke pilihan yang sama dengan
     // aturan Pengaturan. Yang tidak bisa dibaca dibiarkan seperti dulu (tanpa padanan, jadi ditanyakan).
@@ -143,12 +152,15 @@ export function adaptSavedNoticeAnswer(
   }
 
   if (isNumericField(control)) {
+    // Sudah angka polos: biarkan.
     if (PLAIN_NUMBER_RE.test(cleanSaved(saved))) return undefined
+    // Tak bisa dibaca sebagai hari: null (jangan isi); selain itu angka hasil aturan Pengaturan.
     return days === null ? null : noticeAnswerForControl(control, questionLabel, days)
   }
 
   // Teks bebas. "Berapa lama" dengan jawaban "langsung" ditulis "0", sama dengan aturan Pengaturan (UAT-053): angka sah di kolom teks
   // maupun kolom yang menolak huruf (Dealls). Pertanyaan "kapan bisa mulai" dan jawaban lain tetap kata-kata pengguna sendiri.
   if (days === 0 && asksNoticeLength(questionLabel.toLowerCase())) return '0'
+  // Selain itu: biarkan (undefined).
   return undefined
 }

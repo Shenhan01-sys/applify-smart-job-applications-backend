@@ -56,13 +56,13 @@ export const REDACTED = '[REDACTED]'
  * nama yang tidak ada di daftar ini TIDAK disamarkan.
  */
 const SENSITIVE_QUERY_KEYS = new Set([
-  'code',
-  'state',
-  'ticket',
-  'token',
-  'access_token',
-  'refresh_token',
-  'id_token',
+  'code',  // kode otorisasi OAuth
+  'state',  // state OAuth
+  'ticket',  // tiket sekali pakai
+  'token',  // token umum
+  'access_token',  // access token
+  'refresh_token',  // refresh token
+  'id_token',  // id token
 ])
 
 /**
@@ -71,9 +71,12 @@ const SENSITIVE_QUERY_KEYS = new Set([
  * Bila `decodeURIComponent` gagal (mis. "%E0%A4%A" rusak) ia melempar galat; `catch` jatuh ke cadangan: hanya huruf kecil.
  */
 function decodeKey(raw: string): string {
+  // try: decodeURIComponent melempar galat bila ada persen-encoding yang rusak.
   try {
+    // Ubah "+" menjadi spasi, decode persen-encoding, lalu huruf kecil.
     return decodeURIComponent(raw.replace(/\+/g, ' ')).toLowerCase()
-  } catch {
+  } catch {  // teks tidak bisa di-decode
+    // Pakai teks asli yang dihuruf-kecilkan.
     return raw.toLowerCase()
   }
 }
@@ -97,22 +100,32 @@ function decodeKey(raw: string): string {
  * Kalau diubah: bila `SENSITIVE_QUERY_KEYS.has(...)` selalu false, token kembali tampil di log produksi.
  */
 export function redactUrlForLog(url: string): string {
+  // Bukan teks: kembalikan apa adanya (hindari galat di log).
   if (typeof url !== 'string') return url
+  // Posisi tanda # (fragment); -1 bila tidak ada.
   const hash = url.indexOf('#')
+  // Buang fragment (bagian setelah #).
   const noHash = hash === -1 ? url : url.slice(0, hash)
+  // Posisi tanda ? (awal query); -1 bila tidak ada.
   const q = noHash.indexOf('?')
+  // Tidak ada query: tidak ada yang perlu disamarkan.
   if (q === -1) return noHash
+  // Bagian path (sebelum tanda ?).
   const path = noHash.slice(0, q)
   // Rantai: ambil teks sesudah '?', pecah per '&', ubah tiap pasangan, gabungkan lagi.
   const query = noHash
-    .slice(q + 1)
-    .split('&')
-    .map((pair) => {
+    .slice(q + 1)  // teks sesudah ?
+    .split('&')  // pecah per &
+    .map((pair) => {  // ubah tiap pasangan
+      // Posisi tanda = dalam pasangan.
       const eq = pair.indexOf('=')
+      // Nama kunci mentah (tanpa nilai).
       const rawKey = eq === -1 ? pair : pair.slice(0, eq)
+      // Contoh: "code=abc" menjadi "code=[REDACTED]" bila kunci sensitif (setelah decode dan huruf kecil); pasangan lain apa adanya.
       return SENSITIVE_QUERY_KEYS.has(decodeKey(rawKey)) ? `${rawKey}=${REDACTED}` : pair
     })
-    .join('&')
+    .join('&')  // gabung kembali dengan &
+  // Susun ulang: path?query.
   return `${path}?${query}`
 }
 
@@ -129,12 +142,12 @@ export function redactUrlForLog(url: string): string {
  */
 export function serializeRequestForLog(req: any) {
   return {
-    method: req.method,
-    url: redactUrlForLog(req.url),
-    version: req.headers && req.headers['accept-version'],
-    host: req.host,
-    remoteAddress: req.ip ? REDACTED : undefined,
-    remotePort: req.socket ? req.socket.remotePort : undefined,
+    method: req.method,  // metode HTTP
+    url: redactUrlForLog(req.url),  // URL dengan nilai rahasia disamarkan
+    version: req.headers && req.headers['accept-version'],  // versi API dari header, bila ada
+    host: req.host,  // host server
+    remoteAddress: req.ip ? REDACTED : undefined,  // alamat IP klien disamarkan (data pribadi)
+    remotePort: req.socket ? req.socket.remotePort : undefined,  // port klien
   }
 }
 

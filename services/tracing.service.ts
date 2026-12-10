@@ -44,9 +44,9 @@ const realKey = (v?: string) => (v && !/\.\.\.$|^your-/i.test(v) ? v : '')
 
 // Klien tunggal untuk seluruh proses. Kunci publik/rahasia dari env LANGFUSE_PUBLIC_KEY dan LANGFUSE_SECRET_KEY; alamat dari LANGFUSE_BASE_URL (bawaan cloud.langfuse.com). `||` memakai bawaan bila kosong.
 const langfuse = new Langfuse({
-  publicKey: realKey(process.env.LANGFUSE_PUBLIC_KEY),
-  secretKey: realKey(process.env.LANGFUSE_SECRET_KEY),
-  baseUrl: process.env.LANGFUSE_BASE_URL || 'https://cloud.langfuse.com',
+  publicKey: realKey(process.env.LANGFUSE_PUBLIC_KEY),  // kunci publik Langfuse dari env (kosong bila masih nilai contoh)
+  secretKey: realKey(process.env.LANGFUSE_SECRET_KEY),  // kunci rahasia Langfuse dari env (kosong bila masih nilai contoh)
+  baseUrl: process.env.LANGFUSE_BASE_URL || 'https://cloud.langfuse.com',  // alamat server Langfuse (bawaan cloud.langfuse.com)
 })
 
 // Regex nama kunci metadata yang dianggap sensitif (flag i): prompt, output, content, resume, cv, cover_letter / cover-letter / coverletter (`[_-]?` = pemisah opsional), email, phone, whatsapp,
@@ -55,9 +55,9 @@ const SENSITIVE_META_KEY = /prompt|output|content|resume|cv|cover[_-]?letter|ema
 
 // Bentuk pengganti isi teks: penanda redacted, hash sha256 (heksadesimal), dan jumlah karakter.
 export interface RedactedLangfuseContent {
-  redacted: true
-  sha256: string
-  chars: number
+  redacted: true  // penanda bahwa isi sudah disamarkan
+  sha256: string  // hash SHA-256 isi (tidak bisa dikembalikan ke teks)
+  chars: number  // jumlah karakter isi asli
 }
 
 /**
@@ -66,20 +66,23 @@ export interface RedactedLangfuseContent {
  * Konten mentah hanya dikirim bila `LANGFUSE_INCLUDE_CONTENT=true` diset eksplisit.
  */
 export function redactLangfuseText(
-  text: string,
-  env: Record<string, string | undefined> = process.env
+  text: string,  // teks yang akan dikirim ke Langfuse
+  env: Record<string, string | undefined> = process.env  // lingkungan konfigurasi (bawaan process.env)
 ): string | RedactedLangfuseContent {
   // Langkah: ubah ke string; bila env LANGFUSE_INCLUDE_CONTENT (trim, huruf kecil) persis "true" kembalikan isi apa adanya; selain itu kembalikan { redacted: true, sha256, chars }.
   // `createHash('sha256').update(value, 'utf8').digest('hex')` = hash satu arah (tidak bisa dikembalikan ke teks).
   // Kalau diubah: bila kondisi "true" diperlonggar, isi CV/surat pengguna ikut terkirim ke pihak ketiga.
   const value = String(text ?? '')
+  // Mode isi penuh hanya bila LANGFUSE_INCLUDE_CONTENT bernilai "true".
   if ((env.LANGFUSE_INCLUDE_CONTENT ?? '').trim().toLowerCase() === 'true') {
+    // Kembalikan teks asli (hanya bila mode isi diaktifkan secara eksplisit).
     return value
   }
+  // Selain itu: kembalikan hanya penanda, hash, dan panjang. Contoh: "Halo dunia" menjadi { redacted: true, sha256: "...", chars: 10 }.
   return {
-    redacted: true,
-    sha256: createHash('sha256').update(value, 'utf8').digest('hex'),
-    chars: value.length,
+    redacted: true,  // penanda
+    sha256: createHash('sha256').update(value, 'utf8').digest('hex'),  // hash heksadesimal
+    chars: value.length,  // panjang karakter
   }
 }
 
@@ -89,16 +92,24 @@ export function redactLangfuseText(
  * { redacted: true, chars }; selain itu disalin. Kalau diubah: menghapus pengecekan kunci membuat data seperti email atau gaji ikut dikirim.
  */
 export function sanitizeTraceMetadata(metadata: unknown): Record<string, unknown> {
+  // Bukan objek biasa (null, larik, nilai lain): tidak ada metadata.
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return {}
+  // Hasil bersih.
   const out: Record<string, unknown> = {}
+  // Telusuri tiap pasangan kunci-nilai metadata.
   for (const [k, v] of Object.entries(metadata as Record<string, unknown>)) {
+    // Kunci sensitif (prompt, output, email, token, dan sejenisnya): dibuang.
     if (SENSITIVE_META_KEY.test(k)) continue
+    // Teks panjang (lebih dari 200 karakter): ganti dengan ringkasan jumlah karakter.
     if (typeof v === 'string' && v.length > 200) {
+      // Hanya penanda dan panjang yang disimpan.
       out[k] = { redacted: true, chars: v.length }
     } else {
+      // Selain itu: nilai disalin apa adanya.
       out[k] = v
     }
   }
+  // Kembalikan metadata yang sudah disaring.
   return out
 }
 
@@ -109,34 +120,35 @@ export function sanitizeTraceMetadata(metadata: unknown): Record<string, unknown
  */
 export function buildGenerationTracePayload(
   params: {
-    type: string
-    model: string
-    prompt: string
-    output: string
-    tokensUsed?: number
-    cost?: number
-    duration?: number
-    metadata?: unknown
+    type: string  // jenis panggilan (dipakai sebagai nama trace)
+    model: string  // nama model
+    prompt: string  // prompt (disamarkan sebelum dikirim)
+    output: string  // keluaran model (disamarkan sebelum dikirim)
+    tokensUsed?: number  // jumlah token (opsional)
+    cost?: number  // biaya (opsional)
+    duration?: number  // durasi (opsional)
+    metadata?: unknown  // metadata (opsional; disaring)
   },
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env  // lingkungan konfigurasi (bawaan process.env)
 ) {
   return {
-    name: params.type,
-    model: params.model,
-    input: redactLangfuseText(params.prompt, env),
-    output: redactLangfuseText(params.output, env),
+    name: params.type,  // nama generation = jenis panggilan
+    model: params.model,  // model yang dipakai
+    input: redactLangfuseText(params.prompt, env),  // prompt, disamarkan kecuali LANGFUSE_INCLUDE_CONTENT bernilai true
+    output: redactLangfuseText(params.output, env),  // keluaran, disamarkan dengan cara yang sama
+    // Rincian penggunaan token hanya bila tokensUsed ada. Pembagian 40 persen masukan dan 60 persen keluaran adalah perkiraan tetap di kode, bukan angka dari penyedia model.
     usage: params.tokensUsed
       ? {
-          input: Math.floor(params.tokensUsed * 0.4),
-          output: Math.floor(params.tokensUsed * 0.6),
-          total: params.tokensUsed,
+          input: Math.floor(params.tokensUsed * 0.4),  // perkiraan 40 persen token sebagai masukan
+          output: Math.floor(params.tokensUsed * 0.6),  // perkiraan 60 persen token sebagai keluaran
+          total: params.tokensUsed,  // total token
         }
-      : undefined,
+      : undefined,  // tanpa token: tidak ada rincian
     metadata: {
-      ...sanitizeTraceMetadata(params.metadata),
-      cost: params.cost,
-      duration: params.duration,
-      contentRedacted: (env.LANGFUSE_INCLUDE_CONTENT ?? '').trim().toLowerCase() !== 'true',
+      ...sanitizeTraceMetadata(params.metadata),  // metadata aman
+      cost: params.cost,  // biaya
+      duration: params.duration,  // durasi
+      contentRedacted: (env.LANGFUSE_INCLUDE_CONTENT ?? '').trim().toLowerCase() !== 'true',  // penanda apakah isi disamarkan
     },
   }
 }
@@ -148,31 +160,34 @@ export class TracingService {
    * Trace an AI generation call (cover letter, answer, etc.)
    */
   async traceAIGeneration(params: {
-    userId: string
-    type: 'cover_letter' | 'answer' | 'skill_extraction' | 'match_analysis' | 'cv_generation' | 'cv_evaluation'
-    model: string
-    prompt: string
-    output: string
-    tokensUsed?: number
-    cost?: number
-    duration?: number
-    metadata?: any
+    userId: string  // pemilik
+    type: 'cover_letter' | 'answer' | 'skill_extraction' | 'match_analysis' | 'cv_generation' | 'cv_evaluation'  // jenis panggilan AI
+    model: string  // model
+    prompt: string  // prompt
+    output: string  // keluaran
+    tokensUsed?: number  // jumlah token
+    cost?: number  // biaya
+    duration?: number  // durasi
+    metadata?: any  // metadata
   }) {
     // Metadata trace: tipe, model, dan metadata aman (disaring sanitizeTraceMetadata). `trace.generation(...)` mencatat satu panggilan model beserta payload redaksi.
     const trace = langfuse.trace({
-      name: `ai-${params.type}`,
-      userId: params.userId,
-      metadata: {
-        type: params.type,
-        model: params.model,
-        ...sanitizeTraceMetadata(params.metadata),
+      name: `ai-${params.type}`,  // nama trace memuat jenis panggilan
+      userId: params.userId,  // pengguna
+      metadata: {  // metadata trace
+        type: params.type,  // jenis panggilan
+        model: params.model,  // model
+        ...sanitizeTraceMetadata(params.metadata),  // metadata yang sudah disaring
       },
     })
 
+    // Catat satu generation (panggilan model) di bawah trace itu.
     const generation = trace.generation(buildGenerationTracePayload(params))
 
+    // Kirim pembaruan (kosong) agar data terkirim.
     await trace.update({})
 
+    // Kembalikan id trace dan id generation untuk korelasi.
     return { traceId: trace.id, generationId: generation.id }
   }
 
@@ -180,42 +195,46 @@ export class TracingService {
    * Trace a job application submission
    */
   async traceApplication(params: {
-    userId: string
-    jobId: string
-    platform: string
-    status: 'started' | 'completed' | 'failed'
-    steps: Array<{
-      name: string
-      status: 'success' | 'error'
-      duration: number
-      error?: string
+    userId: string  // pemilik
+    jobId: string  // id lowongan
+    platform: string  // platform
+    status: 'started' | 'completed' | 'failed'  // status pengajuan
+    steps: Array<{  // langkah-langkah yang dilakukan
+      name: string  // nama langkah
+      status: 'success' | 'error'  // hasil langkah
+      duration: number  // durasi langkah
+      error?: string  // pesan galat (opsional)
     }>
-    metadata?: any
+    metadata?: any  // metadata (opsional)
   }) {
     // Tidak dipanggil di backend saat ini (tidak ada pemanggil). Metadata di sini TIDAK lewat sanitizeTraceMetadata (`...params.metadata`), jadi jangan dipakai dengan data sensitif tanpa menyaringnya.
     // Tiap langkah dicatat sebagai span.
     const trace = langfuse.trace({
-      name: 'job-application',
-      userId: params.userId,
-      metadata: {
-        jobId: params.jobId,
-        platform: params.platform,
-        status: params.status,
-        ...params.metadata,
+      name: 'job-application',  // nama trace
+      userId: params.userId,  // pengguna
+      metadata: {  // metadata trace
+        jobId: params.jobId,  // id lowongan
+        platform: params.platform,  // platform
+        status: params.status,  // status
+        ...params.metadata,  // metadata tambahan (tidak disaring)
       },
     })
 
+    // Tiap langkah dicatat sebagai span.
     for (const step of params.steps) {
+      // Buat span untuk langkah ini.
       trace.span({
-        name: step.name,
-        statusMessage: step.status === 'error' ? step.error : undefined,
-        input: { step: step.name },
-        output: { status: step.status },
+        name: step.name,  // nama langkah
+        statusMessage: step.status === 'error' ? step.error : undefined,  // pesan galat bila langkah gagal
+        input: { step: step.name },  // masukan: nama langkah
+        output: { status: step.status },  // keluaran: status langkah
       })
     }
 
+    // Kirim pembaruan agar data terkirim.
     await trace.update({})
 
+    // Kembalikan id trace.
     return trace.id
   }
 
@@ -223,34 +242,37 @@ export class TracingService {
    * Trace an MCP/browser automation call
    */
   async traceAutomation(params: {
-    userId: string
-    platform: string
-    action: string
-    duration: number
-    success: boolean
-    error?: string
-    metadata?: any
+    userId: string  // pemilik
+    platform: string  // platform
+    action: string  // aksi
+    duration: number  // durasi
+    success: boolean  // berhasil atau tidak
+    error?: string  // pesan galat (opsional)
+    metadata?: any  // metadata (opsional)
   }) {
     // Tidak dipanggil di backend saat ini. Mencatat satu span untuk satu aksi otomasi (platform, aksi, sukses atau tidak).
     const trace = langfuse.trace({
-      name: `automation-${params.platform}`,
-      userId: params.userId,
-      metadata: {
-        platform: params.platform,
-        action: params.action,
-        ...params.metadata,
+      name: `automation-${params.platform}`,  // nama trace memuat platform
+      userId: params.userId,  // pengguna
+      metadata: {  // metadata trace
+        platform: params.platform,  // platform
+        action: params.action,  // aksi
+        ...params.metadata,  // metadata tambahan
       },
     })
 
+    // Catat satu span untuk aksi ini.
     trace.span({
-      name: params.action,
-      statusMessage: params.error,
-      input: { platform: params.platform, action: params.action },
-      output: { success: params.success },
+      name: params.action,  // nama aksi
+      statusMessage: params.error,  // pesan galat
+      input: { platform: params.platform, action: params.action },  // masukan
+      output: { success: params.success },  // keluaran
     })
 
+    // Kirim pembaruan agar data terkirim.
     await trace.update({})
 
+    // Kembalikan id trace.
     return trace.id
   }
 
@@ -261,12 +283,13 @@ export class TracingService {
   async getUserStats(userId: string, startDate?: Date, endDate?: Date) {
     // This would query Langfuse API for user-specific traces
     // Implementation depends on Langfuse SDK capabilities
+    // Nilai tetap (stub): belum menanyakan Langfuse.
     return {
-      userId,
-      period: { start: startDate, end: endDate },
-      totalCalls: 0,
-      totalTokens: 0,
-      totalCost: 0,
+      userId,  // pengguna
+      period: { start: startDate, end: endDate },  // periode yang diminta
+      totalCalls: 0,  // total panggilan (selalu 0)
+      totalTokens: 0,  // total token (selalu 0)
+      totalCost: 0,  // total biaya (selalu 0)
       // TODO: Implement actual querying
     }
   }

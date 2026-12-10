@@ -60,6 +60,7 @@ export class KeyedMutex {
 
   /** Jumlah kunci yang sedang dipegang atau ditunggu; kembali ke 0 bila semua pemanggil selesai. */
   get size(): number {
+    // Jumlah entri antrean saat ini.
     return this.tails.size
   }
 
@@ -88,16 +89,22 @@ export class KeyedMutex {
     // Tanda seru `!` pada `release!` = janji ke TypeScript bahwa variabel pasti terisi sebelum dipakai
     // (diisi sinkron di dalam constructor Promise di bawah).
     let release!: () => void
+    // Gerbang: promise yang baru selesai saat release() dipanggil.
     const gate = new Promise<void>((resolve) => {
-      release = resolve
+      release = resolve  // simpan fungsi resolve sebagai release
     })
     // `gate` hanya pernah di-resolve, tidak pernah ditolak, jadi rantai ini tidak putus walau `fn` melempar.
     const tail = prev.then(() => gate)
+    // Pasang ekor baru untuk kunci ini.
     this.tails.set(key, tail)
+    // Tunggu giliran: pemanggil sebelumnya selesai.
     await prev
+    // try/finally: gerbang selalu dibuka walau fn gagal.
     try {
+      // Jalankan pekerjaan milik pemanggil (hanya satu per kunci pada satu waktu).
       return await fn()
     } finally {
+      // Buka gerbang: pemanggil berikutnya boleh jalan.
       release()
       // Hapus kunci hanya bila belum ada pemanggil baru yang menggantikan ekor (kalau sudah ada, ekor itu
       // yang bertugas membersihkan nanti).
@@ -112,11 +119,11 @@ export class KeyedMutex {
  * `run` langsung memanggil `fn` tanpa antrean. `as const` membuat objek ini read-only dan bertipe persis.
  * Kalau diubah: bila NO_LOCK dipakai di produksi, balapan periksa-lalu-catat di ai-guard muncul lagi.
  */
-export const NO_LOCK = { run: <T>(_key: string, fn: () => Promise<T>) => fn() } as const
+export const NO_LOCK = { run: <T>(_key: string, fn: () => Promise<T>) => fn() } as const  // pengganti yang langsung menjalankan fn tanpa antrean (untuk tes atau pemanggil tanpa kunci)
 
 /**
  * Bentuk minimal yang dipakai penjaga: KeyedMutex asli atau NO_LOCK.
  * `Pick<KeyedMutex, 'run'>` = tipe utilitas TypeScript yang mengambil hanya properti `run` dari KeyedMutex,
  * jadi objek apa pun yang punya method `run(key, fn)` yang cocok diterima (tipe struktural, "duck typing").
  */
-export type KeyedLock = Pick<KeyedMutex, 'run'>
+export type KeyedLock = Pick<KeyedMutex, 'run'>  // tipe yang cukup punya metode run (KeyedMutex asli atau NO_LOCK)

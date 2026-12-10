@@ -109,6 +109,7 @@ const CODE_RE = /^[A-Za-z0-9]{4,12}$/
  * berperilaku sama). Type guard `value is string`: setelah lolos, TypeScript menganggap `value` string.
  */
 export function isUuid(value: unknown): value is string {
+  // Benar hanya bila bertipe teks dan cocok pola UUID.
   return typeof value === 'string' && UUID_RE.test(value)
 }
 
@@ -125,8 +126,11 @@ export function isUuid(value: unknown): value is string {
  *             membuka kemungkinan teks panjang masuk ke kolom yang dienkripsi.
  */
 export function normaliseCode(raw: unknown): string | null {
+  // Bukan teks (angka, objek, null): tolak.
   if (typeof raw !== 'string') return null
+  // Buang spasi pinggir, lalu semua spasi dan tanda hubung di dalamnya (`[\s-]` = spasi atau tanda hubung), karena kode di layar sering ditulis berkelompok, misalnya "AB12-CD34".
   const cleaned = raw.trim().replace(/[\s-]/g, '')
+  // Cocok pola 4 sampai 12 huruf atau angka: kembalikan versi bersih; selain itu null.
   return CODE_RE.test(cleaned) ? cleaned : null
 }
 
@@ -135,8 +139,8 @@ export function normaliseCode(raw: unknown): string | null {
  * 400 dan nama galat. `|` di tipe = "union" (salah satu dari bentuk-bentuk itu), pembeda antarbentuk adalah `ok`.
  */
 export type InputVerdict =
-  | { ok: true; queueJobId: string; code: string }
-  | { ok: false; status: 400; error: 'invalid_code' | 'invalid_job' }
+  | { ok: true; queueJobId: string; code: string }  // sukses: id tugas antrean dan kode yang sudah dibersihkan
+  | { ok: false; status: 400; error: 'invalid_code' | 'invalid_job' }  // gagal: status 400 dengan nama galat (kode tidak valid atau id tugas tidak valid)
 
 /**
  * Shape of the request body. The code is checked first, then the job id.
@@ -149,10 +153,15 @@ export type InputVerdict =
  * Kasus tepi : urutan cek (kode dulu, lalu id tugas) menentukan galat mana yang muncul bila keduanya salah.
  */
 export function validateSecurityCodeInput(body: unknown): InputVerdict {
+  // Body harus berupa objek; selain itu dianggap objek kosong (kode dan id jadi tidak valid).
   const obj = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
+  // Bersihkan kode dari body.
   const code = normaliseCode(obj.code)
+  // Kode tidak valid: 400 invalid_code.
   if (code === null) return { ok: false, status: 400, error: 'invalid_code' }
+  // Id tugas bukan UUID: 400 invalid_job.
   if (!isUuid(obj.queue_job_id)) return { ok: false, status: 400, error: 'invalid_job' }
+  // Input valid: kembalikan id tugas dan kode bersih.
   return { ok: true, queueJobId: obj.queue_job_id, code }
 }
 
@@ -162,16 +171,16 @@ export function validateSecurityCodeInput(body: unknown): InputVerdict {
  */
 export interface WaitingFacts {
   /** automation_queue row of this user, job_type 'apply', with the requested id; null when there is none. */
-  queueJob: { status?: string | null } | null
+  queueJob: { status?: string | null } | null  // baris automation_queue milik pengguna (jenis apply) dengan id yang diminta; null bila tidak ada
   /** Newest application_logs row of this user for this queue job (details->>queue_job_id); null when none. */
-  latestLog: { status?: string | null; details?: { awaiting_until?: unknown } | null } | null
-  now: Date
+  latestLog: { status?: string | null; details?: { awaiting_until?: unknown } | null } | null  // log application_logs terbaru untuk tugas ini; null bila tidak ada
+  now: Date  // waktu patokan untuk menilai batas tunggu
 }
 
 /** Putusan aturan bisnis: lolos (`ok: true`) atau ditolak dengan status HTTP dan nama galat. */
 export type Verdict =
-  | { ok: true }
-  | { ok: false; status: 404 | 409 | 429; error: string }
+  | { ok: true }  // lolos
+  | { ok: false; status: 404 | 409 | 429; error: string }  // ditolak: status HTTP (404, 409, atau 429) dan nama galat
 
 /**
  * 404 unknown job, 409 when the agent does not wait for a code right now.
@@ -187,18 +196,26 @@ export type Verdict =
  *             (kode tertinggal di tabel sampai kedaluwarsa).
  */
 export function decideAgentWaiting(facts: WaitingFacts): Verdict {
+  // Ambil tiga fakta dari parameter.
   const { queueJob, latestLog, now } = facts
+  // Tugas tidak ditemukan atau bukan milik pengguna: 404 job_not_found.
   if (!queueJob) return { ok: false, status: 404, error: 'job_not_found' }
 
+  // Jawaban yang sama untuk semua alasan "agen tidak sedang menunggu kode": 409.
   const notWaiting: Verdict = { ok: false, status: 409, error: 'agent_not_waiting' }
+  // Tugas tidak sedang diproses (belum mulai, sudah selesai, atau gagal): tolak.
   if (queueJob.status !== 'processing') return notWaiting
+  // Tidak ada log terbaru, atau status log terbaru bukan awaiting_code (agen tidak sedang meminta kode): tolak.
   if (!latestLog || latestLog.status !== 'awaiting_code') return notWaiting
 
   // A missing or unparsable deadline counts as passed, the same way approval expiry is read.
   // `?.` = aman bila `details` null. `new Date(raw).getTime()` = epoch milidetik; tipe lain -> NaN (dianggap lewat).
   const raw = latestLog.details?.awaiting_until
+  // awaiting_until harus teks atau angka, lalu diubah ke milidetik epoch; tipe lain menghasilkan NaN.
   const until = typeof raw === 'string' || typeof raw === 'number' ? new Date(raw).getTime() : NaN
+  // Batas tidak terbaca, atau sudah lewat: tolak (agen sudah berhenti menunggu).
   if (!Number.isFinite(until) || until <= now.getTime()) return notWaiting
+  // Agen sedang menunggu kode dan masih dalam batas waktu: lolos.
   return { ok: true }
 }
 
@@ -210,7 +227,9 @@ export function decideAgentWaiting(facts: WaitingFacts): Verdict {
  * Kalau diubah: mengganti `>=` menjadi `>` mengizinkan satu kode lebih banyak dari batas.
  */
 export function decideCodeQuota(existingCount: number): Verdict {
+  // Sudah ada MAX_CODES_PER_JOB (3) kode atau lebih untuk tugas ini: tolak 429 too_many_codes, supaya tidak ada tebak-tebakan kode berulang.
   if (existingCount >= MAX_CODES_PER_JOB) return { ok: false, status: 429, error: 'too_many_codes' }
+  // Masih di bawah batas: lolos.
   return { ok: true }
 }
 
@@ -220,6 +239,7 @@ export function decideCodeQuota(existingCount: number): Verdict {
  * Berbeda dari `isMissingTableError` di replay-guard.service.ts: di sini hanya dua kode itu, tanpa cocok-teks.
  */
 export function isMissingTable(err: { code?: string } | null | undefined): boolean {
+  // 42P01 = Postgres undefined_table; PGRST205 = PostgREST tabel tidak ada di cache skema: tabel belum dibuat.
   return err?.code === '42P01' || err?.code === 'PGRST205'
 }
 
@@ -232,7 +252,9 @@ export class SecurityCodeStoreError extends Error {
   // `stage` dan `dbCode` otomatis menjadi properti objek. `stage` hanya nama tahap ('queue lookup', 'log lookup',
   // 'count', 'encrypt', 'insert'); `dbCode` kode galat database (mis. '23505'), bukan pesannya.
   constructor(readonly stage: string, readonly dbCode?: string) {
+    // Pesan baku memuat nama tahap saja, tanpa isi kode dan tanpa pesan database.
     super(`security code ${stage} failed`)
+    // Nama galat = nama class.
     this.name = 'SecurityCodeStoreError'
   }
 }
@@ -242,9 +264,10 @@ export class SecurityCodeStoreError extends Error {
  * menjadi jawaban 503 `feature_unavailable`, jadi fitur mati dengan sopan, bukan 500.
  */
 export class FeatureUnavailableError extends Error {
+  // Konstruktor tanpa parameter.
   constructor() {
-    super('agent_security_codes table is not available')
-    this.name = 'FeatureUnavailableError'
+    super('agent_security_codes table is not available')  // pesan tetap: tabel agent_security_codes belum tersedia
+    this.name = 'FeatureUnavailableError'  // nama galat = nama class
   }
 }
 
@@ -269,29 +292,35 @@ export type SecurityCodeDb = GuardDb
  * Kalau diubah: menghapus `.eq('user_id', userId)` di kueri (1) membuat pengguna bisa mengirim kode ke tugas orang lain.
  */
 export async function fetchWaitingFacts(
-  db: SecurityCodeDb,
-  userId: string,
-  queueJobId: string,
-  now: Date
+  db: SecurityCodeDb,  // klien database minimal
+  userId: string,  // pemilik tugas
+  queueJobId: string,  // id tugas antrean
+  now: Date  // waktu patokan
 ): Promise<WaitingFacts> {
+  // Kueri 1: tugas antrean milik pengguna ini, jenis apply, dengan id yang diminta. SQL padanan: SELECT id, status FROM automation_queue WHERE id = :id AND user_id = :user AND job_type = 'apply' LIMIT 1.
   const { data: queueJob, error: jobErr } = await db
-    .from('automation_queue')
-    .select('id, status')
-    .eq('id', queueJobId)
-    .eq('user_id', userId)
-    .eq('job_type', 'apply')
-    .maybeSingle()
+    .from('automation_queue')  // tabel antrean tugas
+    .select('id, status')  // kolom yang dibutuhkan
+    .eq('id', queueJobId)  // WHERE id = :id
+    .eq('user_id', userId)  // AND user_id = :user (tugas orang lain tidak terbaca)
+    .eq('job_type', 'apply')  // AND job_type = 'apply'
+    .maybeSingle()  // nol atau satu baris
+  // Galat database: lempar SecurityCodeStoreError (tahap 'queue lookup', hanya kode galat).
   if (jobErr) throw new SecurityCodeStoreError('queue lookup', jobErr.code)
+  // Tugas tidak ada: fakta kosong; decideAgentWaiting menjawab 404.
   if (!queueJob) return { queueJob: null, latestLog: null, now }
 
+  // Kueri 2: log terbaru untuk tugas ini. SQL padanan: SELECT status, details, created_at FROM application_logs WHERE user_id = :user AND details->>'queue_job_id' = :id ORDER BY created_at DESC LIMIT 1.
   const { data: logs, error: logErr } = await db
-    .from('application_logs')
-    .select('status, details, created_at')
-    .eq('user_id', userId)
-    .eq('details->>queue_job_id', queueJobId)
-    .order('created_at', { ascending: false })
-    .limit(1)
+    .from('application_logs')  // tabel log
+    .select('status, details, created_at')  // kolom yang dibutuhkan
+    .eq('user_id', userId)  // milik pengguna
+    .eq('details->>queue_job_id', queueJobId)  // details->>queue_job_id = :id (operator ->> mengambil nilai JSON sebagai teks)
+    .order('created_at', { ascending: false })  // terbaru dulu
+    .limit(1)  // satu baris
+  // Galat database: lempar.
   if (logErr) throw new SecurityCodeStoreError('log lookup', logErr.code)
+  // Kembalikan fakta; log terbaru bisa null.
   return { queueJob, latestLog: logs?.[0] ?? null, now }
 }
 
@@ -303,21 +332,26 @@ export async function fetchWaitingFacts(
  * Kembali   : jumlah (0 bila `count` null). Tabel tidak ada -> FeatureUnavailableError; galat lain -> SecurityCodeStoreError.
  */
 export async function countStoredCodes(db: SecurityCodeDb, queueJobId: string): Promise<number> {
+  // Hitung kode yang sudah tersimpan untuk tugas ini. SQL padanan: SELECT count(*) FROM agent_security_codes WHERE queue_job_id = :id. `head: true` = hanya menghitung, tanpa mengambil baris.
   const { count, error } = await db
-    .from(SECURITY_CODE_TABLE)
-    .select('id', { count: 'exact', head: true })
-    .eq('queue_job_id', queueJobId)
+    .from(SECURITY_CODE_TABLE)  // tabel penyimpan kode
+    .select('id', { count: 'exact', head: true })  // hitung persis, tanpa isi baris
+    .eq('queue_job_id', queueJobId)  // WHERE queue_job_id = :id
+  // Ada galat database.
   if (error) {
+    // Tabel belum ada: fitur belum tersedia.
     if (isMissingTable(error)) throw new FeatureUnavailableError()
+    // Galat lain: lempar dengan tahap 'count'.
     throw new SecurityCodeStoreError('count', error.code)
   }
+  // Jumlah kode (0 bila null).
   return count ?? 0
 }
 
 /** Jawaban akhir untuk rute: kode status HTTP, isi JSON, dan catatan log yang aman (tanpa kode dan tanpa pesan DB). */
 export interface SecurityCodeReply {
-  status: number
-  body: Record<string, unknown>
+  status: number  // kode status HTTP
+  body: Record<string, unknown>  // isi JSON jawaban
   /** Safe text for the server log when the reply is a failure (stage and database code only). */
   logNote?: string
 }
@@ -341,51 +375,69 @@ export interface SecurityCodeReply {
  * Kalau diubah: memasukkan `input.code` atau pesan galat DB ke `body` atau `logNote` membocorkan kredensial.
  */
 export async function submitSecurityCode(
-  db: SecurityCodeDb,
-  userId: string | undefined | null,
-  body: unknown,
-  now: Date = new Date()
+  db: SecurityCodeDb,  // klien database minimal
+  userId: string | undefined | null,  // id pengguna dari sesi login (bisa kosong)
+  body: unknown,  // body mentah dari permintaan
+  now: Date = new Date()  // waktu patokan (bisa disuntikkan tes)
 ): Promise<SecurityCodeReply> {
+  // Tanpa pengguna login: 401.
   if (!userId) return { status: 401, body: { error: 'Unauthorized' } }
 
+  // Validasi dan bersihkan input.
   const input = validateSecurityCodeInput(body)
   // `'error' in` narrows the union; tsconfig is not strict, so `!input.ok` would not.
   if ('error' in input) return { status: input.status, body: { error: input.error } }
 
+  // try: galat tak terduga ditangkap di catch di bawah.
   try {
+    // Ambil fakta tugas dan log, lalu putuskan apakah agen sedang menunggu kode.
     const waiting = decideAgentWaiting(await fetchWaitingFacts(db, userId, input.queueJobId, now))
+    // Ditolak: jawab dengan status dan nama galat.
     if ('error' in waiting) return { status: waiting.status, body: { error: waiting.error } }
 
+    // Hitung kode yang sudah tersimpan lalu cek batasnya.
     const quota = decideCodeQuota(await countStoredCodes(db, input.queueJobId))
+    // Terlalu banyak kode: 429.
     if ('error' in quota) return { status: quota.status, body: { error: quota.error } }
 
+    // Hasil enkripsi kode.
     let codeEncrypted: string
+    // try: enkripsi bisa gagal bila kunci belum diatur.
     try {
+      // Enkripsi kode dengan AES-256-GCM (token-crypto): kode tidak pernah tersimpan terang.
       codeEncrypted = encrypt(input.code)
-    } catch {
+    } catch {  // enkripsi gagal
       // Usually a missing OAUTH_TOKEN_ENCRYPTION_KEY. The original message is dropped on purpose.
       throw new SecurityCodeStoreError('encrypt')
     }
 
+    // INSERT satu baris ke agent_security_codes: kode terenkripsi dengan masa berlaku.
     const { error } = await db.from(SECURITY_CODE_TABLE).insert({
-      user_id: userId,
-      queue_job_id: input.queueJobId,
-      code_encrypted: codeEncrypted,
-      expires_at: new Date(now.getTime() + CODE_TTL_MS).toISOString(),
+      user_id: userId,  // pemilik
+      queue_job_id: input.queueJobId,  // tugas antrean yang menunggu
+      code_encrypted: codeEncrypted,  // kode terenkripsi
+      expires_at: new Date(now.getTime() + CODE_TTL_MS).toISOString(),  // kedaluwarsa = sekarang + CODE_TTL_MS (15 menit)
     })
+    // Insert gagal.
     if (error) {
+      // Tabel belum ada: fitur belum tersedia.
       if (isMissingTable(error)) throw new FeatureUnavailableError()
+      // Galat lain: lempar dengan tahap 'insert' dan kode database saja.
       throw new SecurityCodeStoreError('insert', error.code)
     }
+    // Sukses: 202 (diterima). Kode disimpan; agen yang mengambilnya dari tabel.
     return { status: 202, body: { accepted: true } }
-  } catch (err) {
+  } catch (err) {  // galat dari langkah mana pun di atas
+    // Tabel belum ada: 503.
     if (err instanceof FeatureUnavailableError) {
       return { status: 503, body: { error: 'feature_unavailable' }, logNote: 'agent_security_codes table is missing' }
     }
+    // Susun catatan log yang aman: nama tahap dan kode database saja, tanpa kode keamanan dan tanpa pesan database.
     const note =
-      err instanceof SecurityCodeStoreError
-        ? `${err.message}${err.dbCode ? ` (db code ${err.dbCode})` : ''}`
-        : 'security code request failed unexpectedly'
+      err instanceof SecurityCodeStoreError  // galat penyimpanan kita sendiri
+        ? `${err.message}${err.dbCode ? ` (db code ${err.dbCode})` : ''}`  // pakai pesan tahap, tambah kode database bila ada
+        : 'security code request failed unexpectedly'  // galat lain yang tak terduga
+    // Jawab 500 dengan pesan umum; detail hanya di log server.
     return { status: 500, body: { error: 'internal_error' }, logNote: note }
   }
 }

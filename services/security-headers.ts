@@ -57,10 +57,10 @@ import type { FastifyInstance } from 'fastify'
  * DENY diganti SAMEORIGIN) mengubah kebijakan seluruh API.
  */
 export const DEFAULT_SECURITY_HEADERS: Readonly<Record<string, string>> = {
-  'x-content-type-options': 'nosniff',
-  'x-frame-options': 'DENY',
-  'referrer-policy': 'no-referrer',
-  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  'x-content-type-options': 'nosniff',  // melarang browser menebak jenis isi (mencegah MIME sniffing)
+  'x-frame-options': 'DENY',  // melarang halaman dimasukkan ke dalam frame (anti clickjacking)
+  'referrer-policy': 'no-referrer',  // tidak mengirim alamat asal ke situs lain
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()',  // mematikan akses kamera, mikrofon, dan lokasi
 }
 
 /**
@@ -84,10 +84,13 @@ export function installSecurityHeaders(app: FastifyInstance): void {
   app.addHook('onSend', async (_request, reply, payload) => {
     // Object.entries(obj) = ubah objek menjadi larik pasangan [kunci, nilai]; di-destructure langsung ke name/value.
     for (const [name, value] of Object.entries(DEFAULT_SECURITY_HEADERS)) {
+      // Pasang hanya bila rute belum mengisi header itu (rute boleh menimpa).
       if (!reply.getHeader(name)) {
+        // Pasang header dengan nilai bawaan.
         reply.header(name, value)
       }
     }
+    // Kembalikan payload tanpa diubah (hook onSend wajib mengembalikan payload).
     return payload
   })
 }
@@ -111,11 +114,17 @@ export function installSecurityHeaders(app: FastifyInstance): void {
  * Kalau diubah: mengaktifkan true di server yang langsung terbuka ke internet membuat IP klien bisa dipalsukan.
  */
 export function trustProxyFromEnv(env: Record<string, string | undefined> = process.env): boolean | number {
+  // Ambil TRUST_PROXY, huruf kecil.
   const raw = (env.TRUST_PROXY ?? '').trim().toLowerCase()
+  // "true", "yes", atau "1": percaya proxy (true).
   if (raw === 'true' || raw === 'yes' || raw === '1') return true
+  // "false", "no", atau "0": jangan percaya.
   if (raw === 'false' || raw === 'no' || raw === '0') return false
+  // Angka bulat saja: jumlah proxy yang dipercaya.
   if (raw && /^\d+$/.test(raw)) {
+    // Ubah ke angka.
     const hops = Number(raw)
+    // Hanya 1 sampai 10 hop yang diterima; di luar itu jatuh ke bawaan di bawah.
     if (Number.isInteger(hops) && hops > 0 && hops <= 10) return hops
   }
   // `Boolean(a || b)` = true bila salah satu env Railway terisi (tidak kosong).

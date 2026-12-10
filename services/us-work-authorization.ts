@@ -77,16 +77,16 @@ export const isYesLike = (s: string): boolean => YES_LIKE.has(s.trim().toLowerCa
 // yang dianggap berhak bekerja di AS. Kalau diubah: menambah "visa" atau "h1b" di sini berarti Applify mulai menjawab Yes
 // untuk pemegang visa, padahal mereka biasanya butuh sponsor; menambah kata longgar membuka kembali bug "Non-citizen".
 export const US_WORK_AUTHORIZED_VALUES: ReadonlySet<string> = new Set([
-  'citizen',
-  'us citizen',
-  'united states citizen',
-  'american citizen',
-  'permanent resident',
-  'us permanent resident',
-  'lawful permanent resident',
-  'green card',
-  'green card holder',
-  'us green card holder',
+  'citizen',  // warga negara
+  'us citizen',  // warga negara AS
+  'united states citizen',  // warga negara Amerika Serikat
+  'american citizen',  // warga negara Amerika
+  'permanent resident',  // penduduk tetap
+  'us permanent resident',  // penduduk tetap AS
+  'lawful permanent resident',  // penduduk tetap sah
+  'green card',  // kartu hijau
+  'green card holder',  // pemegang kartu hijau
+  'us green card holder',  // pemegang kartu hijau AS
 ])
 
 /**
@@ -96,18 +96,26 @@ export const US_WORK_AUTHORIZED_VALUES: ReadonlySet<string> = new Set([
  * spasi di akhir. Contoh: "US-Citizen!" -> "us citizen"; "Green_Card" -> "green card".
  */
 export const normalizeCitizenshipValue = (raw: unknown): string =>
+  // Null atau undefined menjadi teks kosong.
   String(raw ?? '')
+    // Huruf kecil.
     .toLowerCase()
+    // Buang titik ("U.S." menjadi "US").
     .replace(/\./g, '')
+    // Garis bawah dan tanda hubung menjadi spasi.
     .replace(/[-_]+/g, ' ')
+    // Rapatkan spasi.
     .replace(/\s+/g, ' ')
+    // Buang spasi pinggir.
     .trim()
+    // Buang tanda seru dan spasi di akhir.
     .replace(/[!\s]+$/, '')
 
 /** True hanya bila teks lokasi lowongan menyebut Amerika Serikat dengan jelas ("..., United States", "..., USA"). */
 export function isUsJobLocation(jobLocation: unknown): boolean {
   // Hanya string yang diteruskan (nilai lain dianggap ''). Syaratnya nama negara hasil deteksi PERSIS 'United States';
   // lokasi tanpa nama negara menghasilkan null sehingga hasilnya false (aman: pengguna ditanya).
+  // Nama negara hasil deteksi lokasi harus persis "United States".
   return countryFromLocation(typeof jobLocation === 'string' ? jobLocation : '') === 'United States'
 }
 
@@ -119,16 +127,20 @@ export function workAuthorizationFromUsCitizenship(usCitizenship: unknown, jobLo
   // Langkah: (1) lowongan harus jelas di AS, kalau tidak -> ''; (2) normalkan nilai kolom, kosong -> '';
   // (3) 'Yes' bila nilai ada di US_WORK_AUTHORIZED_VALUES atau berbunyi "ya" (isYesLike), selain itu ''.
   // Kalau diubah: menghapus cek lokasi membuat pengguna ber-status "US citizen" dijawabkan Yes di lowongan negara lain.
+  // Lowongan tidak jelas di AS: tidak ada jawaban.
   if (!isUsJobLocation(jobLocation)) return ''
+  // Normalkan nilai kewarganegaraan pengguna.
   const value = normalizeCitizenshipValue(usCitizenship)
+  // Kosong: tidak ada jawaban.
   if (!value) return ''
+  // "Yes" bila nilai ada di daftar berhak bekerja atau berbunyi "ya"; selain itu kosong (pengguna ditanya).
   return US_WORK_AUTHORIZED_VALUES.has(value) || isYesLike(value) ? 'Yes' : ''
 }
 
 // Hasil jawaban formulir: value = teks yang akan diisikan ('' berarti tidak ada); confidence = tingkat keyakinan 0-1
 // yang dipakai pemanggil untuk memutuskan jawaban itu boleh dipasang otomatis atau dijadikan pertanyaan ke pengguna.
 export interface CitizenshipFormAnswer {
-  value: string
+  value: string  // teks yang akan diisikan ('' berarti tidak ada)
   /** 0 berarti "tidak ada jawaban yang aman": pengguna ditanya, sama seperti kota dan sponsor visa yang kosong. */
   confidence: number
 }
@@ -147,10 +159,10 @@ const MATCHED_CONFIDENCE = 0.9
  *     nilai pengguna apa adanya, hanya bila nilainya termasuk daftar berhak bekerja.
  */
 export function citizenshipFormAnswer(args: {
-  usCitizenship: unknown
-  jobLocation: unknown
-  options?: string[]
-  eligibleToWork?: boolean
+  usCitizenship: unknown  // kewarganegaraan atau status kerja AS pengguna
+  jobLocation: unknown  // lokasi lowongan
+  options?: string[]  // pilihan formulir (opsional)
+  eligibleToWork?: boolean  // pertanyaan "eligible to work" (opsional)
 }): CitizenshipFormAnswer {
   // Langkah kerja:
   //   1. Lowongan bukan di AS atau tidak jelas -> NO_ANSWER. Nilai kolom kosong -> NO_ANSWER.
@@ -161,26 +173,39 @@ export function citizenshipFormAnswer(args: {
   //   4. Tanpa daftar pilihan: pertanyaan "eligible to work" dijawab 'Yes' bila berhak; pertanyaan kewarganegaraan dijawab
   //      dengan nilai pengguna apa adanya, hanya bila nilainya termasuk daftar berhak bekerja.
   // Kalau diubah: bila cabang `exact` dibuang, pilihan seperti "US Citizen" tidak pernah terpilih walau nilainya sama.
+  // Lowongan bukan di AS atau tidak jelas: tidak ada jawaban aman.
   if (!isUsJobLocation(args.jobLocation)) return NO_ANSWER
+  // Nilai kolom dari pengguna.
   const raw = String(args.usCitizenship ?? '').trim()
+  // Nilai yang dinormalkan.
   const norm = normalizeCitizenshipValue(raw)
+  // Kosong: tidak ada jawaban.
   if (!norm) return NO_ANSWER
 
+  // Berhak bekerja di AS menurut aturan di atas?
   const authorized = workAuthorizationFromUsCitizenship(raw, args.jobLocation) === 'Yes'
   // Bersihkan daftar pilihan: bila `options` array, ubah tiap elemen ke string dan buang yang kosong; kalau bukan array -> [].
   const options = Array.isArray(args.options) ? args.options.map((o) => String(o)).filter((o) => o.trim() !== '') : []
 
+  // Formulir punya daftar pilihan.
   if (options.length > 0) {
     // `find` mengembalikan elemen PERTAMA yang cocok (atau undefined). Dibandingkan sesudah kedua sisi dinormalkan.
     const exact = options.find((o) => normalizeCitizenshipValue(o) === norm)
+    // Ada pilihan yang persis sama dengan nilai pengguna: pilih itu.
     if (exact) return { value: exact, confidence: MATCHED_CONFIDENCE }
+    // Tidak ada yang sama, tetapi pengguna berhak bekerja.
     if (authorized) {
+      // Cari pilihan "Yes".
       const yes = options.find((o) => isYesLike(o))
+      // Ketemu: pilih itu (keyakinan 0.9).
       if (yes) return { value: yes, confidence: MATCHED_CONFIDENCE }
     }
+    // Selain itu: tidak ada jawaban aman (pengguna ditanya).
     return NO_ANSWER
   }
 
+  // Tanpa pilihan, pertanyaan "eligible to work": Yes bila berhak; selain itu tidak ada jawaban.
   if (args.eligibleToWork) return authorized ? { value: 'Yes', confidence: MATCHED_CONFIDENCE } : NO_ANSWER
+  // Pertanyaan status kewarganegaraan: nilai pengguna apa adanya, hanya bila termasuk daftar berhak bekerja.
   return US_WORK_AUTHORIZED_VALUES.has(norm) ? { value: raw, confidence: MATCHED_CONFIDENCE } : NO_ANSWER
 }

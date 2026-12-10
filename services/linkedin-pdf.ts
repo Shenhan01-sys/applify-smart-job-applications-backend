@@ -91,11 +91,13 @@ export const PDF_MIN_PAGE_CHARS = 20
 //   PDF_NO_TEXT_MESSAGE        : PDF tidak punya teks yang bisa dibaca (dipakai juga saat OCR tidak menemukan teks).
 // Ketiganya dikaitkan dengan kode galat 'ocr_unavailable' dan 'pdf_no_text' di bawah.
 export const OCR_NOT_CONFIGURED_MESSAGE =
-  'PDF ini berupa gambar, tetapi layanan pembaca teks gambar (OCR) belum diaktifkan di server ini. Unduh ulang CV dari Canva sebagai PDF Standar tanpa opsi Ratakan PDF, atau isi profil secara manual.'
+  'PDF ini berupa gambar, tetapi layanan pembaca teks gambar (OCR) belum diaktifkan di server ini. Unduh ulang CV dari Canva sebagai PDF Standar tanpa opsi Ratakan PDF, atau isi profil secara manual.'  // pesan untuk pengguna bila PDF berupa gambar dan layanan OCR belum dikonfigurasi di server
+// Pesan untuk pengguna bila OCR sedang tidak bisa dipakai (gagal sementara)
 export const OCR_UNAVAILABLE_MESSAGE =
-  'PDF ini berupa gambar, dan pembaca teks gambar (OCR) sedang tidak tersedia. Coba lagi beberapa menit lagi. Bila tetap gagal, unduh ulang CV dari Canva sebagai PDF Standar tanpa opsi Ratakan PDF.'
+  'PDF ini berupa gambar, dan pembaca teks gambar (OCR) sedang tidak tersedia. Coba lagi beberapa menit lagi. Bila tetap gagal, unduh ulang CV dari Canva sebagai PDF Standar tanpa opsi Ratakan PDF.'  // pesan: PDF berupa gambar dan OCR sedang tidak tersedia, coba lagi nanti
+// Pesan untuk pengguna bila teks PDF tidak terbaca dan OCR tidak dipakai
 export const PDF_NO_TEXT_MESSAGE =
-  'Teks di PDF ini tidak bisa dibaca karena isinya berupa gambar (hasil pindai, atau CV Canva yang diunduh dengan opsi Ratakan PDF). Unduh ulang dari Canva sebagai PDF Standar tanpa Ratakan PDF, atau dari LinkedIn: Lainnya, Simpan ke PDF.'
+  'Teks di PDF ini tidak bisa dibaca karena isinya berupa gambar (hasil pindai, atau CV Canva yang diunduh dengan opsi Ratakan PDF). Unduh ulang dari Canva sebagai PDF Standar tanpa Ratakan PDF, atau dari LinkedIn: Lainnya, Simpan ke PDF.'  // pesan: isi PDF berupa gambar, sarankan unduh ulang dari Canva sebagai PDF standar
 // Batas waktu penguraian PDF di worker: 20 detik (20_000 ms; garis bawah pada angka hanya pemisah ribuan agar
 // mudah dibaca, nilainya tetap 20000). Lewat dari itu worker di-terminate dan galat
 // 'pdf_parse_timeout' dilempar (akhirnya menjadi 422 pdf_unreadable di extractPdfPages).
@@ -107,14 +109,14 @@ const PDF_PARSE_TIMEOUT_MS = 20_000
 //   not_pdf 400/415 | empty_file 400 | file_too_large 413 | pdf_unreadable 422 | pdf_too_long 422
 //   pdf_no_text 422 | nothing_found 422 | ocr_unavailable 503
 export type ImportErrorCode =
-  | 'not_pdf'
-  | 'empty_file'
-  | 'file_too_large'
-  | 'pdf_unreadable'
-  | 'pdf_too_long'
-  | 'pdf_no_text'
-  | 'ocr_unavailable'
-  | 'nothing_found'
+  | 'not_pdf'  // bukan berkas PDF
+  | 'empty_file'  // berkas kosong
+  | 'file_too_large'  // melebihi 5 MB
+  | 'pdf_unreadable'  // PDF rusak atau terkunci
+  | 'pdf_too_long'  // lebih dari batas halaman
+  | 'pdf_no_text'  // PDF tidak punya teks yang bisa dibaca
+  | 'ocr_unavailable'  // OCR tidak tersedia
+  | 'nothing_found'  // tidak ada data profil yang bisa diambil
 
 /*
  * Penjelasan tambahan untuk LinkedInImportError (JSDoc asli tepat di bawah).
@@ -129,12 +131,14 @@ export type ImportErrorCode =
  */
 /** Galat impor dengan status HTTP dan kode yang dibaca antarmuka. `message` siap tampil (Bahasa Indonesia). */
 export class LinkedInImportError extends Error {
-  constructor(
-    readonly statusCode: 400 | 413 | 415 | 422 | 503,
-    readonly code: ImportErrorCode,
-    message: string,
+  constructor(  // status HTTP yang dikembalikan ke klien, hanya lima angka ini yang diizinkan
+    readonly statusCode: 400 | 413 | 415 | 422 | 503,  // kode galat untuk antarmuka
+    readonly code: ImportErrorCode,  // pesan siap tampil bagi pengguna
+    message: string,  // pesan siap tampil bagi pengguna
   ) {
+    // Teruskan pesan ke kelas Error bawaan
     super(message)
+    // Beri nama khusus agar mudah dikenali di log
     this.name = 'LinkedInImportError'
   }
 }
@@ -159,18 +163,23 @@ export class LinkedInImportError extends Error {
  */
 /** Berkas harus berupa PDF sungguhan: tidak kosong, di bawah batas ukuran, dan diawali penanda `%PDF`. */
 export function assertPdfUpload(body: unknown): Buffer {
-  if (!Buffer.isBuffer(body)) {
+  if (!Buffer.isBuffer(body)) {  // badan permintaan bukan Buffer
+    // Tolak: bukan berkas PDF
     throw new LinkedInImportError(400, 'not_pdf', 'Unggah berkas PDF (CV standar atau simpan dari LinkedIn).')
   }
-  if (body.length === 0) {
+  if (body.length === 0) {  // badan kosong
+    // Tolak: berkas kosong
     throw new LinkedInImportError(400, 'empty_file', 'Berkas kosong. Pilih berkas PDF yang valid.')
   }
-  if (body.length > PDF_MAX_BYTES) {
+  if (body.length > PDF_MAX_BYTES) {  // lebih besar dari 5 MB
+    // Tolak: berkas terlalu besar
     throw new LinkedInImportError(413, 'file_too_large', 'Ukuran PDF terlalu besar, maksimal 5 MB. Kompres PDF atau ekspor ulang dengan ukuran lebih kecil.')
   }
-  if (body.subarray(0, 4).toString('latin1') !== '%PDF') {
+  if (body.subarray(0, 4).toString('latin1') !== '%PDF') {  // empat byte pertama harus %PDF (tanda tangan berkas PDF)
+    // Tolak: berkas bukan PDF
     throw new LinkedInImportError(400, 'not_pdf', 'Berkas ini bukan PDF. Unggah berkas PDF yang valid.')
   }
+  // Lolos: kembalikan Buffer yang sama
   return body
 }
 
@@ -198,23 +207,26 @@ export function assertPdfUpload(body: unknown): Buffer {
  * atau simbol acak tanpa kata terbaca. Mengembalikan true agar layanan otomatis jatuh ke OCR.
  */
 export function isGarbledPdfText(pages: readonly string[]): boolean {
+  // Gabungkan semua halaman jadi satu teks
   const joined = pages.join('\n')
   // \s+ = satu atau lebih spasi/tab/baris baru; diganti '' (dihapus) supaya yang tersisa hanya karakter tampak.
   const nonWs = joined.replace(/\s+/g, '')
-  if (nonWs.length < PDF_MIN_TEXT_CHARS) return false
+  if (nonWs.length < PDF_MIN_TEXT_CHARS) return false  // teks terlalu pendek untuk dinilai: bukan teks sampah
   // Regex karakter buruk, dalam kurung siku (salah satu dari):
   //   \uFFFD            karakter pengganti (tanda "?" berlian) yang muncul saat pembacaan gagal
   //   \uE000-\uF8FF     area penggunaan pribadi Unicode (glyph ikon/font tanpa makna teks)
   //   \u0000-\u0008, \u000B, \u000C, \u000E-\u001F   karakter kontrol ASCII selain tab (\u0009), LF (\u000A), CR (\u000D)
   // Flag g = cari semua; `match` mengembalikan larik semua kecocokan (atau null, makanya `?? []`).
   const badGlyphs = (nonWs.match(/[\uFFFD\uE000-\uF8FF\u0000-\u0008\u000B\u000C\u000E-\u001F]/g) ?? []).length
-  if (badGlyphs / nonWs.length >= 0.15) return true
+  if (badGlyphs / nonWs.length >= 0.15) return true  // karakter rusak 15 persen atau lebih: sampah
+  // Hitung huruf dan angka bermakna
   const alnum = meaningfulChars(nonWs)
-  if (alnum / nonWs.length < 0.35) return true
+  if (alnum / nonWs.length < 0.35) return true  // huruf dan angka kurang dari 35 persen: didominasi simbol
   // \p{L}{3,} = tiga huruf (huruf apa pun di semua bahasa, properti Unicode "Letter") atau lebih berturut-turut = "kata".
   // Flag u wajib untuk \p{...}.
   const words = joined.match(/\p{L}{3,}/gu) ?? []
-  if (nonWs.length >= 120 && words.length < 5) return true
+  if (nonWs.length >= 120 && words.length < 5) return true  // cukup panjang tetapi hampir tanpa kata sah: sampah
+  // Lolos: teks wajar
   return false
 }
 
@@ -225,6 +237,7 @@ export function isGarbledPdfText(pages: readonly string[]): boolean {
  */
 /** Jumlah huruf dan angka (tanpa spasi dan tanda baca) dalam teks satu halaman. */
 export function meaningfulChars(text: string): number {
+  // Hitung huruf dan angka (semua bahasa)
   return (text.match(/[\p{L}\p{N}]/gu) ?? []).length
 }
 
@@ -242,11 +255,13 @@ export function meaningfulChars(text: string): number {
  * kosong (perilaku lama: OCR hanya lewat PDF_MIN_TEXT_CHARS untuk seluruh berkas).
  */
 export function findSparsePages(pages: string[]): number[] {
+  // Nomor halaman yang jarang isinya (mulai dari 1)
   const sparse: number[] = []
-  pages.forEach((p, i) => {
+  pages.forEach((p, i) => {  // tiap halaman
     // i dimulai dari 0, nomor halaman manusia dimulai dari 1, makanya `i + 1`.
     if (meaningfulChars(p) < PDF_MIN_PAGE_CHARS) sparse.push(i + 1)
   })
+  // Bila semua halaman jarang, itu dokumen pendek biasa; kembalikan daftar hanya bila sebagian halaman saja
   return sparse.length > 0 && sparse.length < pages.length ? sparse : []
 }
 
@@ -257,12 +272,12 @@ export function findSparsePages(pages: string[]): number[] {
 //   width  : lebar potongan (opsional), height : tinggi (opsional, tidak dipakai di file ini)
 //   hasEOL : penanda pustaka bahwa potongan ini mengakhiri baris (opsional, tidak dipakai di file ini)
 export interface PdfTextItem {
-  str: string
-  x: number
-  y: number
-  width?: number
-  height?: number
-  hasEOL?: boolean
+  str: string  // isi teks potongan
+  x: number  // koordinat horizontal
+  y: number  // koordinat vertikal (makin besar makin ke atas)
+  width?: number  // lebar potongan
+  height?: number  // tinggi potongan
+  hasEOL?: boolean  // penanda akhir baris
 }
 
 // Dua potongan dianggap SEBARIS bila selisih y-nya <= 3 point. Menaikkan nilai ini menggabungkan baris yang
@@ -286,16 +301,24 @@ const GUTTER_MIN_WIDTH = 18
 function joinLineItems(items: readonly PdfTextItem[]): string {
   // `[...items]` menyalin larik dulu supaya sort() (yang mengubah larik asli) tidak merusak masukan.
   const sorted = [...items].sort((a, b) => a.x - b.x)
+  // Teks baris yang sedang disusun
   let line = ''
+  // Posisi ujung kanan potongan sebelumnya
   let prevEnd: number | null = null
+  // Telusuri potongan dari kiri ke kanan
   for (const item of sorted) {
+    // Teks potongan
     const text = String(item.str ?? '')
-    if (!text) continue
-    if (prevEnd !== null && item.x - prevEnd > 1.5 && !line.endsWith(' ') && !text.startsWith(' ')) {
+    if (!text) continue  // potongan kosong dilewati
+    if (prevEnd !== null && item.x - prevEnd > 1.5 && !line.endsWith(' ') && !text.startsWith(' ')) {  // ada celah lebih dari 1,5 satuan antar potongan dan tidak ada spasi: sisipkan spasi
+      // Tambah spasi
       line += ' '
     }
+    // Tambahkan teks potongan
     line += text
+    // Lebar potongan; bila tidak diketahui, perkirakan 4 per huruf
     const w = typeof item.width === 'number' && Number.isFinite(item.width) && item.width >= 0 ? item.width : text.length * 4
+    // Simpan ujung kanan potongan ini
     prevEnd = item.x + w
   }
   // Regex [ \t]+ = satu atau lebih spasi/tab -> diganti satu spasi.
@@ -315,15 +338,20 @@ function joinLineItems(items: readonly PdfTextItem[]): string {
 function itemsToLines(items: readonly PdfTextItem[]): string[] {
   // `it?.str` = optional chaining, aman bila elemen null/undefined. Number.isFinite menolak NaN dan Infinity.
   const valid = items.filter((it) => typeof it?.str === 'string' && it.str.trim().length > 0 && Number.isFinite(it.x) && Number.isFinite(it.y))
-  if (valid.length === 0) return []
+  if (valid.length === 0) return []  // tidak ada potongan valid: tidak ada baris
+  // Urutkan dari atas ke bawah, lalu kiri ke kanan; selisih y kecil dianggap satu baris
   const sorted = [...valid].sort((a, b) => (Math.abs(b.y - a.y) > LINE_Y_TOLERANCE ? b.y - a.y : a.x - b.x))
   // lines = larik baris; setiap baris = larik potongan.
   const lines: PdfTextItem[][] = []
+  // Kelompokkan potongan menjadi baris
   for (const item of sorted) {
+    // Baris terakhir yang sudah terbentuk
     const last = lines[lines.length - 1]
-    if (!last || Math.abs(last[0].y - item.y) > LINE_Y_TOLERANCE) {
+    if (!last || Math.abs(last[0].y - item.y) > LINE_Y_TOLERANCE) {  // potongan ini berada di baris yang berbeda
+      // Mulai baris baru
       lines.push([item])
-    } else {
+    } else {  // masih satu baris
+      // Tambahkan ke baris itu
       last.push(item)
     }
   }
@@ -365,34 +393,48 @@ function itemsToLines(items: readonly PdfTextItem[]): string[] {
  * kolom kiri dibaca utuh dari atas ke bawah baru diikuti kolom kanan, alih-alih bercampur antar-kolom.
  */
 export function reconstructPageTextFromItems(items: readonly PdfTextItem[]): string {
+  // Buang potongan tanpa teks atau tanpa koordinat valid
   const valid = items.filter((it) => typeof it?.str === 'string' && it.str.trim().length > 0 && Number.isFinite(it.x) && Number.isFinite(it.y))
-  if (valid.length === 0) return ''
+  if (valid.length === 0) return ''  // tidak ada potongan: teks kosong
 
   // minX/maxX dimulai dari +Infinity/-Infinity supaya potongan pertama otomatis mengganti nilainya.
   let minX = Infinity
+  // Batas kanan terjauh yang ditemukan, dimulai dari minus tak hingga
   let maxX = -Infinity
+  // Cari rentang horizontal seluruh potongan
   for (const it of valid) {
+    // Lebar potongan
     const w = typeof it.width === 'number' && Number.isFinite(it.width) && it.width > 0 ? it.width : 0
+    // Perbarui batas kiri
     if (it.x < minX) minX = it.x
+    // Perbarui batas kanan
     if (it.x + w > maxX) maxX = it.x + w
   }
+  // Lebar total tata letak halaman
   const span = maxX - minX
   // Terlalu sempit atau terlalu sedikit teks untuk dua kolom: baca apa adanya.
   if (span < 120 || valid.length < 6) {
+    // Halaman sempit atau sedikit potongan: pasti satu kolom
     return itemsToLines(valid).join('\n')
   }
 
   // Cari celah vertikal (gutter) pada kandidat x di rentang tengah halaman (25%..75%).
   // itemWidth: lebar potongan; bila tak tersedia, perkirakan 4 point per karakter.
   const itemWidth = (it: PdfTextItem) => (typeof it.width === 'number' && Number.isFinite(it.width) && it.width > 0 ? it.width : String(it.str).length * 4)
+  // Potongan sempit (kurang dari 55 persen lebar halaman) menjadi penentu kolom
   const narrow = valid.filter((it) => itemWidth(it) < span * 0.55)
   // `new Set(...)` membuang nilai x yang sama, `[...set]` mengubah kembali jadi larik, lalu diurutkan naik.
   const leftStarts = [...new Set(narrow.map((it) => it.x))].sort((a, b) => a - b)
+  // Batas bawah wilayah pencarian celah kolom (25 persen dari kiri)
   const lowBound = minX + span * 0.25
+  // Batas atas wilayah pencarian celah kolom (75 persen dari kiri)
   const highBound = minX + span * 0.75
 
+  // Posisi pemisah dua kolom terbaik
   let splitX: number | null = null
+  // Skor terbaik sejauh ini
   let bestScore = -1
+  // Coba tiap awal potongan sempit sebagai calon pemisah
   for (const candX of leftStarts) {
     // Kandidat di luar 25%..75% lebar halaman tidak mungkin pembatas dua kolom.
     if (candX < lowBound || candX > highBound) continue
@@ -400,37 +442,48 @@ export function reconstructPageTextFromItems(items: readonly PdfTextItem[]): str
     const probeX = candX - 2
     // Cari bagian badan di mana kolom kiri dan kanan tidak melintasi probeX.
     const leftSide = valid.filter((it) => it.x + itemWidth(it) <= probeX)
+    // Potongan kanan
     const rightSide = valid.filter((it) => it.x >= probeX)
-    if (leftSide.length < 2 || rightSide.length < 2) continue
+    if (leftSide.length < 2 || rightSide.length < 2) continue  // kedua sisi harus punya paling sedikit 2 potongan
     // Math.max(...larik) = nilai terbesar di larik (spread mengurai elemen larik jadi argumen).
     const leftMaxY = Math.max(...leftSide.map((it) => it.y))
+    // Batas vertikal sisi kiri
     const leftMinY = Math.min(...leftSide.map((it) => it.y))
+    // Batas vertikal sisi kanan
     const rightMaxY = Math.max(...rightSide.map((it) => it.y))
+    // Batas bawah sisi kanan
     const rightMinY = Math.min(...rightSide.map((it) => it.y))
     // Rentang y yang dimiliki KEDUA sisi: dari overlapBottom sampai overlapTop. Bila kosong, sisi-sisi itu tidak
     // berdampingan (mis. satu di atas, satu di bawah) -> bukan kolom.
     const overlapTop = Math.min(leftMaxY, rightMaxY)
+    // Batas bawah wilayah yang tumpang tindih
     const overlapBottom = Math.max(leftMinY, rightMinY)
-    if (overlapTop <= overlapBottom) continue
+    if (overlapTop <= overlapBottom) continue  // dua sisi tidak berdampingan secara vertikal: bukan dua kolom
 
     // body = potongan pada atau di bawah puncak area dua kolom (y lebih kecil = lebih ke bawah halaman).
     const body = valid.filter((it) => it.y <= overlapTop + LINE_Y_TOLERANCE)
     // crossing = potongan yang mulai di kiri garis tetapi berakhir lebih dari 4 point di kanan garis.
     const crossing = body.filter((it) => it.x < probeX && it.x + itemWidth(it) > probeX + 4)
-    if (crossing.length > Math.floor(body.length * 0.1)) continue
+    if (crossing.length > Math.floor(body.length * 0.1)) continue  // terlalu banyak potongan yang melintasi pemisah: bukan celah kolom
 
+    // Jumlah baris di sisi kiri
     const leftRows = itemsToLines(body.filter((it) => it.x < probeX)).length
+    // Jumlah baris di sisi kanan
     const rightRows = itemsToLines(body.filter((it) => it.x >= probeX)).length
-    if (leftRows < 2 || rightRows < 2) continue
+    if (leftRows < 2 || rightRows < 2) continue  // setiap kolom harus punya paling sedikit 2 baris
 
+    // Ujung kanan terjauh kolom kiri
     const maxLeftEnd = Math.max(...body.filter((it) => it.x < probeX).map((it) => it.x + itemWidth(it)))
+    // Awal kiri terdekat kolom kanan
     const minRightStart = Math.min(...body.filter((it) => it.x >= probeX).map((it) => it.x))
+    // Lebar celah antar kolom
     const gutter = minRightStart - maxLeftEnd
-    if (gutter < GUTTER_MIN_WIDTH) continue
+    if (gutter < GUTTER_MIN_WIDTH) continue  // celah terlalu sempit: bukan dua kolom
 
     // Skor: utamakan jumlah baris (kolom seimbang dan berisi) lalu lebar celah sebagai pemutus seri.
     const score = Math.min(leftRows, rightRows) * 100 + gutter
-    if (score > bestScore) {
+    if (score > bestScore) {  // skor lebih baik dari yang tersimpan
+      // Simpan skor terbaik
       bestScore = score
       // Garis pemisah ditaruh di tengah celah.
       splitX = (maxLeftEnd + minRightStart) / 2
@@ -439,29 +492,33 @@ export function reconstructPageTextFromItems(items: readonly PdfTextItem[]): str
 
   // Tidak ada pembatas kolom yang meyakinkan: baca seluruh halaman baris demi baris.
   if (splitX === null) {
-    return itemsToLines(valid).join('\n')
+    return itemsToLines(valid).join('\n')  // tidak ketemu pemisah: perlakukan sebagai satu kolom
   }
 
   // Tanda `!` (non-null assertion) memberi tahu TypeScript bahwa splitX pasti bukan null di sini (sudah dicek di atas).
   const colLeft = valid.filter((it) => it.x < splitX!)
+  // Potongan kolom kanan
   const colRight = valid.filter((it) => it.x >= splitX!)
   // bodyTop = puncak area dua kolom (y tertinggi yang dimiliki KEDUA kolom) + toleransi. Di atas ini = zona header.
   const bodyTop = Math.max(
-    Math.min(Math.max(...colLeft.map((it) => it.y)), Math.max(...colRight.map((it) => it.y))) + LINE_Y_TOLERANCE,
-    0
+    Math.min(Math.max(...colLeft.map((it) => it.y)), Math.max(...colRight.map((it) => it.y))) + LINE_Y_TOLERANCE,  // batas atas isi kolom, dipakai untuk memisahkan judul halaman yang melintang
+    0  // nilai minimum 0
   )
   // Item lebar yang melintasi batas kolom dan berada di atas area 2 kolom tetap menjadi header atas.
   const headerItems = valid.filter((it) => it.y > bodyTop && it.x < splitX! && it.x + itemWidth(it) > splitX!)
+  // Kumpulan potongan judul yang melintasi kedua kolom
   const headerSet = new Set(headerItems)
+  // Potongan kolom kiri tanpa judul
   const leftItems = valid.filter((it) => !headerSet.has(it) && it.x < splitX!)
+  // Potongan kolom kanan tanpa judul
   const rightItems = valid.filter((it) => !headerSet.has(it) && it.x >= splitX!)
 
   // Urutan baca akhir: header -> seluruh kolom kiri -> seluruh kolom kanan.
   return [
-    ...itemsToLines(headerItems),
-    ...itemsToLines(leftItems),
-    ...itemsToLines(rightItems),
-  ].join('\n')
+    ...itemsToLines(headerItems),  // judul halaman lebih dulu
+    ...itemsToLines(leftItems),  // lalu seluruh kolom kiri
+    ...itemsToLines(rightItems),  // lalu seluruh kolom kanan
+  ].join('\n')  // gabungkan jadi satu teks per halaman
 }
 
 // Pola judul bagian CV yang TIDAK boleh dianggap header/footer berulang. Dibaca: ^ awal, (?:a|b|...) salah satu kata
@@ -499,46 +556,62 @@ const PAGE_COUNTER_RE = /^(?:page|halaman|hal\.?)\s*\d+(?:\s*(?:of|dari|\/)\s*\d
  * identik di baris pertama/terakhir >= 60% halaman, audit 47.1 P2-3).
  */
 export function stripRepeatedHeadersFooters(pages: readonly string[]): string[] {
-  if (pages.length < 3) return [...pages]
+  if (pages.length < 3) return [...pages]  // kurang dari 3 halaman: tidak ada pola header atau footer berulang
+  // Ambang pengulangan: paling sedikit 3 halaman atau 60 persen dari semua halaman
   const threshold = Math.max(3, Math.ceil(pages.length * 0.6))
+  // Pecah tiap halaman menjadi baris
   const splitPages = pages.map((p) => p.split('\n'))
   // Map<string, number> = kamus baris-ternormalisasi -> berapa halaman yang memilikinya di posisi itu.
   const firstCounts = new Map<string, number>()
+  // Hitung kemunculan baris terakhir
   const lastCounts = new Map<string, number>()
 
   // \d+ = satu atau lebih angka -> diganti '#'. Contoh: "Halaman 12 dari 30" -> "halaman # dari #".
   const normEdge = (line: string): string => line.trim().replace(/\d+/g, '#').toLowerCase()
 
+  // Hitung kemunculan baris pertama dan terakhir tiap halaman
   for (const lines of splitPages) {
+    // Baris tidak kosong halaman ini
     const nonEmpty = lines.map((l) => l.trim()).filter(Boolean)
-    if (nonEmpty.length === 0) continue
+    if (nonEmpty.length === 0) continue  // halaman kosong dilewati
+    // Baris pertama yang dinormalkan (angka diganti #)
     const first = normEdge(nonEmpty[0])
+    // Baris terakhir yang dinormalkan
     const last = normEdge(nonEmpty[nonEmpty.length - 1])
     // `(map.get(k) ?? 0) + 1` = tambah satu ke hitungan yang ada (atau mulai dari 0).
     if (first && !SECTION_LIKE_RE.test(nonEmpty[0])) firstCounts.set(first, (firstCounts.get(first) ?? 0) + 1)
     // Baris terakhir hanya dihitung bila halaman punya > 1 baris, supaya halaman satu baris tidak dihitung dobel.
     if (last && nonEmpty.length > 1 && !SECTION_LIKE_RE.test(nonEmpty[nonEmpty.length - 1])) {
+      // Tambah hitungan baris terakhir
       lastCounts.set(last, (lastCounts.get(last) ?? 0) + 1)
     }
   }
 
+  // Buang header dan footer yang berulang dari tiap halaman
   return splitPages.map((lines) => {
+    // Salinan baris untuk diubah
     const trimmed = [...lines]
     // Buang baris kosong di awal dan akhir (shift = buang elemen pertama, pop = buang elemen terakhir).
     while (trimmed.length > 0 && !trimmed[0].trim()) trimmed.shift()
+    // Buang baris kosong di akhir halaman
     while (trimmed.length > 0 && !trimmed[trimmed.length - 1].trim()) trimmed.pop()
-    if (trimmed.length > 1) {
+    if (trimmed.length > 1) {  // lebih dari satu baris
+      // Baris pertama asli
       const firstRaw = trimmed[0].trim()
-      if ((firstCounts.get(normEdge(firstRaw)) ?? 0) >= threshold || PAGE_COUNTER_RE.test(firstRaw)) {
+      if ((firstCounts.get(normEdge(firstRaw)) ?? 0) >= threshold || PAGE_COUNTER_RE.test(firstRaw)) {  // sering muncul atau berupa nomor halaman
+        // Buang baris pertama
         trimmed.shift()
       }
     }
-    if (trimmed.length > 1) {
+    if (trimmed.length > 1) {  // lebih dari satu baris
+      // Baris terakhir asli
       const lastRaw = trimmed[trimmed.length - 1].trim()
-      if ((lastCounts.get(normEdge(lastRaw)) ?? 0) >= threshold || PAGE_COUNTER_RE.test(lastRaw)) {
+      if ((lastCounts.get(normEdge(lastRaw)) ?? 0) >= threshold || PAGE_COUNTER_RE.test(lastRaw)) {  // sering muncul atau berupa nomor halaman
+        // Buang baris terakhir
         trimmed.pop()
       }
     }
+    // Gabungkan kembali menjadi teks
     return trimmed.join('\n')
   })
 }
@@ -555,10 +628,14 @@ export function stripRepeatedHeadersFooters(pages: readonly string[]): string[] 
  * Kalau diubah: tanpa clearTimeout, timer menggantung sampai habis walau pekerjaan sudah selesai.
  */
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  // Pengatur waktu yang bisa dibatalkan
   let timer: ReturnType<typeof setTimeout>
+  // Janji yang gagal bila waktu habis
   const timeout = new Promise<never>((_, reject) => {
+    // Tolak dengan galat batas waktu
     timer = setTimeout(() => reject(new Error('pdf_parse_timeout')), ms)
   })
+  // Mana yang lebih dulu selesai: pekerjaan atau batas waktu; timer dibersihkan di akhir
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer))
 }
 
@@ -573,10 +650,15 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
  * Nilai kembali: URL skrip yang ada, atau null bila keduanya tidak ada (-> jalur cadangan tanpa worker).
  */
 function resolveWorkerScriptUrl(): URL | null {
+  // Lokasi skrip worker di folder yang sama (saat dijalankan lewat tsx)
   const direct = new URL('./pdf-parse-worker.mjs', import.meta.url)
+  // Ditemukan: pakai
   if (existsSync(direct)) return direct
+  // Lokasi cadangan untuk hasil build: dari dist/services ke services di image
   const fromDist = new URL('../../services/pdf-parse-worker.mjs', import.meta.url)
+  // Ditemukan: pakai
   if (existsSync(fromDist)) return fromDist
+  // Tidak ketemu di mana pun
   return null
 }
 
@@ -612,72 +694,93 @@ function resolveWorkerScriptUrl(): URL | null {
  * lewat `worker.terminate()` (audit 47.1 P2-6).
  */
 export async function parsePdfInWorker(
-  buffer: Buffer,
-  opts: { timeoutMs?: number; maxPages?: number; workerUrl?: URL } = {}
-): Promise<string[]> {
+  buffer: Buffer,  // isi berkas PDF
+  opts: { timeoutMs?: number; maxPages?: number; workerUrl?: URL } = {}  // opsi: batas waktu, batas halaman, dan lokasi worker (untuk tes)
+): Promise<string[]> {  // daftar teks per halaman
+  // Lokasi skrip worker; opsi worker menggantikan pencarian otomatis
   const scriptUrl = opts.workerUrl ?? resolveWorkerScriptUrl()
   // Cadangan tanpa worker: baca langsung di thread ini (timeout hanya "menolak", tidak menghentikan pekerjaan).
   if (!scriptUrl) {
+    // Tanpa skrip worker: baca di proses utama dengan batas waktu
     return withTimeout(readPages(buffer, opts.maxPages ?? PDF_MAX_PAGES), opts.timeoutMs ?? PDF_PARSE_TIMEOUT_MS)
   }
 
+  // Batas waktu bawaan
   const timeoutMs = opts.timeoutMs ?? PDF_PARSE_TIMEOUT_MS
+  // Batas halaman bawaan
   const maxPages = opts.maxPages ?? PDF_MAX_PAGES
 
   // Membungkus kejadian-kejadian worker (berbasis event) menjadi satu Promise supaya bisa di-`await`.
   const raw = await new Promise<{ itemsPerPage?: PdfTextItem[][]; fallbackPages?: string[] }>((resolve, reject) => {
+    // Jalankan worker dengan berkas PDF sebagai data awal
     const worker = new Worker(scriptUrl, {
       // workerData disalin (structured clone) ke thread worker; `new Uint8Array(buffer)` memberi tipe yang pasti.
       workerData: { buffer: new Uint8Array(buffer), maxPages },
     })
     // `settled` = penanda "Promise ini sudah diputuskan", agar hanya SATU dari (pesan / error / exit / timeout) yang berlaku.
     let settled = false
+    // Pasang pengatur waktu pembatalan
     const timer = setTimeout(() => {
-      if (settled) return
+      if (settled) return  // sudah selesai: abaikan
+      // Tandai selesai
       settled = true
       // `void ... .catch(() => {})`: terminate() mengembalikan Promise; galatnya sengaja diabaikan dan tidak ditunggu.
       void worker.terminate().catch(() => {})
+      // Tolak dengan galat waktu habis
       reject(new Error('pdf_parse_timeout'))
-    }, timeoutMs)
+    }, timeoutMs)  // batas waktu
 
     // `once` = pendengar yang dilepas otomatis setelah dipanggil satu kali.
     worker.once('message', (msg: any) => {
-      if (settled) return
+      if (settled) return  // sudah selesai: abaikan pesan
+      // Tandai selesai
       settled = true
+      // Hentikan pengatur waktu
       clearTimeout(timer)
-      if (msg?.ok) {
+      if (msg?.ok) {  // worker berhasil
+        // Selesai dengan potongan teks tiap halaman atau teks cadangan
         resolve({ itemsPerPage: msg.itemsPerPage, fallbackPages: msg.fallbackPages })
-      } else if (msg?.errorCode === 'pdf_too_long') {
+      } else if (msg?.errorCode === 'pdf_too_long') {  // worker melaporkan PDF terlalu panjang
+        // Tolak dengan galat impor yang jelas
         reject(
-          new LinkedInImportError(
-            422,
-            'pdf_too_long',
-            `PDF terlalu panjang (${msg.numPages} halaman). Profil LinkedIn biasanya kurang dari ${maxPages} halaman.`
+          new LinkedInImportError(  // galat impor
+            422,  // status 422
+            'pdf_too_long',  // kode pdf_too_long
+            `PDF terlalu panjang (${msg.numPages} halaman). Profil LinkedIn biasanya kurang dari ${maxPages} halaman.`  // pesan memuat jumlah halaman dan batas
           )
         )
-      } else {
+      } else {  // worker gagal dengan galat lain
         // Object.assign(error, { name }) mengganti `name` galat dengan nama asli dari worker, supaya log memuat nama aslinya.
         reject(Object.assign(new Error(msg?.errorName ?? 'pdf_worker_error'), { name: msg?.errorName ?? 'Error' }))
       }
     })
+    // Pasang penanganan galat worker
     worker.once('error', (err) => {
-      if (settled) return
+      if (settled) return  // sudah selesai: abaikan
+      // Tandai selesai
       settled = true
+      // Hentikan pengatur waktu
       clearTimeout(timer)
+      // Tolak dengan galat worker
       reject(err)
     })
+    // Pasang penanganan worker yang berhenti sendiri
     worker.once('exit', (code) => {
-      if (settled) return
+      if (settled) return  // sudah selesai: abaikan
+      // Tandai selesai
       settled = true
+      // Hentikan pengatur waktu
       clearTimeout(timer)
+      // Tolak dengan kode keluar worker
       reject(new Error(`pdf_worker_exited_${code}`))
     })
   })
 
   // Dua kemungkinan bentuk hasil worker: potongan berkoordinat (utama) atau teks polos per halaman (cadangan).
   const rawPages = Array.isArray(raw.itemsPerPage)
-    ? raw.itemsPerPage.map((pageItems) => reconstructPageTextFromItems(pageItems))
-    : (raw.fallbackPages ?? [])
+    ? raw.itemsPerPage.map((pageItems) => reconstructPageTextFromItems(pageItems))  // worker mengirim potongan teks berkoordinat: susun tiap halaman
+    : (raw.fallbackPages ?? [])  // atau pakai teks cadangan per halaman
+  // Bersihkan hasil dan validasi
   return finalizePages(rawPages)
 }
 
@@ -690,11 +793,15 @@ export async function parsePdfInWorker(
  *   galat dengan kode 'pdf_no_text' lalu mencoba OCR).
  */
 function finalizePages(rawPages: readonly string[]): string[] {
+  // Buang header dan footer yang berulang
   const pages = stripRepeatedHeadersFooters(rawPages)
+  // Hitung total huruf tanpa spasi
   const chars = pages.join('').replace(/\s+/g, '').length
-  if (chars < PDF_MIN_TEXT_CHARS || isGarbledPdfText(pages)) {
+  if (chars < PDF_MIN_TEXT_CHARS || isGarbledPdfText(pages)) {  // teks terlalu sedikit atau berupa sampah
+    // Tolak: PDF tidak punya teks yang bisa dibaca
     throw new LinkedInImportError(422, 'pdf_no_text', PDF_NO_TEXT_MESSAGE)
   }
+  // Teks halaman siap dipakai
   return pages
 }
 
@@ -709,12 +816,15 @@ function finalizePages(rawPages: readonly string[]): string[] {
  */
 /** Teks per halaman. Galat pustaka (PDF rusak, berkata sandi, terlalu panjang) menjadi LinkedInImportError 422. */
 export async function extractPdfPages(buffer: Buffer): Promise<string[]> {
-  try {
+  try {  // coba baca di worker
+    // Baca PDF di worker terpisah dengan batas waktu dan halaman
     return await parsePdfInWorker(buffer, { timeoutMs: PDF_PARSE_TIMEOUT_MS, maxPages: PDF_MAX_PAGES })
-  } catch (e) {
+  } catch (e) {  // gagal baca
+    // Galat impor sudah jelas: teruskan apa adanya
     if (e instanceof LinkedInImportError) throw e
     // Pesan pustaka bisa memuat potongan isi berkas; hanya nama galatnya yang dicatat.
     console.warn(`[linkedin-import] PDF tidak terbaca (${(e as Error)?.name ?? 'Error'})`)
+    // Galat lain diubah menjadi pesan umum yang aman untuk pengguna
     throw new LinkedInImportError(422, 'pdf_unreadable', 'PDF tidak bisa dibaca. PDF yang rusak atau dikunci kata sandi tidak didukung.')
   }
 }
@@ -730,31 +840,37 @@ export async function extractPdfPages(buffer: Buffer): Promise<string[]> {
 async function readPages(buffer: Buffer, maxPages = PDF_MAX_PAGES): Promise<string[]> {
   // Salinan, karena pdf.js boleh melepas buffer yang diberikan.
   const pdf = await getDocumentProxy(new Uint8Array(buffer))
-  try {
-    if (pdf.numPages > maxPages) {
+  try {  // baca dokumen
+    if (pdf.numPages > maxPages) {  // terlalu banyak halaman
+      // Tolak: PDF terlalu panjang
       throw new LinkedInImportError(422, 'pdf_too_long', `PDF terlalu panjang (${pdf.numPages} halaman). Profil LinkedIn biasanya kurang dari ${maxPages} halaman.`)
     }
+    // Teks per halaman
     let pages: string[] | null = null
-    try {
+    try {  // coba susun teks dari potongan berkoordinat (mendukung dua kolom)
       // `as any`: tipe pustaka tidak cocok persis dengan objek pdf; dipaksa agar TypeScript diam (perilaku runtime sama).
       const itemsRes = await extractTextItems(pdf as any)
-      if (Array.isArray(itemsRes?.items) && itemsRes.items.length > 0) {
+      if (Array.isArray(itemsRes?.items) && itemsRes.items.length > 0) {  // ada potongan teks
+        // Susun tiap halaman
         pages = itemsRes.items.map((pageItems) => reconstructPageTextFromItems(pageItems))
       }
-    } catch {
+    } catch {  // gagal: pakai cara biasa
       // Gagal mengambil potongan berkoordinat: bukan fatal, jatuh ke teks polos di bawah.
       pages = null
     }
-    if (!pages) {
+    if (!pages) {  // potongan teks tidak tersedia
+      // Ambil teks polos per halaman
       const { text } = await extractText(pdf, { mergePages: false })
+      // Pastikan hasilnya array
       pages = Array.isArray(text) ? text : [String(text ?? '')]
     }
+    // Bersihkan dan validasi hasil
     return finalizePages(pages)
-  } finally {
-    try {
+  } finally {  // apa pun yang terjadi, dokumen dilepas
+    try {  // lepas dokumen walau terjadi galat
       // `pdf as unknown as {...}`: konversi tipe dua langkah; method destroy() ada saat runtime tetapi tidak di tipe pustaka.
       await (pdf as unknown as { destroy?: () => Promise<void> }).destroy?.()
-    } catch {
+    } catch {  // gagal dibebaskan: abaikan
       // membersihkan memori saja; kegagalannya tidak mengubah hasil
     }
   }

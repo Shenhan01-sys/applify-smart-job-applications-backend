@@ -106,12 +106,19 @@ const RESUME_EXT = /\.(pdf|doc|docx)$/i
  */
 /** Path objek CV yang sah milik pengguna ini, atau null. Menolak folder lain, subfolder, `..`, dan ekstensi lain. */
 export function ownResumePath(value: unknown, userId: string): string | null {
+  // Bukan teks, atau userId kosong: bukan jalur yang sah.
   if (typeof value !== 'string' || typeof userId !== 'string' || !userId) return null
+  // Buang spasi pinggir.
   const v = value.trim()
+  // Pecah di tanda garis miring.
   const parts = v.split('/')
+  // Harus tepat dua bagian dan bagian pertama = id pengguna (mencegah akses ke berkas milik orang lain).
   if (parts.length !== 2 || parts[0] !== userId) return null
+  // Nama berkas.
   const name = parts[1]
+  // Nama harus lolos pola aman, tanpa "..", dan berekstensi pdf, doc, atau docx.
   if (!FILE_NAME.test(name) || name.includes('..') || !RESUME_EXT.test(name)) return null
+  // Lolos: kembalikan jalur yang sudah bersih.
   return v
 }
 
@@ -121,8 +128,8 @@ export function ownResumePath(value: unknown, userId: string): string | null {
 //                              Promise berisi { data: { signedUrl? } atau null, error: { message } atau null }.
 // `type X = {...}` (alias tipe) hanya ada saat kompilasi, tidak menghasilkan kode JavaScript.
 type StorageDb = {
-  from(t: string): any
-  storage: { from(bucket: string): { createSignedUrl(path: string, expiresIn: number): Promise<{ data: { signedUrl?: string } | null; error: { message: string } | null }> } }
+  from(t: string): any  // nama tabel diberikan (untuk kueri profil)
+  storage: { from(bucket: string): { createSignedUrl(path: string, expiresIn: number): Promise<{ data: { signedUrl?: string } | null; error: { message: string } | null }> } }  // penyimpanan: buat URL bertanda tangan untuk satu jalur dengan masa berlaku
 }
 
 /*
@@ -135,9 +142,13 @@ type StorageDb = {
  */
 /** Menandatangani path CV yang sudah tervalidasi. Null bila penandatanganan gagal atau hasilnya bukan https. */
 async function signResumePath(db: StorageDb, path: string): Promise<string | null> {
+  // Minta URL bertanda tangan (masa berlaku 7 hari) untuk jalur itu.
   const signed = await db.storage.from(RESUME_BUCKET).createSignedUrl(path, RESUME_URL_TTL_SECONDS)
+  // Ambil URL-nya.
   const url = signed?.data?.signedUrl
+  // Galat, bukan teks, atau bukan https: gagal (null).
   if (signed?.error || typeof url !== 'string' || !url.startsWith('https://')) return null
+  // Kembalikan URL.
   return url
 }
 
@@ -157,15 +168,22 @@ async function signResumePath(db: StorageDb, path: string): Promise<string | nul
  */
 /** URL bertanda tangan untuk CV pengguna, atau null bila pengguna belum mengunggah CV atau penandatanganan gagal. */
 export async function resumeUrlForUser(db: StorageDb, userId: string): Promise<string | null> {
+  // try: galat apa pun menjadi null.
   try {
+    // Ambil jalur CV dari profil pengguna. SQL padanan: SELECT resume_url FROM profiles WHERE id = :user LIMIT 1.
     const { data, error } = await db.from('profiles').select('resume_url').eq('id', userId).maybeSingle()
+    // Galat database: null.
     if (error) return null
+    // Pastikan jalur milik pengguna.
     const path = ownResumePath(data?.resume_url, userId)
+    // Tidak sah: null.
     if (!path) return null
     // `return await` (bukan `return` saja) dipakai supaya galat dari signResumePath tertangkap oleh catch di bawah.
     return await signResumePath(db, path)
-  } catch (e) {
+  } catch (e) {  // galat tak terduga
+    // Catat peringatan (hanya pesan galat).
     console.warn('[resume-file] gagal membuat URL CV:', (e as Error)?.message)
+    // Kembalikan null.
     return null
   }
 }
@@ -192,13 +210,18 @@ export async function resumeUrlForUser(db: StorageDb, userId: string): Promise<s
  * atau null bila bentuknya lain atau path-nya bukan milik pengguna itu.
  */
 export function resumePathFromSignedUrl(url: unknown, userId: string): string | null {
+  // Bukan teks atau kosong: null.
   if (typeof url !== 'string' || !url.trim()) return null
+  // try: urai URL.
   try {
+    // Ambil jalur URL dan decode persen-encoding.
     const pathname = decodeURIComponent(new URL(url.trim()).pathname)
+    // Cocokkan pola URL bertanda tangan Supabase: /storage/v1/object/(sign atau authenticated)/resumes/<jalur>.
     const m = /\/storage\/v1\/object\/(?:sign|authenticated)\/resumes\/(.+)$/.exec(pathname)
     // m[1] = isi grup tangkapan pertama (bagian (.+)). Ternary: ada kecocokan -> validasi; tidak -> null.
     return m ? ownResumePath(m[1], userId) : null
-  } catch {
+  } catch {  // URL tidak valid
+    // Kembalikan null.
     return null
   }
 }
@@ -245,18 +268,21 @@ export interface ApprovalResumeSync {
  * Tidak menulis apa pun; pemanggil yang menyimpan hasilnya.
  */
 export async function currentResumeUrlForApproval(
-  db: StorageDb,
-  userId: string,
-  approvalUrl: string | null | undefined
+  db: StorageDb,  // klien dengan penyimpanan
+  userId: string,  // pemilik
+  approvalUrl: string | null | undefined  // URL CV yang tercatat di persetujuan
 ): Promise<ApprovalResumeSync> {
   // `current`: URL persetujuan yang dinormalisasi (string tak kosong, selain itu null).
   const current = typeof approvalUrl === 'string' && approvalUrl.trim() ? approvalUrl : null
   // Hasil "tidak ada perubahan", dipakai di banyak cabang di bawah supaya konsisten.
   const unchanged: ApprovalResumeSync = { url: current, changed: false }
+  // try: galat apa pun mengembalikan keadaan tanpa perubahan.
   try {
+    // Baca jalur CV profil terkini.
     const { data, error } = await db.from('profiles').select('resume_url').eq('id', userId).maybeSingle()
     // Galat query atau baris profil tidak ada: jangan mengambil keputusan (bisa hanya gangguan sementara).
     if (error || !data) return unchanged
+    // Jalur profil dipastikan milik pengguna.
     const profilePath = ownResumePath(data.resume_url, userId)
     // Profil tidak punya CV sah: kosongkan URL persetujuan bila ada (objek lama sudah dihapus bersama CV profil).
     if (!profilePath) return current ? { url: null, changed: true } : unchanged
@@ -266,8 +292,10 @@ export async function currentResumeUrlForApproval(
     const fresh = await signResumePath(db, profilePath)
     // Di cabang ini path CV berbeda atau `current` null, jadi `fresh !== current` hampir pasti true; tetap dicek agar eksplisit.
     return fresh ? { url: fresh, changed: fresh !== current } : unchanged
-  } catch (e) {
+  } catch (e) {  // galat tak terduga
+    // Catat peringatan.
     console.warn('[resume-file] gagal menyelaraskan CV persetujuan:', (e as Error)?.message)
+    // Kembalikan tanpa perubahan.
     return unchanged
   }
 }

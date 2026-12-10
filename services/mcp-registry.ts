@@ -42,34 +42,34 @@
 // Modul bawaan Node.js: readFileSync = membaca file secara sinkron; dirname/join = menyusun path; fileURLToPath =
 // mengubah URL file:// menjadi path biasa (dibutuhkan karena ES module tidak punya __dirname).
 import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'  // dirname dan join untuk merakit jalur berkas
+import { fileURLToPath } from 'node:url'  // fileURLToPath mengubah URL modul menjadi jalur berkas
 // Kelas klien per sumber lowongan (folder mcp/<nama>/index.ts). Tiap kelas mengimplementasikan cara mengambil
 // lowongan dari satu portal. Kelompok ATS global (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Breezy,
 // Teamtailor, Manatal) memakai API/feed publik per perusahaan; JobStreet, Glints, Kalibrr, Dealls adalah portal
 // Indonesia; LinkedIn butuh sesi browser.
 import { GreenhouseMCPClient } from '../mcp/greenhouse/index.js'
-import { LeverMCPClient } from '../mcp/lever/index.js'
-import { AshbyMCPClient } from '../mcp/ashby/index.js'
-import { WorkableMCPClient } from '../mcp/workable/index.js'
-import { SmartRecruitersMCPClient } from '../mcp/smartrecruiters/index.js'
-import { BreezyMCPClient } from '../mcp/breezy/index.js'
-import { LinkedInMCPClient } from '../mcp/linkedin/index.js'
-import { JobStreetMCPClient } from '../mcp/jobstreet/index.js'
-import { GlintsMCPClient } from '../mcp/glints/index.js'
-import { KalibrrMCPClient } from '../mcp/kalibrr/index.js'
-import { DeallsMCPClient } from '../mcp/dealls/index.js'
-import { TeamtailorMCPClient } from '../mcp/teamtailor/index.js'
-import { ManatalMCPClient } from '../mcp/manatal/index.js'
+import { LeverMCPClient } from '../mcp/lever/index.js'  // klien Lever
+import { AshbyMCPClient } from '../mcp/ashby/index.js'  // klien Ashby
+import { WorkableMCPClient } from '../mcp/workable/index.js'  // klien Workable
+import { SmartRecruitersMCPClient } from '../mcp/smartrecruiters/index.js'  // klien SmartRecruiters
+import { BreezyMCPClient } from '../mcp/breezy/index.js'  // klien Breezy
+import { LinkedInMCPClient } from '../mcp/linkedin/index.js'  // klien LinkedIn
+import { JobStreetMCPClient } from '../mcp/jobstreet/index.js'  // klien JobStreet
+import { GlintsMCPClient } from '../mcp/glints/index.js'  // klien Glints
+import { KalibrrMCPClient } from '../mcp/kalibrr/index.js'  // klien Kalibrr
+import { DeallsMCPClient } from '../mcp/dealls/index.js'  // klien Dealls
+import { TeamtailorMCPClient } from '../mcp/teamtailor/index.js'  // klien Teamtailor
+import { ManatalMCPClient } from '../mcp/manatal/index.js'  // klien Manatal
 // BaseMCPClient = kelas dasar abstrak semua klien (mcp/shared/types.ts): menentukan displayName, kind, requiresCompany, dst.
 import { BaseMCPClient } from '../mcp/shared/types.js'
 
 // Satu papan ATS bawaan untuk satu perusahaan: slug = pengenal di URL ATS (mis. "gitlab" di boards.greenhouse.io/gitlab),
 // name = nama tampilan (opsional), source = asal data (opsional).
 export interface BoardEntry {
-  slug: string
-  name?: string
-  source?: string
+  slug: string  // slug papan (bagian URL papan perusahaan di ATS)
+  name?: string  // nama tampilan (opsional)
+  source?: string  // sumber catatan (opsional)
 }
 
 /**
@@ -95,30 +95,42 @@ function loadBoards(): Record<string, BoardEntry[]> {
   // import.meta.url = URL file ini; fileURLToPath mengubahnya menjadi path, dirname mengambil foldernya.
   // Pengganti `__dirname` di CommonJS / `base_path()` di Laravel.
   const here = dirname(fileURLToPath(import.meta.url))
+  // Daftar jalur kandidat berkas konfigurasi (urutan = prioritas).
   const candidates = [
-    process.env.JOB_BOARDS_CONFIG,
-    join(here, '..', 'config', 'job-boards.json'),
+    process.env.JOB_BOARDS_CONFIG,  // jalur dari env JOB_BOARDS_CONFIG (bila ada)
+    join(here, '..', 'config', 'job-boards.json'),  // config/job-boards.json relatif ke folder layanan
     join(here, '..', '..', 'config', 'job-boards.json'), // saat berjalan dari dist/services
-  ].filter(Boolean) as string[]
+  ].filter(Boolean) as string[]  // buang entri kosong
+  // Coba satu per satu.
   for (const p of candidates) {
+    // try: baca dan urai JSON.
     try {
+      // Baca berkas lalu urai JSON.
       const raw = JSON.parse(readFileSync(p, 'utf8'))
+      // Hasil: peta platform ke daftar papan.
       const out: Record<string, BoardEntry[]> = {}
       // Object.entries mengubah objek JSON jadi array pasangan [kunci, nilai]. `(v as any[])` = pernyataan tipe agar
       // .map dikenali; elemen string diubah ke bentuk objek { slug }, lalu `e?.slug` (optional chaining) membuang yang tak punya slug.
       for (const [k, v] of Object.entries(raw)) {
+        // Lewati kunci berawalan "_" (catatan) dan nilai yang bukan larik.
         if (k.startsWith('_') || !Array.isArray(v)) continue
+        // Elemen teks menjadi { slug }; objek dipakai apa adanya; buang yang tanpa slug.
         out[k] = (v as any[]).map((e) => (typeof e === 'string' ? { slug: e } : e)).filter((e) => e?.slug)
       }
+      // Berhasil dimuat: kembalikan.
       return out
-    } catch (err: any) {
+    } catch (err: any) {  // berkas tidak ada atau JSON rusak
+      // Hanya bila jalur berasal dari env: catat peringatan (kandidat lain dilewati diam-diam).
       if (p === process.env.JOB_BOARDS_CONFIG) {
+        // Peringatan dengan kode galat saja.
         console.warn(`[mcp-registry] gagal memuat JOB_BOARDS_CONFIG (${p}): ${String(err?.code ?? err?.message ?? 'error').slice(0, 120)}`)
       }
       /* coba kandidat berikutnya */
     }
   }
+  // Tak satu pun ditemukan: peringatan.
   console.warn('[mcp-registry] config/job-boards.json tidak ditemukan; daftar papan ATS kosong')
+  // Daftar papan kosong.
   return {}
 }
 
@@ -130,46 +142,50 @@ function loadBoards(): Record<string, BoardEntry[]> {
  */
 export class MCPRegistry {
   // Map = kamus kunci-nilai bawaan JavaScript. `private` = hanya boleh diakses dari dalam kelas ini.
-  private clients: Map<string, BaseMCPClient> = new Map()
+  private clients: Map<string, BaseMCPClient> = new Map()  // peta nama platform ke klien MCP
   // `readonly` = tidak boleh ditimpa setelah konstruktor selesai. Diisi sekali oleh loadBoards().
-  readonly boards: Record<string, BoardEntry[]>
+  readonly boards: Record<string, BoardEntry[]>  // daftar papan ATS per platform
 
   // Konstruktor mendaftarkan semua sumber. Urutan register() menentukan urutan di list() dan describe().
   constructor() {
     // ATS global (API publik per perusahaan)
     this.register('greenhouse', new GreenhouseMCPClient())
-    this.register('lever', new LeverMCPClient())
-    this.register('ashby', new AshbyMCPClient())
-    this.register('workable', new WorkableMCPClient())
-    this.register('smartrecruiters', new SmartRecruitersMCPClient())
+    this.register('lever', new LeverMCPClient())  // klien Lever
+    this.register('ashby', new AshbyMCPClient())  // klien Ashby
+    this.register('workable', new WorkableMCPClient())  // klien Workable
+    this.register('smartrecruiters', new SmartRecruitersMCPClient())  // klien SmartRecruiters
     // STATUS REQ-059: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/breezy-discovery.test.ts) | E2E BELUM
     this.register('breezy', new BreezyMCPClient())
     // Portal lowongan Indonesia (endpoint pencarian publik)
     this.register('jobstreet', new JobStreetMCPClient())
-    this.register('glints', new GlintsMCPClient())
-    this.register('kalibrr', new KalibrrMCPClient())
-    this.register('dealls', new DeallsMCPClient())
+    this.register('glints', new GlintsMCPClient())  // klien Glints
+    this.register('kalibrr', new KalibrrMCPClient())  // klien Kalibrr
+    this.register('dealls', new DeallsMCPClient())  // klien Dealls
     // Butuh sesi browser
     this.register('linkedin', new LinkedInMCPClient())
     // ATS terbuka lainnya (REQ-059): papan per perusahaan lewat feed publik, formulir tanpa login. Dipisah dari blok ATS di atas.
     // STATUS REQ-059: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/teamtailor-manatal-discovery.test.ts) | E2E BELUM
     this.register('teamtailor', new TeamtailorMCPClient())
-    this.register('manatal', new ManatalMCPClient())
+    this.register('manatal', new ManatalMCPClient())  // klien Manatal
+    // Muat daftar papan dari konfigurasi.
     this.boards = loadBoards()
   }
 
   /** Mendaftarkan (atau menimpa) klien dengan nama tertentu. Dipanggil di konstruktor; bisa juga dari tes. */
   register(name: string, client: BaseMCPClient) {
+    // Simpan klien di peta menurut nama.
     this.clients.set(name, client)
   }
 
   /** Mengembalikan klien menurut nama, atau undefined bila nama itu tidak terdaftar (dipakai aggregateJobs untuk menyaring platform tak dikenal). */
   get(name: string): BaseMCPClient | undefined {
+    // Ambil klien (undefined bila tidak ada).
     return this.clients.get(name)
   }
 
   /** Daftar nama semua sumber terdaftar, sesuai urutan pendaftaran. `Array.from(map.keys())` mengubah iterator kunci menjadi array. */
   list(): string[] {
+    // Daftar nama yang terdaftar.
     return Array.from(this.clients.keys())
   }
 
@@ -177,14 +193,17 @@ export class MCPRegistry {
   describe() {
     // Mengembalikan, untuk tiap sumber: nama, nama tampilan (jika klien tak punya, pakai nama), jenis (kind),
     // apakah wajib menyebut perusahaan (requiresCompany), dan slug papan bawaan. Tanda `!` setelah get() = "pasti ada".
+    // Untuk tiap platform terdaftar.
     return this.list().map((name) => {
+      // Ambil klien (pasti ada).
       const c = this.clients.get(name)!
+      // Ringkasan untuk antarmuka.
       return {
-        name,
-        displayName: c.displayName || name,
-        kind: c.kind,
-        requiresCompany: c.requiresCompany,
-        defaultBoards: (this.boards[name] ?? []).map((b) => b.slug),
+        name,  // nama platform
+        displayName: c.displayName || name,  // nama tampilan, atau nama platform bila kosong
+        kind: c.kind,  // jenis klien
+        requiresCompany: c.requiresCompany,  // butuh nama perusahaan atau tidak
+        defaultBoards: (this.boards[name] ?? []).map((b) => b.slug),  // slug papan bawaan
       }
     })
   }
@@ -192,6 +211,7 @@ export class MCPRegistry {
   /** Papan default untuk satu sumber ATS. */
   boardsFor(platform: string): BoardEntry[] {
     // `??` : bila tidak ada entri untuk platform itu (mis. portal Indonesia), kembalikan array kosong.
+    // Daftar papan platform, kosong bila tidak ada.
     return this.boards[platform] ?? []
   }
 }

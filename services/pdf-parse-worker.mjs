@@ -81,48 +81,68 @@ import { extractText, extractTextItems, getDocumentProxy } from 'unpdf'
  * Bila timeout terjadi di thread utama, `worker.terminate()` memutus proses CPU `pdf.js` secara nyata.
  */
 async function run() {
+  // Isi PDF yang dikirim dari thread utama.
   const bytes = workerData?.buffer
   // `?.` (optional chaining) = bila workerData undefined, hasilnya undefined, tidak melempar galat.
+  // Batas halaman (bawaan 25).
   const maxPages = Number(workerData?.maxPages) || 25
+  // Bukan Uint8Array: input tidak valid.
   if (!(bytes instanceof Uint8Array)) {
+    // Laporkan galat InvalidInput ke thread utama.
     parentPort?.postMessage({ ok: false, errorName: 'InvalidInput' })
+    // Keluar.
     return
   }
 
+  // Buka dokumen PDF.
   const pdf = await getDocumentProxy(new Uint8Array(bytes))
+  // try: bagian finally di bawah selalu membersihkan dokumen.
   try {
+    // Terlalu banyak halaman:
     if (pdf.numPages > maxPages) {
+      // laporkan pdf_too_long beserta jumlah halaman.
       parentPort?.postMessage({ ok: false, errorCode: 'pdf_too_long', numPages: pdf.numPages })
+      // Keluar.
       return
     }
 
     // itemsPerPage = larik halaman; tiap halaman = larik item { str, x, y, width, height, hasEOL }.
     let itemsPerPage = null
+    // try: ambil teks beserta posisi tiap item.
     try {
+      // Ekstrak item teks per halaman.
       const extracted = await extractTextItems(pdf)
+      // Ada item:
       if (Array.isArray(extracted?.items) && extracted.items.length > 0) {
+        // simpan.
         itemsPerPage = extracted.items
       }
-    } catch {
+    } catch {  // ekstraksi item gagal
       // Kegagalan di sini tidak fatal: jatuh ke extractText di bawah.
       itemsPerPage = null
     }
 
+    // Ada item berposisi:
     if (itemsPerPage) {
+      // kirim hasil item per halaman.
       parentPort?.postMessage({ ok: true, itemsPerPage })
+      // Keluar.
       return
     }
 
     // Cadangan: teks per halaman tanpa koordinat. `text` bisa berupa larik string (mergePages:false) atau string tunggal;
     // `String(text ?? '')` mengubah null/undefined menjadi string kosong.
     const { text } = await extractText(pdf, { mergePages: false })
+    // Pastikan berupa larik teks per halaman.
     const fallbackPages = Array.isArray(text) ? text : [String(text ?? '')]
+    // Kirim hasil cadangan.
     parentPort?.postMessage({ ok: true, fallbackPages })
-  } finally {
+  } finally {  // selalu jalan
     // finally selalu jalan, juga setelah `return` di atas, jadi memori dokumen selalu dilepas.
     try {
+      // Bebaskan memori dokumen.
       await pdf?.destroy?.()
-    } catch {
+    } catch {  // galat saat membebaskan diabaikan
       // Abaikan kegagalan pembersihan memori pdf.js
     }
   }
@@ -131,5 +151,6 @@ async function run() {
 // Titik masuk: worker langsung menjalankan run() begitu file dimuat. Galat tak tertangani (mis. PDF rusak)
 // diubah menjadi pesan { ok:false, errorName } supaya thread utama tahu dan tidak menunggu sampai timeout.
 run().catch((err) => {
+  // Galat tak terduga: laporkan nama galat saja.
   parentPort?.postMessage({ ok: false, errorName: err?.name ?? 'Error' })
 })

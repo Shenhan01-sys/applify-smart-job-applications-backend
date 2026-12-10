@@ -1,46 +1,56 @@
-version: '3.8'
+version: '3.8'  # Versi format berkas Compose
 
 # Susunan lama untuk satu mesin (EC2). Untuk Railway pakai Dockerfile langsung, tanpa berkas ini.
 # Pemroses antrean (worker) BUKAN bagian dari image backend: kodenya ada di ../worker dengan Dockerfile sendiri
 # (`node dist/worker.js`). Backend hanya memasukkan pekerjaan ke tabel automation_queue.
 # Redis tidak dipakai lagi (queue memakai database), jadi tidak ada layanan Redis di sini.
 
+# services: daftar kontainer yang dijalankan.
 services:
-  api:
+  api:  # Layanan api: backend Applify
+    # Cara membangun image.
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: .  # Konteks build: folder ini
+      dockerfile: Dockerfile  # Memakai Dockerfile di folder ini
+    # Pemetaan port host:kontainer.
     ports:
-      - "4000:4000"
+      - "4000:4000"  # Port 4000 host diteruskan ke port 4000 kontainer
+    # Variabel lingkungan kontainer; ${NAMA} diambil dari env mesin atau berkas .env di samping compose.
     environment:
-      - NODE_ENV=production
-      - PORT=4000
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
-      - SESSION_ENCRYPTION_KEY=${SESSION_ENCRYPTION_KEY}
-      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
-      - FRONTEND_URL=${FRONTEND_URL}
-      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY}
-      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY}
-      - LANGFUSE_BASE_URL=${LANGFUSE_BASE_URL}
-    restart: unless-stopped
+      - NODE_ENV=production  # Mode produksi (log JSON)
+      - PORT=4000  # Port yang didengarkan server
+      - SUPABASE_URL=${SUPABASE_URL}  # URL proyek Supabase
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}  # Kunci service role Supabase (rahasia)
+      - SESSION_ENCRYPTION_KEY=${SESSION_ENCRYPTION_KEY}  # Kunci enkripsi sesi platform
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}  # Kunci API OpenRouter
+      - FRONTEND_URL=${FRONTEND_URL}  # Daftar origin frontend yang diizinkan CORS
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY}  # Kunci publik Langfuse
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY}  # Kunci rahasia Langfuse
+      - LANGFUSE_BASE_URL=${LANGFUSE_BASE_URL}  # Alamat server Langfuse
+    restart: unless-stopped  # Nyalakan ulang otomatis kecuali dihentikan manual
+    # Jaringan yang dipakai layanan ini.
     networks:
-      - applify-network
+      - applify-network  # Jaringan applify-network
 
-  nginx:
-    image: nginx:alpine
+  nginx:  # Layanan nginx: reverse proxy HTTPS di depan api
+    image: nginx:alpine  # Image resmi nginx versi Alpine
+    # Port yang dibuka ke luar.
     ports:
-      - "80:80"
-      - "443:443"
+      - "80:80"  # HTTP
+      - "443:443"  # HTTPS
+    # Berkas yang dipasang ke kontainer tanpa disalin.
     volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./ssl:/etc/nginx/ssl:ro
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro  # Konfigurasi nginx.conf (hanya-baca)
+      - ./ssl:/etc/nginx/ssl:ro  # Folder sertifikat TLS ./ssl (hanya-baca)
+    # Nginx dijalankan sesudah layanan api.
     depends_on:
-      - api
-    restart: unless-stopped
+      - api  # Layanan api
+    restart: unless-stopped  # Nyalakan ulang otomatis kecuali dihentikan manual
+    # Jaringan yang dipakai layanan ini.
     networks:
-      - applify-network
+      - applify-network  # Jaringan yang sama dengan api, supaya api:4000 bisa dijangkau
 
+# networks: daftar jaringan yang dibuat.
 networks:
-  applify-network:
-    driver: bridge
+  applify-network:  # Nama jaringan
+    driver: bridge  # Driver bridge: jaringan lokal antarkontainer pada satu mesin

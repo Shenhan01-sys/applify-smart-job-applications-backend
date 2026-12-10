@@ -55,7 +55,7 @@
 
 /** Minimal shape of the Supabase client used here (a fake is passed in tests). */
 export interface RateLimitDb {
-  from(table: string): any
+  from(table: string): any  // nama tabel diberikan, hasilnya query builder (tiruan tes boleh)
 }
 
 /**
@@ -87,19 +87,19 @@ export function startOfUtcDay(now: Date = new Date()): Date {
 // Konfigurasi batas satu platform. `maxRequestsPerDay` ada di data tetapi TIDAK dipakai oleh metode mana pun
 // (hanya `maxRequestsPerHour` yang dibaca); batas harian per platform praktis belum ditegakkan.
 interface RateLimitConfig {
-  platform: string
-  maxRequestsPerHour: number
-  maxRequestsPerDay: number
+  platform: string  // nama platform
+  maxRequestsPerHour: number  // batas permintaan per jam (satu-satunya yang ditegakkan)
+  maxRequestsPerDay: number  // batas per hari (tersimpan tetapi belum dipakai)
 }
 
 // Tipe ini dideklarasikan tetapi tidak dipakai di file ini (kode mati; metode checkUserQuota mengembalikan
 // objek bentuk sendiri tanpa memakai tipe ini).
 interface UserQuota {
-  userId: string
-  tier: 'free' | 'pro'
-  dailyAppliesUsed: number
-  dailyAppliesLimit: number
-  resetsAt: Date
+  userId: string  // id pengguna
+  tier: 'free' | 'pro'  // paket langganan
+  dailyAppliesUsed: number  // jumlah lamaran terpakai hari ini
+  dailyAppliesLimit: number  // batas harian
+  resetsAt: Date  // waktu reset
 }
 
 export class RateLimitService {
@@ -107,7 +107,7 @@ export class RateLimitService {
    * `client` is only passed in tests; otherwise the server's Supabase client is loaded on first use.
    * `private readonly client?: RateLimitDb` = parameter properti: otomatis jadi `this.client`, boleh kosong.
    */
-  constructor(private readonly client?: RateLimitDb) {}
+  constructor(private readonly client?: RateLimitDb) {}  // klien database (opsional; bila kosong dipakai klien Supabase aplikasi)
 
   /**
    * Ambil klien DB. Tanpa klien suntikan, `import()` dinamis memuat api/index.ts (yang membuat klien Supabase)
@@ -115,6 +115,7 @@ export class RateLimitService {
    * menyalakan server.
    */
   private async db(): Promise<RateLimitDb> {
+    // Pakai klien suntikan; bila tidak ada, muat klien Supabase aplikasi lewat impor dinamis supaya modul ini tidak langsung memuat server.
     return this.client ?? ((await import('../api/index.js')).supabase as unknown as RateLimitDb)
   }
 
@@ -124,18 +125,18 @@ export class RateLimitService {
   // dst.) 100/jam. Alasan tiap angka persisnya tidak tercatat di kode; pengelompokan di atas hanya pengamatan dari data.
   // Kalau diubah: mengubah angka langsung mengubah kapan POST /api/approvals/:id/approve ditolak (platform penuh).
   private platformLimits: Map<string, RateLimitConfig> = new Map([
-    ['linkedin', { platform: 'linkedin', maxRequestsPerHour: 30, maxRequestsPerDay: 100 }],
-    ['greenhouse', { platform: 'greenhouse', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
-    ['lever', { platform: 'lever', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
-    ['ashby', { platform: 'ashby', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
-    ['workable', { platform: 'workable', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
-    ['breezy', { platform: 'breezy', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
-    ['jobstreet', { platform: 'jobstreet', maxRequestsPerHour: 20, maxRequestsPerDay: 50 }],
-    ['kalibrr', { platform: 'kalibrr', maxRequestsPerHour: 20, maxRequestsPerDay: 50 }],
-    ['glints', { platform: 'glints', maxRequestsPerHour: 20, maxRequestsPerDay: 50 }],
-    ['smartrecruiters', { platform: 'smartrecruiters', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
-    ['teamtailor', { platform: 'teamtailor', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
-    ['manatal', { platform: 'manatal', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],
+    ['linkedin', { platform: 'linkedin', maxRequestsPerHour: 30, maxRequestsPerDay: 100 }],  // LinkedIn: paling ketat, 30 per jam
+    ['greenhouse', { platform: 'greenhouse', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],  // Greenhouse (sistem pelacak pelamar): 100 per jam
+    ['lever', { platform: 'lever', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],  // Lever (sistem pelacak pelamar): 100 per jam
+    ['ashby', { platform: 'ashby', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],  // Ashby (sistem pelacak pelamar): 100 per jam
+    ['workable', { platform: 'workable', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],  // Workable (sistem pelacak pelamar): 100 per jam
+    ['breezy', { platform: 'breezy', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],  // Breezy (sistem pelacak pelamar): 100 per jam
+    ['jobstreet', { platform: 'jobstreet', maxRequestsPerHour: 20, maxRequestsPerDay: 50 }],  // JobStreet: 20 per jam
+    ['kalibrr', { platform: 'kalibrr', maxRequestsPerHour: 20, maxRequestsPerDay: 50 }],  // Kalibrr: 20 per jam
+    ['glints', { platform: 'glints', maxRequestsPerHour: 20, maxRequestsPerDay: 50 }],  // Glints: 20 per jam
+    ['smartrecruiters', { platform: 'smartrecruiters', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],  // SmartRecruiters (sistem pelacak pelamar): 100 per jam
+    ['teamtailor', { platform: 'teamtailor', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],  // Teamtailor (sistem pelacak pelamar): 100 per jam
+    ['manatal', { platform: 'manatal', maxRequestsPerHour: 100, maxRequestsPerDay: 500 }],  // Manatal (sistem pelacak pelamar): 100 per jam
   ])
 
   /**
@@ -159,39 +160,50 @@ export class RateLimitService {
    * Kalau diubah: mengganti `used < max` menjadi `<=` mengizinkan satu permintaan ekstra per jam.
    */
   async checkPlatformLimit(platform: string, userId: string): Promise<{
-    allowed: boolean
-    remaining: number
-    resetAt: Date
+    allowed: boolean  // apakah lamaran ke platform ini masih diizinkan
+    remaining: number  // sisa jatah dalam jam ini
+    resetAt: Date  // kapan jatah dihitung ulang
   }> {
+    // Cari batas platform ini.
     const config = this.platformLimits.get(platform)
+    // Platform tidak terdaftar: tidak dibatasi.
     if (!config) {
+      // Boleh; sisa 999 sebagai penanda "tak terbatas", reset satu jam lagi (3600000 ms).
       return { allowed: true, remaining: 999, resetAt: new Date(Date.now() + 3600000) }
     }
 
     // Count requests in last hour from application_logs
     const supabase = await this.db()
+    // Batas awal jendela: satu jam yang lalu.
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+    // Hitung baris log pengguna ini di platform ini dalam satu jam terakhir. SQL padanan: SELECT count(*) FROM application_logs WHERE user_id = :user AND platform = :platform AND created_at >= :satu_jam_lalu.
     const { count, error } = await supabase
-      .from('application_logs')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', userId)
-      .eq('platform', platform)
-      .gte('created_at', oneHourAgo)
+      .from('application_logs')  // tabel log lamaran
+      .select('*', { count: 'exact', head: true })  // hanya hitung (count exact), tanpa mengambil baris
+      .eq('user_id', userId)  // milik pengguna ini
+      .eq('platform', platform)  // platform ini
+      .gte('created_at', oneHourAgo)  // sejak satu jam lalu
 
+    // Galat database saat menghitung.
     if (error) {
       // Gagal tertutup (47.6 F-09): galat DB tidak boleh meloloskan batas platform tanpa batas.
       console.error('Rate limit check failed:', String((error as any)?.code ?? 'db_error'))
+      // Lempar galat: pemanggil menolak lamaran (gagal tertutup).
       throw new Error('rate_limit_check_failed')
     }
 
+    // Jumlah terpakai (0 bila null).
     const used = count || 0
+    // Sisa jatah = batas dikurangi terpakai, tidak di bawah 0.
     const remaining = Math.max(0, config.maxRequestsPerHour - used)
+    // Jendela satu jam: reset satu jam dari sekarang.
     const resetAt = new Date(Date.now() + 60 * 60 * 1000)
 
+    // Kembalikan hasil.
     return {
-      allowed: used < config.maxRequestsPerHour,
-      remaining,
-      resetAt,
+      allowed: used < config.maxRequestsPerHour,  // boleh selama terpakai masih di bawah batas per jam
+      remaining,  // sisa jatah
+      resetAt,  // waktu reset
     }
   }
 
@@ -216,55 +228,67 @@ export class RateLimitService {
    *             worker harus diubah sama persis.
    */
   async checkUserQuota(userId: string, now: Date = new Date()): Promise<{
-    allowed: boolean
-    remaining: number
-    used: number
-    limit: number
-    tier: 'free' | 'pro'
-    resetsAt: Date
+    allowed: boolean  // boleh atau tidak
+    remaining: number  // sisa jatah hari ini
+    used: number  // jumlah terpakai
+    limit: number  // batas harian
+    tier: 'free' | 'pro'  // paket langganan
+    resetsAt: Date  // waktu reset (awal hari UTC berikutnya)
   }> {
+    // Ambil klien database.
     const supabase = await this.db()
     // Tier lives in subscriptions.ai_model_tier (schema.sql); the old code read a non-existent `tier`
     // column, got an error it ignored, and so treated every user as free.
     const { data: subscription, error: subError } = await supabase
-      .from('subscriptions')
-      .select('ai_model_tier')
-      .eq('user_id', userId)
-      .maybeSingle()
+      .from('subscriptions')  // tabel langganan
+      .select('ai_model_tier')  // kolom paket model AI
+      .eq('user_id', userId)  // milik pengguna
+      .maybeSingle()  // nol atau satu baris
+    // Galat database saat membaca paket.
     if (subError) {
+      // Catat hanya kode galat.
       console.error('Quota tier lookup failed:', String((subError as any)?.code ?? 'db_error'))
+      // Lempar galat (gagal tertutup).
       throw new Error('quota_check_failed')
     }
 
+    // Paket 'pro' bila ai_model_tier = 'pro'; selain itu free (termasuk pengguna tanpa baris langganan).
     const tier: 'free' | 'pro' = subscription?.ai_model_tier === 'pro' ? 'pro' : 'free'
+    // Batas harian menurut paket (free 10, pro 20).
     const dailyLimit = DAILY_APPLY_LIMIT[tier]
+    // Awal hari UTC.
     const startOfDay = startOfUtcDay(now)
+    // Reset di awal hari UTC berikutnya (tambah 24 jam).
     const resetsAt = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000)
 
     // Same rows the worker counts: real submissions only (action 'apply'/'email_apply', status 'success').
     // This used to count action 'submit', which nothing writes, so the quota always showed unused.
     const { count, error } = await supabase
-      .from('application_logs')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', userId)
-      .in('action', [...COUNTED_ACTIONS])
-      .eq('status', 'success')
-      .gte('created_at', startOfDay.toISOString())
+      .from('application_logs')  // tabel log lamaran
+      .select('*', { count: 'exact', head: true })  // hanya hitung, tanpa baris
+      .eq('user_id', userId)  // milik pengguna
+      .in('action', [...COUNTED_ACTIONS])  // aksi apply atau email_apply
+      .eq('status', 'success')  // hanya yang berhasil
+      .gte('created_at', startOfDay.toISOString())  // sejak awal hari UTC
 
+    // Galat database saat menghitung.
     if (error) {
       // Gagal tertutup (47.6 F-09): galat DB tidak boleh melaporkan kuota masih terbuka.
       console.error('Quota check failed:', String((error as any)?.code ?? 'db_error'))
+      // Lempar galat (gagal tertutup).
       throw new Error('quota_check_failed')
     }
 
+    // Jumlah terpakai (0 bila null).
     const used = count || 0
+    // Kembalikan ringkasan kuota.
     return {
-      allowed: used < dailyLimit,
-      remaining: Math.max(0, dailyLimit - used),
-      used,
-      limit: dailyLimit,
-      tier,
-      resetsAt,
+      allowed: used < dailyLimit,  // boleh selama terpakai di bawah batas
+      remaining: Math.max(0, dailyLimit - used),  // sisa jatah
+      used,  // terpakai
+      limit: dailyLimit,  // batas harian
+      tier,  // paket
+      resetsAt,  // waktu reset
     }
   }
 
@@ -277,12 +301,14 @@ export class RateLimitService {
    * dipanggil dari tes, tidak dari rute atau layanan produksi (kemungkinan sisa rancangan awal).
    */
   async recordRequest(userId: string, platform: string, action: string) {
+    // Ambil klien database.
     const supabase = await this.db()
+    // INSERT satu baris ke application_logs (pengguna, aksi, platform, status success) sebagai pencatat permintaan.
     await supabase.from('application_logs').insert({
-      user_id: userId,
-      action,
-      platform,
-      status: 'success',
+      user_id: userId,  // pemilik
+      action,  // jenis aksi
+      platform,  // platform
+      status: 'success',  // berhasil
     })
   }
 
@@ -300,36 +326,41 @@ export class RateLimitService {
    * Efek samping: hanya membaca (satu kueri COUNT per platform; saat ini 12 platform).
    */
   async getRateLimitStatus(userId: string): Promise<Array<{
-    platform: string
-    limit: number
-    used: number
-    remaining: number
-    resetAt: Date
+    platform: string  // platform
+    limit: number  // batas per jam
+    used: number  // terpakai dalam satu jam terakhir
+    remaining: number  // sisa jatah
+    resetAt: Date  // waktu reset
   }>> {
     // One count per platform, run in parallel. Run one after another, the nine round trips made this the
     // slowest authenticated route in E2E (median 1.55 s, p95 2.35 s).
     const supabase = await this.db()
+    // Awal jendela satu jam.
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+    // Satu hitungan per platform, dijalankan paralel.
     const counted = await Promise.all(
-      [...this.platformLimits].map(async ([platform, config]) => {
+      [...this.platformLimits].map(async ([platform, config]) => {  // satu entri per platform terdaftar
+        // Hitung baris log pengguna di platform ini sejak satu jam lalu.
         const { count, error } = await supabase
-          .from('application_logs')
-          .select('*', { count: 'exact', head: true })
-          .eq('user_id', userId)
-          .eq('platform', platform)
-          .gte('created_at', oneHourAgo)
+          .from('application_logs')  // tabel log lamaran
+          .select('*', { count: 'exact', head: true })  // hanya hitung, tanpa baris
+          .eq('user_id', userId)  // milik pengguna
+          .eq('platform', platform)  // platform ini
+          .gte('created_at', oneHourAgo)  // sejak satu jam lalu
+        // Kembalikan hasil per platform (galat disaring di bawah).
         return { platform, config, count, error }
       })
     )
 
+    // Susun hasil: buang platform yang hitungannya gagal.
     return counted
-      .filter((c) => !c.error)
-      .map(({ platform, config, count }) => ({
-        platform,
-        limit: config.maxRequestsPerHour,
-        used: count || 0,
-        remaining: Math.max(0, config.maxRequestsPerHour - (count || 0)),
-        resetAt: new Date(Date.now() + 60 * 60 * 1000),
+      .filter((c) => !c.error)  // buang yang galat
+      .map(({ platform, config, count }) => ({  // bentuk tiap entri
+        platform,  // nama platform
+        limit: config.maxRequestsPerHour,  // batas per jam
+        used: count || 0,  // terpakai (0 bila null)
+        remaining: Math.max(0, config.maxRequestsPerHour - (count || 0)),  // sisa jatah
+        resetAt: new Date(Date.now() + 60 * 60 * 1000),  // reset satu jam lagi
       }))
   }
 }

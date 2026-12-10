@@ -55,7 +55,7 @@ import { LinkedInMCPClient } from '../mcp/linkedin/index.js'
 // decryptSession = buka string "v2:..." menjadi objek sesi. SessionDecryptError = galat bila tidak bisa dibuka.
 import { SessionDecryptError, decryptSession } from './session-crypto.js'
 
-export class SessionManagerService {
+export class SessionManagerService {  // layanan pengelola sesi login portal pengguna (disimpan terenkripsi)
   // CATATAN: properti ini dibuat tetapi tidak dibaca di mana pun di file ini (kemungkinan sisa dari rencana
   // membuka browser sungguhan; dugaan, tidak tercatat). Konstruktor LinkedInMCPClient ringan (hanya mengisi
   // nama dan opsi, tidak membuka browser), jadi tidak berbahaya, hanya tidak terpakai.
@@ -75,7 +75,7 @@ export class SessionManagerService {
    * dan ambil ekspor `supabase`. `as unknown as {...}` = pengecoran tipe dua tahap agar TypeScript menerima.
    */
   private async db(): Promise<{ from(table: string): any }> {
-    return this.client ?? ((await import('../api/index.js')).supabase as unknown as { from(table: string): any })
+    return this.client ?? ((await import('../api/index.js')).supabase as unknown as { from(table: string): any })  // klien yang disuntikkan bila ada; kalau tidak, ambil klien Supabase bawaan dari modul api (diimpor saat dibutuhkan)
   }
 
   /**
@@ -92,34 +92,40 @@ export class SessionManagerService {
    *             pengecekan `is_active` membuat sesi yang dinonaktifkan tetap dianggap valid.
    */
   async checkSession(userId: string, platform: string): Promise<{
-    hasSession: boolean
-    isValid: boolean
-    expiresAt?: string
-    lastUsed?: string
-  }> {
+    hasSession: boolean  // sudah punya sesi
+    isValid: boolean  // sesi masih berlaku
+    expiresAt?: string  // waktu kedaluwarsa
+    lastUsed?: string  // terakhir dipakai
+  }> {  // hasil: status sesi berlaku atau tidak
+    // Ambil klien database.
     const supabase = await this.db()
     // Rantai query-builder Supabase: from(tabel).select(kolom).eq(kolom, nilai) = WHERE kolom = nilai.
     const { data, error } = await supabase
-      .from('platform_sessions')
-      .select('*')
-      .eq('user_id', userId)
-      .eq('platform', platform)
-      .single()
+      .from('platform_sessions')  // tabel sesi platform
+      .select('*')  // semua kolom
+      .eq('user_id', userId)  // milik pengguna
+      .eq('platform', platform)  // untuk platform ini
+      .single()  // tepat satu baris (galat bila tidak ada)
 
+    // Tidak ada baris atau ada galat: tidak punya sesi.
     if (error || !data) {
+      // Kembalikan tidak ada sesi dan tidak valid.
       return { hasSession: false, isValid: false }
     }
 
+    // Waktu sekarang.
     const now = new Date()
     // `expires_at` kosong (null) berarti tidak kedaluwarsa.
     const expiresAt = data.expires_at ? new Date(data.expires_at) : null
+    // Valid bila aktif dan belum kedaluwarsa (atau tanpa batas).
     const isValid = data.is_active && (!expiresAt || expiresAt > now)
 
+    // Kembalikan status sesi.
     return {
-      hasSession: true,
-      isValid,
-      expiresAt: data.expires_at,
-      lastUsed: data.last_used_at,
+      hasSession: true,  // ada baris sesi
+      isValid,  // valid atau tidak
+      expiresAt: data.expires_at,  // waktu kedaluwarsa
+      lastUsed: data.last_used_at,  // terakhir dipakai
     }
   }
 
@@ -139,25 +145,35 @@ export class SessionManagerService {
    *             "tidak ada sesi".
    */
   async getLinkedInSession(userId: string): Promise<any> {
+    // Ambil klien database.
     const supabase = await this.db()
+    // Ambil kolom session_data milik pengguna untuk LinkedIn.
     const { data, error } = await supabase
-      .from('platform_sessions')
-      .select('session_data')
-      .eq('user_id', userId)
-      .eq('platform', 'linkedin')
-      .single()
+      .from('platform_sessions')  // tabel sesi platform
+      .select('session_data')  // kolom sesi terenkripsi
+      .eq('user_id', userId)  // milik pengguna
+      .eq('platform', 'linkedin')  // LinkedIn
+      .single()  // tepat satu baris
 
+    // Tidak ada baris atau ada galat: tidak ada sesi.
     if (error || !data) {
+      // Kembalikan null.
       return null
     }
 
+    // try: dekripsi bisa gagal bila kunci berubah atau data rusak.
     try {
+      // Buka enkripsi "v2:..." menjadi objek sesi.
       return decryptSession(data.session_data?.encrypted)
-    } catch (err) {
+    } catch (err) {  // gagal mendekripsi
+      // Galat dekripsi yang dikenal: sesi tak terbaca dengan kunci sekarang.
       if (err instanceof SessionDecryptError) {
+        // Catat pesan galat (tidak memuat isi sesi).
         console.error('LinkedIn session cannot be decrypted with the current key:', err.message)
+        // Kembalikan null (sesi dianggap tidak ada).
         return null
       }
+      // Galat lain: lempar ke pemanggil.
       throw err
     }
   }
@@ -176,14 +192,17 @@ export class SessionManagerService {
    * Kalau diubah: mengganti dengan uji browser sungguhan membuat `verify` bisa benar-benar mendeteksi sesi basi.
    */
   async verifyLinkedInSession(sessionData: any): Promise<boolean> {
+    // try: pemeriksaan bisa melempar galat.
     try {
       // Initialize browser with session
       const client = new LinkedInMCPClient()
       // This would need to be implemented with actual browser context
       // For now, return based on the decrypted session holding the LinkedIn login cookie
       return !!sessionData?.cookies?.li_at
-    } catch (error) {
+    } catch (error) {  // galat saat memeriksa
+      // Catat hanya 120 karakter pertama pesan.
       console.error('Session verification failed:', String((error as any)?.message ?? error).slice(0, 120))
+      // Anggap sesi tidak valid.
       return false
     }
   }
@@ -197,7 +216,9 @@ export class SessionManagerService {
    * Kalau diubah: menambah platform = menambah satu kunci di objek `instructions`.
    */
   getLoginInstructions(platform: string): string {
+    // Peta nama platform ke teks petunjuk.
     const instructions: Record<string, string> = {
+      // Petunjuk LinkedIn (daftar langkah dalam bahasa Inggris).
       linkedin: `To enable LinkedIn automation:
 1. Open Chrome browser
 2. Login to LinkedIn with your credentials
@@ -206,6 +227,7 @@ export class SessionManagerService {
 5. Paste the exported session data in the field below
 
 Alternatively, our team can help setup persistent browser profiles.`,
+      // Petunjuk JobStreet.
       jobstreet: `To enable JobStreet automation:
 1. Login to JobStreet Indonesia (jobstreet.co.id)
 2. Keep browser session active
@@ -213,6 +235,7 @@ Alternatively, our team can help setup persistent browser profiles.`,
 4. Paste below for automation use`,
     }
 
+    // Platform tak dikenal: petunjuk umum.
     return instructions[platform] || `Login to ${platform} and export session cookies.`
   }
 
@@ -228,18 +251,24 @@ Alternatively, our team can help setup persistent browser profiles.`,
    *             tidak dipanggil dari mana pun selain definisinya (dead code).
    */
   async cleanupExpiredSessions(): Promise<number> {
+    // Ambil klien database.
     const supabase = await this.db()
+    // Hapus sesi yang sudah kedaluwarsa. SQL padanan: DELETE FROM platform_sessions WHERE expires_at < now() AND expires_at IS NOT NULL.
     const { data, error } = await supabase
-      .from('platform_sessions')
-      .delete()
-      .lt('expires_at', new Date().toISOString())
-      .neq('expires_at', null)
+      .from('platform_sessions')  // tabel sesi platform
+      .delete()  // hapus
+      .lt('expires_at', new Date().toISOString())  // yang batasnya sudah lewat
+      .neq('expires_at', null)  // abaikan yang tanpa batas
 
+    // Galat database.
     if (error) {
+      // Catat hanya kode galat.
       console.error('Failed to cleanup sessions:', String((error as any)?.code ?? (error as any)?.message ?? 'db_error').slice(0, 120))
+      // Kembalikan 0.
       return 0
     }
 
+    // Jumlah baris yang dihapus (0 bila tak ada).
     return (data as any[])?.length || 0
   }
 }

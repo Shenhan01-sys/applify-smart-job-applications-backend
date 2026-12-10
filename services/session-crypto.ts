@@ -118,10 +118,11 @@ const PLACEHOLDER_PATTERNS = [/change[-_ ]?me/i, /your[-_ ](\d+[-_ ])?(char|secr
  * `extends Error` = kelas galat khusus (padanan class exception kustom di PHP/Laravel).
  */
 export class SessionKeyConfigError extends Error {
-  readonly code = 'session_encryption_not_configured'
+  readonly code = 'session_encryption_not_configured'  // kode galat tetap, dipakai pemanggil untuk membedakan jenis masalah
+  // Konstruktor: menerima pesan galat.
   constructor(message: string) {
-    super(message)
-    this.name = 'SessionKeyConfigError'
+    super(message)  // teruskan pesan ke class Error bawaan
+    this.name = 'SessionKeyConfigError'  // nama galat = nama class, supaya log mudah dibaca
   }
 }
 
@@ -131,10 +132,11 @@ export class SessionKeyConfigError extends Error {
  * mengimpor ulang sesinya.
  */
 export class SessionDecryptError extends Error {
-  readonly code = 'session_undecryptable'
+  readonly code = 'session_undecryptable'  // kode galat tetap untuk sesi yang tidak bisa didekripsi
+  // Konstruktor: menerima pesan galat.
   constructor(message: string) {
-    super(message)
-    this.name = 'SessionDecryptError'
+    super(message)  // teruskan pesan ke class Error bawaan
+    this.name = 'SessionDecryptError'  // nama galat = nama class
   }
 }
 
@@ -161,14 +163,21 @@ const HOWTO = 'Buat kunci acak dengan `openssl rand -base64 32`, isi SESSION_ENC
  * Kalau diubah: bila dihapus, server menerima kunci kosong/pendek dan sesi dienkripsi dengan rahasia lemah.
  */
 export function sessionKeyProblem(env: Env = process.env): string | null {
+  // Ambil nilai kunci dari env lalu buang spasi pinggir; undefined menjadi teks kosong lewat `??`.
   const key = (env[SESSION_KEY_ENV] ?? '').trim()
+  // Kosong: kunci belum diisi; kembalikan pesan masalah (fungsi ini tidak melempar, pemanggil yang memutuskan).
   if (!key) return `${SESSION_KEY_ENV} belum diisi. Sesi platform tidak disimpan atau dibaca tanpa kunci. ${HOWTO}`
+  // Terlalu pendek (di bawah MIN_SESSION_KEY_LENGTH, yaitu 32 karakter): kunci lemah mudah ditebak, tolak.
   if (key.length < MIN_SESSION_KEY_LENGTH) {
+    // Pesan masalah untuk kunci yang terlalu pendek.
     return `${SESSION_KEY_ENV} kurang dari ${MIN_SESSION_KEY_LENGTH} karakter. Sesi platform tidak disimpan atau dibaca dengan kunci sependek itu. ${HOWTO}`
   }
+  // Kunci sama dengan nilai contoh dari .env.example (yang terbuka di kode publik): tolak.
   if (PLACEHOLDER_PATTERNS.some((p) => p.test(key))) {
+    // Pesan masalah untuk nilai contoh.
     return `${SESSION_KEY_ENV} masih berisi nilai contoh dari .env.example, yang tertulis di kode publik. Sesi platform tidak disimpan atau dibaca dengan kunci itu. ${HOWTO}`
   }
+  // Lolos semua pemeriksaan: tidak ada masalah (null).
   return null
 }
 
@@ -180,8 +189,11 @@ export function sessionKeyProblem(env: Env = process.env): string | null {
  * Catatan   : `(env[...] as string)` = pengecoran tipe; aman karena sessionKeyProblem sudah memastikan nilai ada.
  */
 export function requireSessionKey(env: Env = process.env): string {
+  // Cek dulu apakah kunci bermasalah.
   const problem = sessionKeyProblem(env)
+  // Ada masalah: lempar SessionKeyConfigError agar penyimpanan atau pembacaan sesi berhenti dengan pesan jelas.
   if (problem) throw new SessionKeyConfigError(problem)
+  // Aman: kembalikan kunci yang sudah dibersihkan dari spasi pinggir. `as string` meyakinkan TypeScript bahwa nilainya pasti ada (sudah dipastikan oleh pemeriksaan di atas).
   return (env[SESSION_KEY_ENV] as string).trim()
 }
 
@@ -195,6 +207,7 @@ export function requireSessionKey(env: Env = process.env): string {
  * Kalau diubah: mengganti label (salt/info) membuat semua sesi lama tidak bisa dibuka (kunci turunan berbeda).
  */
 function aesKey(secret: string): Buffer {
+  // HKDF-SHA256 menurunkan kunci AES 32 byte (256 bit) dari rahasia: garam dan info berupa teks tetap khusus aplikasi ini; hasilnya dibungkus Buffer supaya bisa dipakai crypto.
   return Buffer.from(
     crypto.hkdfSync('sha256', Buffer.from(secret, 'utf8'), Buffer.from('applify/platform-sessions/salt'), Buffer.from('applify/platform-sessions/aes-256-gcm/v2'), 32),
   )
@@ -217,12 +230,19 @@ function aesKey(secret: string): Buffer {
  *             mengubah salah satu saja membuat sesi tersimpan tidak bisa dibaca.
  */
 export function encryptSession(data: unknown, env: Env = process.env): string {
+  // Ambil kunci yang sah (lempar galat bila bermasalah).
   const secret = requireSessionKey(env)
+  // Ubah data sesi (cookie dan sejenisnya) menjadi teks JSON.
   const plain = JSON.stringify(data)
+  // JSON.stringify memberi undefined untuk nilai yang tak bisa diserialisasi (fungsi, undefined): tolak dengan TypeError.
   if (plain === undefined) throw new TypeError('session data must be JSON-serialisable')
+  // IV 12 byte acak baru tiap enkripsi.
   const iv = crypto.randomBytes(12)
+  // Sandi AES-256-GCM dengan kunci turunan HKDF.
   const cipher = crypto.createCipheriv('aes-256-gcm', aesKey(secret), iv)
+  // Enkripsi teks JSON menjadi ciphertext.
   const enc = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
+  // Hasil: awalan "v2:" + base64(IV + tag 16 byte + ciphertext).
   return V2_PREFIX + Buffer.concat([iv, cipher.getAuthTag(), enc]).toString('base64')
 }
 
@@ -243,20 +263,31 @@ export function encryptSession(data: unknown, env: Env = process.env): string {
  * Kalau diubah: bila `catch` dihapus, galat kriptografi mentah (yang bisa membocorkan detail) naik ke rute.
  */
 export function decryptSession(stored: unknown, env: Env = process.env): any {
+  // Kunci wajib ada (lempar galat konfigurasi bila tidak).
   const secret = requireSessionKey(env)
+  // Nilai tersimpan harus teks tidak kosong; selain itu sesi dianggap kosong atau rusak.
   if (typeof stored !== 'string' || !stored) throw new SessionDecryptError('Sesi tersimpan kosong atau rusak. Impor ulang sesi.')
+  // try: galat apa pun di bawah diubah menjadi SessionDecryptError di catch.
   try {
+    // Berawalan "v2:": format baru (AES-GCM).
     if (stored.startsWith(V2_PREFIX)) {
+      // Buang awalan lalu ubah base64 menjadi byte.
       const buf = Buffer.from(stored.slice(V2_PREFIX.length), 'base64')
+      // Minimal 12 (IV) + 16 (tag) + 1 byte ciphertext; kurang dari itu pasti rusak.
       if (buf.length < 12 + 16 + 1) throw new Error('too short')
+      // Siapkan dekripsi dengan IV = 12 byte pertama.
       const decipher = crypto.createDecipheriv('aes-256-gcm', aesKey(secret), buf.subarray(0, 12))
+      // Tag autentikasi = byte ke-12 sampai 27.
       decipher.setAuthTag(buf.subarray(12, 28))
+      // Dekripsi sisanya (byte ke-28 dan seterusnya), verifikasi tag lewat final(), ubah ke teks, urai JSON, kembalikan.
       return JSON.parse(Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString('utf8'))
     }
     // Format lama (CryptoJS). Hanya dengan kunci yang sedang dikonfigurasi; tidak ada kunci bawaan.
     const text = CryptoJS.AES.decrypt(stored, secret).toString(CryptoJS.enc.Utf8)
+    // Hasil dekripsi format lama diurai sebagai JSON. Salah kunci menghasilkan teks kosong atau sampah, sehingga JSON.parse melempar galat.
     return JSON.parse(text)
-  } catch {
+  } catch {  // galat dari jalur v2 maupun jalur lama
+    // Semua kegagalan diseragamkan menjadi satu galat tanpa membocorkan detail teknis.
     throw new SessionDecryptError('Sesi tersimpan tidak dapat dibaca dengan kunci saat ini (kunci berubah atau data rusak). Impor ulang sesi.')
   }
 }
