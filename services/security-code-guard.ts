@@ -1,3 +1,65 @@
+/**
+ * ============================================================================
+ * services/security-code-guard.ts : aturan dan penyimpanan kode keamanan sekali pakai
+ * ============================================================================
+ * (File berstatus BEKU; hanya komentar dokumentasi ini yang ditambahkan, kode tidak diubah.)
+ *
+ * PERAN FILE
+ * Sebagian formulir lowongan (contoh: Greenhouse) mengirim kode verifikasi ke email pelamar SESUDAH tombol
+ * Submit ditekan. Worker (otomasi Playwright) membiarkan formulir terbuka sampai 10 menit dan menunggu kode.
+ * Pengguna membaca emailnya, mengetik kode di halaman /approvals, dan frontend mengirimnya ke backend.
+ * File ini berisi seluruh aturan penerimaan kode itu: bentuk kode yang sah, apakah worker memang sedang
+ * menunggu, batas jumlah kode per tugas, lalu mengenkripsi kode dan menyimpannya di tabel
+ * `agent_security_codes`. Worker kemudian mengambil kode itu, mengetiknya ke formulir, dan menghapus barisnya.
+ * Kode adalah kredensial: tidak pernah dicatat di log, tidak masuk pesan galat, tidak dikirim balik, dan tidak
+ * pernah dikirim ke model AI.
+ *
+ * POSISI DI ALUR APPLIFY
+ * - Pemanggil: api/routes/agent-code.ts, endpoint `POST /api/agent/security-code`
+ *   (didaftarkan di api/index.ts dengan prefix `/api/agent`, di dalam blok ber-auth). Rute itu memanggil
+ *   `submitSecurityCode(db, userId, request.body)` lalu meneruskan `status` dan `body` hasilnya.
+ * - File ini memanggil: services/token-crypto.ts (`encrypt`) dan tipe `GuardDb` dari services/queue-guard.ts.
+ * - Tabel yang disentuh: `automation_queue` (membaca), `application_logs` (membaca), `agent_security_codes`
+ *   (menghitung dan menulis).
+ * - Pembaca kode di sisi lain: worker/src/lib/securityCode.ts (mengklaim baris, dekripsi, mengetik, hapus).
+ *
+ * ANALOGI LARAVEL
+ * Mirip sebuah Service class + Form Request di Laravel: `validateSecurityCodeInput` = aturan validasi,
+ * `decide...` = aturan bisnis murni, `submitSecurityCode` = method Service yang membaca DB lalu menyimpan.
+ * Sengaja dipisah antara fungsi murni (mudah diuji tanpa database) dan fungsi yang menyentuh database.
+ *
+ * DAFTAR ISI
+ * - SECURITY_CODE_TABLE, MAX_CODES_PER_JOB, CODE_TTL_MS, UUID_RE, CODE_RE : konstanta
+ * - isUuid(value) : pengecek UUID (salinan lokal; ada juga di services/uuid.ts)
+ * - normaliseCode(raw) : bersihkan dan validasi kode
+ * - InputVerdict, validateSecurityCodeInput(body) : validasi badan permintaan
+ * - WaitingFacts, Verdict : tipe fakta dan putusan
+ * - decideAgentWaiting(facts) : apakah worker sedang menunggu kode
+ * - decideCodeQuota(existingCount) : batas jumlah kode per tugas
+ * - isMissingTable(err) : pengenal galat "tabel belum ada"
+ * - SecurityCodeStoreError, FeatureUnavailableError : kelas galat
+ * - SecurityCodeDb : alias tipe klien DB
+ * - fetchWaitingFacts(db, userId, queueJobId, now) : ambil fakta dari database
+ * - countStoredCodes(db, queueJobId) : hitung kode tersimpan
+ * - SecurityCodeReply : bentuk jawaban
+ * - submitSecurityCode(db, userId, body, now) : alur lengkap di balik rute
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ * T: Kenapa kode dienkripsi di database kalau hanya hidup 15 menit?
+ * J: Kode adalah kredensial. Database dapat dibaca banyak pihak (admin, backup, log kueri). Dengan enkripsi
+ *    AES-256-GCM (services/token-crypto.ts), isi tabel tidak langsung bisa dipakai. Worker punya kunci
+ *    pasangan untuk membukanya.
+ * T: Apa yang mencegah pengguna mengirim kode untuk lowongan milik orang lain?
+ * J: `fetchWaitingFacts` memfilter `automation_queue` dengan `.eq('user_id', userId)`. Tugas orang lain tidak
+ *    ditemukan, jadi jawabannya 404 `job_not_found`.
+ * T: Apa arti status 409 dan 429 di rute ini?
+ * J: 409 `agent_not_waiting` = worker tidak sedang menunggu kode untuk tugas itu (tugas tidak 'processing',
+ *    log terbaru bukan 'awaiting_code', atau batas waktu sudah lewat). 429 `too_many_codes` = tugas itu
+ *    sudah punya 3 kode tersimpan (apa pun statusnya).
+ * T: Kenapa kode tidak dikembalikan di jawaban?
+ * J: Jawaban sukses hanya `{ accepted: true }` dengan status 202 (diterima untuk diproses). Kode tidak perlu
+ *    dikembalikan dan memperkecil risiko bocor di log klien atau proxy.
+ */
 // BEKU sejak 2026-12-02 (fitur security-code): sudah lolos uji. Jangan ubah kecuali tugas menyebut file ini.
 // Tes penjaga: tests/security-code.test.ts, tests/integration/agent-code.test.ts. Daftar beku: project/tests-registry.json bagian "frozen"; buka sementara lewat project/frozen-unlock.txt.
 /**
@@ -14,19 +76,38 @@
  * decideAgentWaiting, decideCodeQuota) tested without a database, like rerun-guard.ts; submitSecurityCode only
  * fetches the facts and inserts.
  */
+// encrypt = enkripsi AES-256-GCM dengan kunci OAUTH_TOKEN_ENCRYPTION_KEY (atau SESSION_ENCRYPTION_KEY); lihat token-crypto.ts.
 import { encrypt } from './token-crypto.js'
+// `import type` = hanya tipe (hilang saat kompilasi). GuardDb = bentuk minimal klien DB: objek dengan method `from(tabel)`.
 import type { GuardDb } from './queue-guard.js'
 
+// Nama tabel penyimpan kode. Satu baris per kode: (user_id, queue_job_id, code_encrypted, expires_at, used_at).
 export const SECURITY_CODE_TABLE = 'agent_security_codes'
 
-/** A user can type a wrong code twice and still have one try left; more than that is abuse. */
+/**
+ * A user can type a wrong code twice and still have one try left; more than that is abuse.
+ * Dipakai `decideCodeQuota`. Kalau diubah: angka lebih besar mengizinkan lebih banyak percobaan per tugas; worker
+ * punya batas sendiri (komentar di worker/src/lib/securityCode.ts menyebut "backend MAX_CODES_PER_JOB"), jadi
+ * angka di kedua sisi sebaiknya tetap sama.
+ */
 export const MAX_CODES_PER_JOB = 3
-/** The worker waits at most 10 minutes; a stored code stays valid a little longer than that. */
+/**
+ * The worker waits at most 10 minutes; a stored code stays valid a little longer than that.
+ * 15 * 60 * 1000 = 15 menit dalam milidetik. Dipakai untuk mengisi kolom `expires_at` saat menyimpan.
+ */
 export const CODE_TTL_MS = 15 * 60 * 1000
 
+// Regex UUID (lihat services/uuid.ts untuk penjelasan bagian-bagiannya: 8-4-4-4-12 heksadesimal, flag i = tak peduli huruf besar/kecil).
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// Regex bentuk kode: `^[A-Za-z0-9]{4,12}$` = hanya huruf dan angka, panjang 4 sampai 12 karakter, dari awal sampai akhir.
+// Rentang ini dipilih agar cocok dengan kode formulir (contoh di worker: 8 karakter), alasan angka 4 dan 12 persisnya
+// tidak tercatat di kode.
 const CODE_RE = /^[A-Za-z0-9]{4,12}$/
 
+/**
+ * True bila `value` string berbentuk UUID. Salinan fungsi `isUuid` di services/uuid.ts (kode kembar; keduanya
+ * berperilaku sama). Type guard `value is string`: setelah lolos, TypeScript menganggap `value` string.
+ */
 export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_RE.test(value)
 }
@@ -34,6 +115,14 @@ export function isUuid(value: unknown): value is string {
 /**
  * Trim, drop spaces and dashes ("ab12 cd34" and "AB12-CD34" are how the emails print a code), then accept only
  * 4 to 12 letters or digits. Returns null for anything else. Case is kept: some forms are case sensitive.
+ *
+ * Parameter : `raw` nilai mentah dari body (bisa apa saja).
+ * Kembali   : kode bersih (mis. "AB12CD34") atau null bila tidak sah.
+ * Langkah   : 1) bukan string -> null; 2) `trim()` buang spasi tepi; 3) `replace(/[\s-]/g, '')` buang semua
+ *             spasi/tab/baris-baru dan tanda hubung di mana pun (kelas karakter `[\s-]` = whitespace atau '-',
+ *             flag `g` = semua kemunculan); 4) cocokkan dengan CODE_RE.
+ * Kalau diubah: menambahkan `.toUpperCase()` akan merusak formulir yang peka huruf besar/kecil; melonggarkan CODE_RE
+ *             membuka kemungkinan teks panjang masuk ke kolom yang dienkripsi.
  */
 export function normaliseCode(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
@@ -41,11 +130,24 @@ export function normaliseCode(raw: unknown): string | null {
   return CODE_RE.test(cleaned) ? cleaned : null
 }
 
+/**
+ * Hasil validasi badan permintaan: sukses membawa `queueJobId` dan `code` yang sudah bersih; gagal membawa status
+ * 400 dan nama galat. `|` di tipe = "union" (salah satu dari bentuk-bentuk itu), pembeda antarbentuk adalah `ok`.
+ */
 export type InputVerdict =
   | { ok: true; queueJobId: string; code: string }
   | { ok: false; status: 400; error: 'invalid_code' | 'invalid_job' }
 
-/** Shape of the request body. The code is checked first, then the job id. */
+/**
+ * Shape of the request body. The code is checked first, then the job id.
+ *
+ * Parameter : `body` isi request (JSON hasil parse Fastify) bertipe `unknown`.
+ * Kembali   : InputVerdict. Contoh body sah: `{ "code": "AB12-CD34", "queue_job_id": "<uuid>" }`.
+ * Langkah   : 1) body bukan objek -> pakai objek kosong `{}` (jadi pasti gagal di kode);
+ *             2) `normaliseCode(obj.code)`; null -> 400 `invalid_code`;
+ *             3) `queue_job_id` harus UUID, kalau tidak 400 `invalid_job`.
+ * Kasus tepi : urutan cek (kode dulu, lalu id tugas) menentukan galat mana yang muncul bila keduanya salah.
+ */
 export function validateSecurityCodeInput(body: unknown): InputVerdict {
   const obj = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
   const code = normaliseCode(obj.code)
@@ -54,6 +156,10 @@ export function validateSecurityCodeInput(body: unknown): InputVerdict {
   return { ok: true, queueJobId: obj.queue_job_id, code }
 }
 
+/**
+ * Fakta yang dibaca dari database untuk memutuskan "apakah worker sedang menunggu kode". Dipisah dari keputusan
+ * supaya keputusan (decideAgentWaiting) bisa diuji tanpa database.
+ */
 export interface WaitingFacts {
   /** automation_queue row of this user, job_type 'apply', with the requested id; null when there is none. */
   queueJob: { status?: string | null } | null
@@ -62,11 +168,24 @@ export interface WaitingFacts {
   now: Date
 }
 
+/** Putusan aturan bisnis: lolos (`ok: true`) atau ditolak dengan status HTTP dan nama galat. */
 export type Verdict =
   | { ok: true }
   | { ok: false; status: 404 | 409 | 429; error: string }
 
-/** 404 unknown job, 409 when the agent does not wait for a code right now. */
+/**
+ * 404 unknown job, 409 when the agent does not wait for a code right now.
+ *
+ * Parameter : `facts` hasil fetchWaitingFacts (tugas antrean, log terbaru, waktu sekarang).
+ * Kembali   : `{ ok: true }` bila worker sedang menunggu, kalau tidak 404 `job_not_found` atau 409 `agent_not_waiting`.
+ * Langkah   : 1) tugas tidak ada (bukan milik pengguna / bukan job_type 'apply') -> 404;
+ *             2) status tugas bukan 'processing' -> 409;
+ *             3) log terbaru tidak ada atau statusnya bukan 'awaiting_code' -> 409;
+ *             4) baca `details.awaiting_until` (batas waktu menunggu); kosong/tidak terbaca/sudah lewat -> 409.
+ * Fungsi murni (tanpa database), dijaga tes.
+ * Kalau diubah: melonggarkan langkah 2-4 membuat kode bisa disimpan padahal tidak ada worker yang membacanya
+ *             (kode tertinggal di tabel sampai kedaluwarsa).
+ */
 export function decideAgentWaiting(facts: WaitingFacts): Verdict {
   const { queueJob, latestLog, now } = facts
   if (!queueJob) return { ok: false, status: 404, error: 'job_not_found' }
@@ -76,19 +195,30 @@ export function decideAgentWaiting(facts: WaitingFacts): Verdict {
   if (!latestLog || latestLog.status !== 'awaiting_code') return notWaiting
 
   // A missing or unparsable deadline counts as passed, the same way approval expiry is read.
+  // `?.` = aman bila `details` null. `new Date(raw).getTime()` = epoch milidetik; tipe lain -> NaN (dianggap lewat).
   const raw = latestLog.details?.awaiting_until
   const until = typeof raw === 'string' || typeof raw === 'number' ? new Date(raw).getTime() : NaN
   if (!Number.isFinite(until) || until <= now.getTime()) return notWaiting
   return { ok: true }
 }
 
-/** 429 when this job already has MAX_CODES_PER_JOB stored codes, whatever their state. */
+/**
+ * 429 when this job already has MAX_CODES_PER_JOB stored codes, whatever their state.
+ *
+ * Parameter : `existingCount` jumlah baris kode tersimpan untuk tugas itu (dari countStoredCodes).
+ * Kembali   : `{ ok: true }` bila masih di bawah batas (< 3), kalau tidak 429 `too_many_codes`.
+ * Kalau diubah: mengganti `>=` menjadi `>` mengizinkan satu kode lebih banyak dari batas.
+ */
 export function decideCodeQuota(existingCount: number): Verdict {
   if (existingCount >= MAX_CODES_PER_JOB) return { ok: false, status: 429, error: 'too_many_codes' }
   return { ok: true }
 }
 
-/** The table is not there yet (migration not applied): Postgres 42P01 or PostgREST PGRST205. */
+/**
+ * The table is not there yet (migration not applied): Postgres 42P01 or PostgREST PGRST205.
+ * 42P01 = undefined_table (Postgres); PGRST205 = tabel tidak ada di schema cache PostgREST (API Supabase).
+ * Berbeda dari `isMissingTableError` di replay-guard.service.ts: di sini hanya dua kode itu, tanpa cocok-teks.
+ */
 export function isMissingTable(err: { code?: string } | null | undefined): boolean {
   return err?.code === '42P01' || err?.code === 'PGRST205'
 }
@@ -98,12 +228,19 @@ export function isMissingTable(err: { code?: string } | null | undefined): boole
  * echoes the row) and never the code.
  */
 export class SecurityCodeStoreError extends Error {
+  // `constructor(readonly stage: string, readonly dbCode?: string)` = parameter properti TypeScript:
+  // `stage` dan `dbCode` otomatis menjadi properti objek. `stage` hanya nama tahap ('queue lookup', 'log lookup',
+  // 'count', 'encrypt', 'insert'); `dbCode` kode galat database (mis. '23505'), bukan pesannya.
   constructor(readonly stage: string, readonly dbCode?: string) {
     super(`security code ${stage} failed`)
     this.name = 'SecurityCodeStoreError'
   }
 }
 
+/**
+ * Dilempar saat tabel agent_security_codes belum ada (migrasi belum diterapkan). submitSecurityCode mengubahnya
+ * menjadi jawaban 503 `feature_unavailable`, jadi fitur mati dengan sopan, bukan 500.
+ */
 export class FeatureUnavailableError extends Error {
   constructor() {
     super('agent_security_codes table is not available')
@@ -111,8 +248,26 @@ export class FeatureUnavailableError extends Error {
   }
 }
 
+// Alias: tipe klien DB untuk modul ini sama dengan GuardDb (objek dengan `from(table)`). Dipakai juga oleh api/routes/agent-code.ts.
 export type SecurityCodeDb = GuardDb
 
+/**
+ * Baca dari database fakta yang dibutuhkan decideAgentWaiting.
+ *
+ * Parameter : `db` klien DB; `userId` pemilik; `queueJobId` id tugas di automation_queue; `now` waktu sekarang.
+ * Kembali   : WaitingFacts. `queueJob: null` bila tugas tidak ada; `latestLog: null` bila belum ada log.
+ * Padanan SQL:
+ *   (1) SELECT id, status FROM automation_queue
+ *         WHERE id = :queueJobId AND user_id = :userId AND job_type = 'apply' LIMIT 1;
+ *       (`maybeSingle()` = boleh tidak ada baris tanpa galat; `.eq` menyaring pemilik, sehingga tugas orang lain tidak terlihat)
+ *   (2) SELECT status, details, created_at FROM application_logs
+ *         WHERE user_id = :userId AND details->>'queue_job_id' = :queueJobId
+ *         ORDER BY created_at DESC LIMIT 1;
+ *       (`details->>queue_job_id` = ambil field teks dari kolom JSON `details`; log terbaru menentukan apakah
+ *       worker sedang 'awaiting_code')
+ * Efek samping: hanya membaca. Galat database dilempar sebagai SecurityCodeStoreError dengan nama tahap saja.
+ * Kalau diubah: menghapus `.eq('user_id', userId)` di kueri (1) membuat pengguna bisa mengirim kode ke tugas orang lain.
+ */
 export async function fetchWaitingFacts(
   db: SecurityCodeDb,
   userId: string,
@@ -140,7 +295,13 @@ export async function fetchWaitingFacts(
   return { queueJob, latestLog: logs?.[0] ?? null, now }
 }
 
-/** Stored codes of this queue job in any state (used, expired or open). */
+/**
+ * Stored codes of this queue job in any state (used, expired or open).
+ *
+ * Padanan SQL: SELECT count(*) FROM agent_security_codes WHERE queue_job_id = :queueJobId
+ * (`select('id', { count: 'exact', head: true })` = minta hanya jumlah baris, tanpa mengambil isinya).
+ * Kembali   : jumlah (0 bila `count` null). Tabel tidak ada -> FeatureUnavailableError; galat lain -> SecurityCodeStoreError.
+ */
 export async function countStoredCodes(db: SecurityCodeDb, queueJobId: string): Promise<number> {
   const { count, error } = await db
     .from(SECURITY_CODE_TABLE)
@@ -153,6 +314,7 @@ export async function countStoredCodes(db: SecurityCodeDb, queueJobId: string): 
   return count ?? 0
 }
 
+/** Jawaban akhir untuk rute: kode status HTTP, isi JSON, dan catatan log yang aman (tanpa kode dan tanpa pesan DB). */
 export interface SecurityCodeReply {
   status: number
   body: Record<string, unknown>
@@ -164,6 +326,19 @@ export interface SecurityCodeReply {
  * Whole flow behind the route: input check, facts, decisions, encrypt, insert. First failure wins:
  * 401, 400 (code, then job id), 404, 409, 429, then 202. Database trouble answers 500 with a generic body, or
  * 503 when the table does not exist yet.
+ *
+ * Parameter : `db` klien DB; `userId` dari token login (kosong -> 401); `body` isi request; `now` waktu (bawaan sekarang, bisa disuntik untuk tes).
+ * Kembali   : SecurityCodeReply. Sukses = `{ status: 202, body: { accepted: true } }`.
+ * Langkah   : 1) tanpa userId -> 401;
+ *             2) validasi input -> 400 bila salah;
+ *             3) di dalam try: ambil fakta lalu decideAgentWaiting -> 404/409;
+ *             4) countStoredCodes lalu decideCodeQuota -> 429;
+ *             5) `encrypt(code)`; galatnya (biasanya kunci belum diatur) dibungkus tanpa pesan asli;
+ *             6) INSERT ke agent_security_codes: user_id, queue_job_id, code_encrypted, expires_at = sekarang + 15 menit
+ *                (padanan SQL: INSERT INTO agent_security_codes (...) VALUES (...));
+ *             7) catch: FeatureUnavailableError -> 503; galat lain -> 500 `internal_error` dengan `logNote` aman.
+ * Efek samping: menulis satu baris ke database (hanya di langkah 6).
+ * Kalau diubah: memasukkan `input.code` atau pesan galat DB ke `body` atau `logNote` membocorkan kredensial.
  */
 export async function submitSecurityCode(
   db: SecurityCodeDb,

@@ -1,6 +1,62 @@
+// Tipe klien Supabase (hanya tipe). Dipakai untuk membaca dan memperbarui tabel `jobs`.
+/*
+ * =====================================================================================================
+ * services/job-detail.service.ts  |  MEMBACA HALAMAN LOWONGAN ASLI DAN MELENGKAPI BARIS `jobs`
+ * =====================================================================================================
+ *
+ * PERAN FILE
+ *   Hasil pencarian hanya menyimpan ringkasan lowongan (judul, perusahaan, kota, cuplikan deskripsi). File ini
+ *   membuka halaman lowongan aslinya (khusus JobStreet dan Dealls), membaca data yang tertanam di HTML
+ *   (JSON-LD, window.SEEK_REDUX_DATA, __NEXT_DATA__), lalu memasang deskripsi lengkap, daftar syarat, gaji,
+ *   dan skill ke baris tabel `jobs`. enrichJob() hanya mengisi bidang yang jadi LEBIH BAIK dan tidak menimpa data bagus.
+ *   Ini scraping pasif: tanpa klik, tanpa login, tanpa melewati captcha. Glints tidak didukung karena halamannya dilindungi captcha.
+ *
+ * POSISI DI ALUR APPLIFY
+ *   (a) Pengguna membuka detail kartu di /jobs
+ *         -> POST /api/jobs/:id/enrich   (api/routes/jobs.ts, dibatasi 30 permintaan per menit per pengguna)
+ *         -> enrichJob()                 <== FILE INI
+ *   (b) Sesudah pencarian: POST /api/automation/search -> automation.service.ts -> job-detail-ingest.service.ts
+ *         (antrean latar) -> enrichJob().
+ *   (c) Admin: POST /api/jobs/backfill -> job-backfill.service.ts -> enrichJob().
+ *   (d) Saat hasil pencarian disimpan, job-ingest.service.ts memakai DETAIL_HOSTS dan isDetailComplete dari file ini
+ *       untuk menentukan kolom detail_state awal.
+ *   File ini memanggil: services/salary.ts (urai gaji), mcp/shared/utils.ts (htmlToText),
+ *   services/public-url-dns.service.ts (cegah DNS rebinding), services/private-job-access.ts (kepemilikan lowongan privat).
+ *
+ * ANALOGI LARAVEL
+ *   Seperti Service class berisi "scraper" (Http::get lalu DOMCrawler/regex) ditambah method update ke model Job
+ *   yang hanya mengisi kolom kosong ( ->fill() selektif, bukan ->update() buta ). Kunci `detail_state` mirip kolom
+ *   status proses (pending / complete / unavailable) pada tabel.
+ *
+ * DAFTAR ISI
+ *   Tipe & konstanta        JobDetail, DetailResult, DETAIL_HOSTS (daftar putih host), batas ukuran/waktu
+ *   Teks & syarat           descriptionToText, extractRequirements (mesin keadaan baris demi baris)
+ *   Penguraian halaman      balancedJson, parseJsonLoose, parseSeekReduxData, parseJsonLdJobPosting, parseNextData,
+ *                           findDeallsJob, detailFrom*, isClosedJobPage, parseJobPage
+ *   Mengambil halaman       readLimited, getPage (redirect manual + cek DNS), fetchJobDetailResult, fetchJobDetail
+ *   Pelengkapan baris       ENRICH_REASONS, isDetailComplete, enrichJob
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ *   T: Bagaimana mencegah SSRF (server dipaksa membuka alamat internal) karena URL berasal dari data hasil scraping?
+ *   J: Berlapis: host harus ada di DETAIL_HOSTS, HTTPS, tanpa port khusus dan tanpa user:password (isAllowed); redirect dilakukan
+ *      manual (redirect: 'manual') dan host tujuan dicek ulang di setiap lompatan (maksimum 3); DNS host diverifikasi tidak menunjuk IP
+ *      privat (verifyPublicUrlDns); waktu tunggu 15 detik; isi dibatasi 3 MB (readLimited).
+ *   T: Kenapa tidak membuka halaman dengan browser otomatis?
+ *   J: Data lowongan sudah ada di HTML sebagai JSON tertanam, jadi cukup satu permintaan HTTP. Lebih cepat, murah, dan tidak perlu login.
+ *   T: Apa yang terjadi bila lowongan sudah ditutup di situs asal?
+ *   J: Halaman menjawab 404/410 atau menandai expired/closed (isClosedJobPage). enrichJob lalu mengubah jobs.status menjadi 'closed' supaya
+ *      tidak tampil lagi di daftar dan tidak dilamar.
+ *   T: Apa gunanya detail_state?
+ *   J: Penanda kemajuan pelengkapan: 'pending' (belum dibaca), 'complete' (sudah dibaca), 'unavailable' (tidak bisa dibaca). Dipakai agar
+ *      antrean latar tidak mengulang lowongan yang sudah selesai atau memang mustahil dibaca.
+ */
 import type { SupabaseClient } from '@supabase/supabase-js'
+// Teks User-Agent yang meniru browser, dikirim di header permintaan agar situs tidak langsung menolak klien otomatis.
 import { BROWSER_LIKE_USER_AGENT } from '../mcp/shared/types.js'
+// htmlToText = pengubah HTML menjadi teks biasa (membuang tag, merapikan spasi) dari mcp/shared/utils.ts.
 import { htmlToText } from '../mcp/shared/utils.js'
+// Pembantu gaji dari services/salary.ts: parseSalaryLabel (teks gaji -> angka), periodFromMode (unit "MONTH"/"YEAR" -> period),
+// sanitizeSalary (rapikan dan validasi), toDbSalary (ubah ke kolom salary_* di tabel jobs), ParsedSalary (tipe hasil).
 import { parseSalaryLabel, periodFromMode, sanitizeSalary, toDbSalary, type ParsedSalary } from './salary.js'
 
 /**
@@ -17,6 +73,10 @@ import { parseSalaryLabel, periodFromMode, sanitizeSalary, toDbSalary, type Pars
  * waktu tunggu 15 detik, dan isi dibatasi 3 MB.
  */
 
+/**
+ * Hasil penguraian satu halaman lowongan: descriptionText (teks bersih), descriptionHtml (HTML asli, opsional),
+ * requirements (butir syarat), salary (gaji terurai atau null), skills (daftar skill).
+ */
 export interface JobDetail {
   descriptionHtml?: string
   descriptionText: string
@@ -25,6 +85,8 @@ export interface JobDetail {
   skills: string[]
 }
 
+// Alasan kegagalan: 'unsupported' (platform/host tidak didukung), 'not_found' (halaman ada tapi isinya tidak dikenali),
+// 'gone' (lowongan sudah ditutup), 'failed' (gagal sementara: jaringan, HTTP 5xx, ukuran terlalu besar). Union type = salah satu string itu.
 /** gone = lowongan sudah ditutup di situs asal (HTTP 404/410, atau halaman yang ditandai kedaluwarsa/ditutup). */
 export type DetailFailure = 'unsupported' | 'not_found' | 'gone' | 'failed'
 /** ok=true -> `detail` terisi; ok=false -> `reason` terisi. (Bukan union: tsconfig tidak strict, union boolean tidak menyempit.) */
@@ -34,9 +96,13 @@ export interface DetailResult {
   reason?: DetailFailure
 }
 
+// verifyPublicUrlDns = pemeriksaan DNS anti-rebinding (public-url-dns.service.ts); DnsLookupFn = tipe fungsi resolver DNS (bisa diganti di tes).
+// Catatan: impor ini sengaja berada di tengah file (setelah beberapa deklarasi); secara fungsi tidak ada bedanya karena impor selalu diangkat (hoisted) ke atas.
 import { verifyPublicUrlDns, type DnsLookupFn } from './public-url-dns.service.js'
+// isJobAccessibleToUser = true bila baris lowongan boleh diakses pengguna (lowongan privat hanya untuk pemiliknya).
 import { isJobAccessibleToUser } from './private-job-access.js'
 
+// Opsi pengambilan halaman: timeoutMs (batas waktu), maxBytes (batas ukuran), dnsLookup (resolver DNS pengganti untuk tes).
 export interface FetchDetailOptions {
   timeoutMs?: number
   maxBytes?: number
@@ -44,20 +110,30 @@ export interface FetchDetailOptions {
   dnsLookup?: DnsLookupFn
 }
 
+// DAFTAR PUTIH (whitelist) host per platform. Ini pagar keamanan utama: hanya host di sini yang pernah diminta.
+// `Record<string, readonly string[]>` = objek berkunci string dengan nilai array read-only. Menambah platform baru
+// berarti menambah baris di sini DAN menulis pengurai halamannya di parseJobPage.
 /** Host yang boleh diambil, per platform. Platform di luar daftar ini tidak didukung. */
 export const DETAIL_HOSTS: Record<string, readonly string[]> = {
   jobstreet: ['id.jobstreet.com', 'www.jobstreet.co.id', 'jobstreet.co.id'],
   dealls: ['dealls.com', 'www.dealls.com'],
 }
 
+// 15.000 ms = 15 detik batas waktu satu permintaan halaman.
 export const DETAIL_TIMEOUT_MS = 15_000
+// 3 MB (3 x 1024 x 1024 byte). Respons yang lebih besar ditolak oleh readLimited.
 export const DETAIL_MAX_BYTES = 3 * 1024 * 1024
+// Maksimum 3 kali mengikuti redirect (lihat getPage).
 const MAX_REDIRECTS = 3
+// Deskripsi dipotong di 20.000 karakter agar baris tabel tidak membengkak.
 const MAX_DESCRIPTION_CHARS = 20_000
+// Maksimum 15 butir syarat; tiap butir maksimum 200 karakter (MAX_REQUIREMENT_CHARS); skill maksimum 20 (MAX_SKILLS).
 const MAX_REQUIREMENTS = 15
 const MAX_REQUIREMENT_CHARS = 200
 const MAX_SKILLS = 20
 
+// Menentukan platform dari host URL. Langkah: parse URL (try/catch: URL rusak -> null), ambil hostname huruf kecil, cari di DETAIL_HOSTS
+// platform mana yang memuat host itu. Contoh: https://dealls.com/loker/x -> 'dealls'. Host tak dikenal -> null.
 /** Platform yang cocok untuk sebuah URL (dari host), atau null. */
 export function platformForUrl(url: string | null | undefined): string | null {
   if (!url) return null
@@ -71,6 +147,9 @@ export function platformForUrl(url: string | null | undefined): string | null {
   return null
 }
 
+// Pagar host: true hanya bila platform dikenal, protokol https, TIDAK ada port eksplisit (`!u.port`), TIDAK ada user/password di URL, dan
+// hostname ada di daftar putih platform. Dipanggil sebelum permintaan pertama dan untuk setiap host tujuan redirect.
+// Kalau diubah: melonggarkan cek (mis. membolehkan http) membuka celah SSRF/penyadapan.
 function isAllowed(platform: string, u: URL): boolean {
   const hosts = DETAIL_HOSTS[platform]
   return Boolean(hosts) && u.protocol === 'https:' && !u.port && !u.username && !u.password && hosts.includes(u.hostname.toLowerCase())
@@ -80,10 +159,19 @@ function isAllowed(platform: string, u: URL): boolean {
 // HTML -> teks
 // ---------------------------------------------------------------------------------------------------------
 
+// Mengembalikan entitas HTML dasar menjadi karakter asli. Flag `g` = semua kemunculan, `i` = abaikan huruf besar/kecil.
+// `&amp;` SENGAJA terakhir supaya teks seperti "&amp;lt;" tidak diterjemahkan dua kali menjadi "<".
 function unescapeMarkup(s: string): string {
   return s.replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&amp;/gi, '&')
 }
 
+/**
+ * Mengubah HTML deskripsi menjadi teks per baris (bagian dari JobDetail.descriptionText).
+ * Parameter: html bertipe unknown (apa saja); hanya string tak kosong yang diproses. Nilai kembali: string (kosong bila tidak ada isi).
+ * Langkah: (1) bila HTML ter-escape, unescape; (2) ubah tiap `<li>` menjadi baris baru berawalan "• "; (3) htmlToText; (4) pecah per baris,
+ * trim, buang baris kosong; (5) bila lebih dari 20.000 karakter, potong, dan bila ada baris baru setelah 80% batas, potong di baris itu.
+ * Kalau diubah: tanpa langkah (2) butir daftar tidak bisa dikenali lagi oleh extractRequirements (awalan bullet hilang).
+ */
 /**
  * HTML deskripsi -> teks per baris. Item daftar (`<li>`) diberi awalan "• " supaya masih bisa dikenali sebagai butir,
  * karena htmlToText biasa membuang penanda daftar. Deskripsi yang HTML-nya ter-escape (&lt;p&gt;) di-unescape dulu.
@@ -91,13 +179,19 @@ function unescapeMarkup(s: string): string {
 export function descriptionToText(html: unknown): string {
   if (typeof html !== 'string' || !html.trim()) return ''
   let src = html
+  // Deteksi HTML yang ter-escape: regex pertama mencari `&lt;` diikuti `/` opsional lalu huruf (mis. "&lt;p" atau "&lt;/p"); regex kedua mencari tag
+  // asli (`<` + `/` opsional + huruf). Bila ada yang ter-escape TETAPI tidak ada tag asli, berarti seluruh HTML ter-escape, maka di-unescape dulu.
   if (/&lt;\/?[a-z]/i.test(src) && !/<\/?[a-z]/i.test(src)) src = unescapeMarkup(src)
+  // Regex: `<` + spasi opsional (\s*) + `li` + batas kata (\b, supaya <link> tidak ikut) + atribut apa pun ([^>]*) + `>`. Flag gi. Diganti baris baru + "• ".
   src = src.replace(/<\s*li\b[^>]*>/gi, '\n• ')
+  // Rantai: htmlToText -> split('\n') jadi array baris -> map trim -> filter(Boolean) buang string kosong -> join('\n') gabung lagi.
   const text = htmlToText(src)
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
     .join('\n')
+  // Bila terlalu panjang: cut = 20.000 karakter pertama; nl = posisi baris baru terakhir di cut. Bila posisi itu > 80% (16.000), potong
+  // bersih di baris itu supaya tidak memotong kalimat di tengah; kalau tidak, pakai cut apa adanya. trimEnd membuang spasi di ujung.
   if (text.length <= MAX_DESCRIPTION_CHARS) return text
   const cut = text.slice(0, MAX_DESCRIPTION_CHARS)
   const nl = cut.lastIndexOf('\n')
@@ -108,10 +202,19 @@ export function descriptionToText(html: unknown): string {
 // Syarat dari teks
 // ---------------------------------------------------------------------------------------------------------
 
+// ===== Bahan regex pencari judul bagian syarat =====
+// MODIFIER: kata pendahulu opsional pada judul ("Job Requirements", "Minimum Qualifications"). `(?:...)` = grup tanpa menangkap, `|` = atau.
 const MODIFIER = "(?:job|minimum|basic|key|preferred|required|general|technical|essential|additional|umum)"
+// REQ_KEYWORD: kata kunci judul bagian syarat (Indonesia dan Inggris). `requirements?` = "requirement" atau "requirements";
+// `what you(?:'ll)? need` = "what you need" atau "what you'll need"; `what we(?:'re| are) looking for` = "what we're/are looking for".
 const REQ_KEYWORD =
   "(?:kualifikasi|persyaratan|syarat|requirements?|qualifications?|skills?|kriteria|kemampuan|what you(?:'ll)? need|what we(?:'re| are) looking for|who you are|your profile|about you|yang kami cari|yang dibutuhkan)"
+// REQ_HEADING: pola satu baris judul syarat. Dirakit dari MODIFIER dan REQ_KEYWORD dengan template string (tanda `\\s` di dalam string
+// menjadi `\s` di regex). Arti pola: awal baris (^) -> 0 sampai 2 kata modifier ((?:MODIFIER\s+){0,2}) -> satu kata kunci syarat -> 0 sampai 3
+// kata tambahan ((?:\s+\S+){0,3}, mis. "Kualifikasi Pelamar") -> spasi opsional -> tanda titik dua opsional (:?) -> akhir baris ($). Flag i.
 const REQ_HEADING = new RegExp(`^(?:${MODIFIER}\\s+){0,2}${REQ_KEYWORD}(?:\\s+\\S+){0,3}\\s*:?$`, 'i')
+// OTHER_HEADING: judul bagian LAIN yang menandai bagian syarat sudah selesai (Responsibilities, Benefits, Tentang, Gaji, Lokasi, dst.).
+// Pola dirakit dari beberapa string yang disambung `+`; strukturnya sama seperti REQ_HEADING: kata kunci, lalu sampai 3 kata tambahan, titik dua opsional.
 const OTHER_HEADING = new RegExp(
   '^(?:job\\s+)?(?:responsibilit(?:y|ies)|tanggung\\s+jawab|deskripsi|description|about(?:\\s+(?:the|us|company|this))?|tentang|' +
     "benefits?|tunjangan|fasilitas|kompensasi|compensation|we\\s+offer|what\\s+we\\s+offer|what\\s+you(?:'ll)?\\s+(?:do|get)|" +
@@ -119,11 +222,29 @@ const OTHER_HEADING = new RegExp(
     'catatan|notes?|company|perusahaan|overview|ringkasan|keuntungan|tugas|job\\s+scope|scope)(?:\\s+\\S+){0,3}\\s*:?$',
   'i',
 )
+// BULLET: awalan butir daftar. Awal baris lalu salah satu dari: (1) satu simbol bullet atau tanda strip/bintang/panah (•, ·, ▪, ●, ◦, ■, □, ✓, ✔, ►, ▶, *, –, —, -);
+// (2) satu atau dua angka diikuti titik atau kurung tutup, mis. "1." atau "12)"; (3) satu huruf diikuti titik atau kurung tutup, mis. "a.".
+// Setelah itu wajib minimal satu spasi (\s+). Flag i = huruf besar/kecil sama.
 const BULLET = /^(?:[•·▪●◦■□✓✔►▶*–—-]|\d{1,2}[.)]|[a-z][.)])\s+/i
 
+// Menghitung kata: pecah dengan spasi (\s+), buang string kosong, hitung panjang.
 const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length
+// Memotong teks ke n karakter; bila dipotong, tambahkan "…" dan buang spasi sebelum "…" (trimEnd).
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
 
+/**
+ * Mengambil butir syarat dari teks deskripsi memakai MESIN KEADAAN (state machine) baris demi baris.
+ * Parameter: text (apa saja, diubah ke string). Nilai kembali: array butir syarat (maks 15, tiap butir maks 200 karakter); kosong bila tidak ada judul syarat.
+ * Keadaan: inSection (sedang di dalam bagian syarat?), sawBullet (sudah ada butir berawalan simbol di bagian ini?).
+ * Langkah per baris:
+ *   1. Lewati baris kosong. Pisahkan awalan bullet; `body` = isi tanpa awalan.
+ *   2. Bila bukan butir berawalan: bersihkan hiasan markdown di ujung (`bare`). Bila pendek (<= 70) dan tidak berakhiran titik atau titik koma
+ *      dan cocok REQ_HEADING -> masuk bagian syarat (inSection = true), lanjut.
+ *   3. Bila sedang di bagian syarat: judul bagian lain (OTHER_HEADING) mengakhiri bagian; sub-judul berakhiran titik dua dilewati;
+ *      setelah ada butir berawalan, baris pendek tanpa tanda baca akhir dianggap judul baru dan mengakhiri bagian.
+ *   4. Bila tidak sedang di bagian syarat, baris diabaikan; kalau ya, baris dimasukkan sebagai butir (dipotong clip) sampai penuh 15.
+ * Kalau diubah: menurunkan batas 70 karakter membuat judul panjang tidak dikenali dan syarat tidak terambil.
+ */
 /**
  * Butir syarat dari teks deskripsi: baris di bawah judul yang cocok dengan kualifikasi|persyaratan|syarat|
  * requirements|qualifications|what you need|skills (dan padanannya) sampai judul bagian berikutnya.
@@ -140,30 +261,41 @@ export function extractRequirements(text: unknown): string[] {
   for (const raw of String(text ?? '').split('\n')) {
     const line = raw.trim()
     if (!line) continue
+    // BULLET.exec(line) mengembalikan hasil cocok (array, elemen [0] = awalan yang cocok) atau null. Bila ada, isi butir = baris setelah awalan.
     const bullet = BULLET.exec(line)
     const body = (bullet ? line.slice(bullet[0].length) : line).trim()
     if (!body) continue
     if (!bullet) {
+      // Regex /^[#*_\s]+|[*_\s]+$/g: dua alternatif yang dihubungkan `|`. (1) di awal teks: satu atau lebih karakter #, *, _, atau spasi;
+      // (2) di akhir teks: satu atau lebih karakter *, _, atau spasi. Flag g agar keduanya diganti. Jadi membuang hiasan markdown seperti "## **Kualifikasi**".
       const bare = body.replace(/^[#*_\s]+|[*_\s]+$/g, '')
+      // Tiga syarat judul syarat: pendek (<= 70 karakter), TIDAK berakhir titik atau titik koma (itu ciri kalimat, bukan judul), dan cocok pola REQ_HEADING.
       if (bare.length <= 70 && !/[.;]$/.test(bare) && REQ_HEADING.test(bare)) {
         inSection = true
         sawBullet = false
         continue
       }
+      // Sedang berada di bagian syarat: periksa apakah baris ini sebenarnya judul bagian lain/sub-judul sebelum dianggap butir.
       if (inSection) {
+        // Judul bagian lain yang dikenal -> bagian syarat selesai.
         if (bare.length <= 70 && OTHER_HEADING.test(bare)) {
           inSection = false
           continue
         }
+        // /:$/ = berakhir titik dua. Dianggap sub-judul dan dilewati (tidak jadi butir).
         // Sub-judul di dalam bagian syarat ("Pengalaman:") dilewati, bukan dimasukkan sebagai butir.
         if (/:$/.test(bare) && bare.length <= 60) continue
+        // Heuristik akhir bagian: sesudah ada butir berawalan, baris pendek (<= 60 karakter, <= 6 kata) tanpa tanda baca akhir (.;,) dianggap judul bagian baru,
+        // jadi bagian syarat dihentikan.
         if (sawBullet && bare.length <= 60 && wordCount(bare) <= 6 && !/[.;,]$/.test(bare)) {
           inSection = false
           continue
         }
       }
     }
+    // Di luar bagian syarat: abaikan baris. Hanya baris di dalam bagian syarat yang diteruskan ke bawah dan dijadikan butir.
     if (!inSection) continue
+    // Simpan butir (maks 200 karakter). Setelah itu catat apakah ini butir berawalan simbol, dan berhenti bila sudah 15.
     items.push(clip(body, MAX_REQUIREMENT_CHARS))
     if (bullet) sawBullet = true
     if (items.length >= MAX_REQUIREMENTS) break
@@ -175,6 +307,13 @@ export function extractRequirements(text: unknown): string[] {
 // Penguraian halaman
 // ---------------------------------------------------------------------------------------------------------
 
+/**
+ * Memotong satu objek JSON yang kurung kurawalnya seimbang, dimulai di indeks `start` (harus karakter '{').
+ * Alasan: JSON tertanam di tengah skrip HTML sehingga tidak tahu di mana berakhirnya; kita hitung kedalaman kurung.
+ * Langkah: telusuri karakter; di dalam string (diapit tanda kutip ganda) abaikan kurung dan lompati karakter setelah backslash; di luar
+ * string, '{' menambah depth dan '}' menguranginya; saat depth kembali 0, potong dari start sampai posisi itu.
+ * Nilai kembali: teks JSON, atau null bila tidak pernah seimbang.
+ */
 /** Potong objek JSON seimbang yang dimulai di `start` (src[start] === '{'), sadar string dan escape. */
 function balancedJson(src: string, start: number): string | null {
   let depth = 0
@@ -182,17 +321,21 @@ function balancedJson(src: string, start: number): string | null {
   for (let i = start; i < src.length; i++) {
     const c = src[i]
     if (inStr) {
+      // Karakter backslash di dalam string = escape; lompati karakter berikutnya (mis. \" bukan akhir string). Satu `\\` di kode = satu karakter backslash.
       if (c === '\\') i++
       else if (c === '"') inStr = false
       continue
     }
     if (c === '"') inStr = true
     else if (c === '{') depth++
+    // `--depth` mengurangi dulu baru membandingkan dengan 0 (pre-decrement). Saat 0, objek terluar tertutup: kembalikan potongan teksnya.
     else if (c === '}' && --depth === 0) return src.slice(start, i + 1)
   }
   return null
 }
 
+// JSON.parse yang toleran. Percobaan 1: parse apa adanya. Percobaan 2: perbaiki dua kerusakan umum pada JSON yang diserialisasi JavaScript:
+// nilai `undefined` diganti `null` (regex :\s*undefined\b) dan karakter kontrol mentah (kode 0 sampai 31) diganti spasi. Gagal juga -> null.
 function parseJsonLoose(raw: string): any | null {
   try {
     return JSON.parse(raw)
@@ -207,6 +350,11 @@ function parseJsonLoose(raw: string): any | null {
   }
 }
 
+/**
+ * Mengambil objek `window.SEEK_REDUX_DATA = {...}` dari halaman JobStreet (JobStreet memakai platform SEEK).
+ * Langkah: cari penanda, cari '=' sesudahnya, cari '{' pertama sesudah '=', pastikan di antara '=' dan '{' hanya spasi,
+ * potong JSON seimbang (balancedJson), parse (parseJsonLoose). Nilai kembali: objek atau null bila salah satu langkah gagal.
+ */
 /** Objek `window.SEEK_REDUX_DATA = {...}` dari halaman JobStreet, atau null. */
 export function parseSeekReduxData(html: string): any | null {
   const marker = html.indexOf('window.SEEK_REDUX_DATA')
@@ -219,18 +367,30 @@ export function parseSeekReduxData(html: string): any | null {
   return raw ? parseJsonLoose(raw) : null
 }
 
+// Memeriksa apakah simpul JSON-LD bertipe JobPosting. Properti @type boleh string atau array string, jadi dua kasus ditangani.
+// `n?.['@type']` = akses aman dengan kurung siku karena nama properti mengandung '@'.
 function isJobPostingNode(n: any): boolean {
   const t = n?.['@type']
   return Array.isArray(t) ? t.includes('JobPosting') : t === 'JobPosting'
 }
 
+/**
+ * Mencari simpul JobPosting pertama di semua blok `<script type="application/ld+json">` pada HTML.
+ * JSON-LD = data terstruktur (schema.org) yang ditanam situs untuk mesin pencari. Nilai kembali: simpul atau null.
+ */
 /** Simpul JobPosting pertama dari semua blok `application/ld+json` (termasuk @graph dan larik). */
 export function parseJsonLdJobPosting(html: string): any | null {
+  // Regex pencari blok JSON-LD: `<script` + batas kata, atribut apa pun sebelum type ([^>]*), atribut `type`, tanda sama dengan, kutip (ganda atau tunggal), teks application/ld+json (garis miring dan plus di-escape
+  // dengan backslash), kutip penutup, atribut sisa dan `>`, lalu GRUP TANGKAP ([\s\S]*?) = isi skrip (apa saja termasuk baris baru, selunak mungkin / lazy),
+  // sampai tag penutup </script>. Flag g (cari semua, dipakai dengan exec berulang) dan i.
   const re = /<script\b[^>]*\btype\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
   let m: RegExpExecArray | null
+  // Pola umum membaca semua kecocokan regex global: exec dipanggil berulang (indeks pencarian maju sendiri) sampai mengembalikan null. m[1] = isi grup tangkap.
   while ((m = re.exec(html)) !== null) {
     const data = parseJsonLoose(m[1].trim())
     if (!data) continue
+    // Penelusuran melebar (BFS): `stack` sebenarnya bekerja sebagai antrean karena memakai shift() (ambil dari depan). Array dan properti @graph diratakan
+    // ke dalam antrean; kembali begitu ditemukan simpul bertipe JobPosting.
     const stack: any[] = [data]
     while (stack.length) {
       const node = stack.shift()
@@ -244,6 +404,9 @@ export function parseJsonLdJobPosting(html: string): any | null {
   return null
 }
 
+// Merapikan skill: terima array, atau string dipecah pada koma, titik koma, atau baris baru; elemen objek diambil properti name; buang yang bukan string,
+// rapikan spasi ganda, dan hanya simpan yang panjangnya 1..60. `(x): x is string` = type guard (memberi tahu TypeScript hasil filter pasti string).
+// `[...new Set(out)]` membuang duplikat, lalu dipotong 20 (MAX_SKILLS).
 function cleanSkills(v: unknown): string[] {
   const list: unknown[] = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;\n]/) : []
   const out = list
@@ -254,6 +417,9 @@ function cleanSkills(v: unknown): string[] {
   return [...new Set(out)].slice(0, MAX_SKILLS)
 }
 
+// Mengubah properti `baseSalary` JSON-LD (schema.org MonetaryAmount) menjadi ParsedSalary. Bentuk yang ditangani: value berupa objek (minValue, maxValue,
+// unitText), angka tunggal, atau string (angka murni atau teks gaji lewat parseSalaryLabel). `??` memilih nilai pertama yang bukan null/undefined.
+// sanitizeSalary membuang nilai tak masuk akal. Tak ada data -> null.
 function salaryFromBaseSalary(base: any): ParsedSalary | null {
   const b = Array.isArray(base) ? base[0] : base
   if (!b || typeof b !== 'object') return null
@@ -270,6 +436,7 @@ function salaryFromBaseSalary(base: any): ParsedSalary | null {
   return null
 }
 
+// Membuat JobDetail dari simpul JobPosting JSON-LD (deskripsi HTML, syarat diurai dari teks, gaji dari baseSalary, skill dari properti skills). Tanpa teks -> null.
 function detailFromJsonLd(node: any): JobDetail | null {
   const html = typeof node?.description === 'string' ? node.description : ''
   const text = descriptionToText(html)
@@ -283,6 +450,8 @@ function detailFromJsonLd(node: any): JobDetail | null {
   }
 }
 
+// Membuat JobDetail dari SEEK_REDUX_DATA JobStreet. Jalur data: data.jobdetails.result.job; deskripsi dari job.content (HTML), cadangan job.abstract;
+// gaji dari teks label (job.salary atau job.salary.label) lewat parseSalaryLabel. `?.` memotong rantai bila ada bagian yang hilang.
 function detailFromSeek(data: any): JobDetail | null {
   const job = data?.jobdetails?.result?.job
   if (!job || typeof job !== 'object') return null
@@ -299,12 +468,17 @@ function detailFromSeek(data: any): JobDetail | null {
   }
 }
 
+// Mengambil JSON dari `<script id="__NEXT_DATA__">` (data halaman situs Next.js seperti Dealls). Regex mirip parseJsonLdJobPosting tetapi
+// mencari atribut id bernilai __NEXT_DATA__, tanpa flag g karena hanya satu blok yang dibutuhkan.
 /** Isi `<script id="__NEXT_DATA__">` halaman Next.js (Dealls), atau null. */
 export function parseNextData(html: string): any | null {
   const m = /<script\b[^>]*\bid\s*=\s*["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i.exec(html)
   return m ? parseJsonLoose(m[1].trim()) : null
 }
 
+// Mencari objek lowongan di dalam pohon __NEXT_DATA__ Dealls. Penelusuran melebar dengan antrean, dibatasi memeriksa maksimum 5000 simpul
+// (`seen++ < 5000`) agar tidak berputar lama pada data besar. Simpul dianggap lowongan bila bukan array, `role` berupa string, dan
+// salah satu dari description, responsibilities, requirements berupa string. Mengembalikan simpul pertama yang cocok atau null.
 /**
  * Objek lowongan di __NEXT_DATA__ Dealls (props.pageProps.dehydratedState.queries[0].state.data): ciri-cirinya
  * `role` berupa string dan salah satu dari description/responsibilities/requirements berupa string HTML.
@@ -322,6 +496,9 @@ export function findDeallsJob(data: any): any | null {
   return null
 }
 
+// Membuat JobDetail dari objek lowongan Dealls: tiga bagian terpisah (description, responsibilities, requirements) masing-masing HTML.
+// Teks gabungan diberi judul "Deskripsi Pekerjaan" dan "Kualifikasi" sehingga extractRequirements dapat mengurai ulang butir syarat dari teks yang
+// tersimpan. Gaji dari salaryRange (start-end, IDR per bulan). Tanpa satu pun bagian -> null.
 function detailFromDeallsNode(node: any): JobDetail | null {
   const asStr = (v: unknown) => (typeof v === 'string' ? v : '')
   const intro = descriptionToText(asStr(node.description))
@@ -341,6 +518,8 @@ function detailFromDeallsNode(node: any): JobDetail | null {
   }
 }
 
+// Memeriksa tanda "ditutup" pada halaman. JobStreet: job.isExpired === true atau status "expired". Dealls: node.closed === true atau status
+// cocok /^(closed|inactive|expired|archived)$/i. Platform atau halaman yang tidak dikenali -> false (tidak pernah dianggap ditutup tanpa tanda jelas).
 /**
  * Apakah halaman lowongan menyatakan lowongannya sudah ditutup. Situs tetap menjawab HTTP 200 untuk lowongan seperti
  * ini, jadi kode status saja tidak cukup. Diperiksa 20 November 2026 pada halaman asli:
@@ -362,6 +541,13 @@ export function isClosedJobPage(platform: string, html: string): boolean {
   return false
 }
 
+/**
+ * Mengurai satu halaman lowongan menurut platformnya. Urutan upaya:
+ *   1. JobStreet: SEEK_REDUX_DATA (paling lengkap). Bila berhasil, selesai.
+ *   2. Dealls: __NEXT_DATA__ (syarat dan tanggung jawab terpisah); gaji dan skill dilengkapi dari JSON-LD bila ada.
+ *   3. Cadangan umum: JSON-LD JobPosting.
+ * Nilai kembali: JobDetail atau null bila tidak ada pola yang dikenali. `??=` mengisi hanya bila nilainya masih null/undefined.
+ */
 /** Urai satu halaman lowongan menurut platformnya. null bila isinya tidak bisa dikenali. */
 export function parseJobPage(platform: string, html: string): JobDetail | null {
   if (platform === 'jobstreet') {
@@ -389,6 +575,13 @@ export function parseJobPage(platform: string, html: string): JobDetail | null {
 // Ambil halaman
 // ---------------------------------------------------------------------------------------------------------
 
+/**
+ * Membaca isi respons HTTP sebagai teks tetapi menolak (null) bila lebih besar dari maxBytes.
+ * Langkah: (1) bila header content-length melebihi batas, batalkan body dan kembalikan null; (2) bila body tidak bisa di-stream, baca langsung dan
+ * bandingkan panjangnya; (3) selain itu baca potongan demi potongan (stream reader), hitung total byte, batalkan bila melewati batas, lalu
+ * susun semua potongan menjadi satu Uint8Array dan decode sebagai UTF-8.
+ * Kalau diubah: tanpa batas ini, halaman yang sangat besar dapat menghabiskan memori server.
+ */
 /** Baca isi respons sampai batas byte; null bila melebihi batas. */
 async function readLimited(res: Response, maxBytes: number): Promise<string | null> {
   const declared = Number(res.headers.get('content-length'))
@@ -422,6 +615,18 @@ async function readLimited(res: Response, maxBytes: number): Promise<string | nu
   return new TextDecoder('utf-8').decode(buf)
 }
 
+/**
+ * Mengunduh HTML satu halaman dengan pengamanan: redirect manual, cek host tiap lompatan, cek DNS, batas waktu, batas ukuran.
+ * Parameter: platform, start (URL awal), fetchImpl (fungsi fetch; bisa diganti tiruan di tes), timeoutMs, maxBytes, dnsLookup (opsional).
+ * Nilai kembali: { ok:true, html } atau { ok:false, reason }.
+ * Langkah per lompatan (maks MAX_REDIRECTS + 1 permintaan):
+ *   1. Bila fetch nyata (atau dnsLookup disuntikkan), verifikasi DNS host tidak mengarah ke IP privat. Gagal -> 'unsupported' (bila IP privat) atau 'failed'.
+ *   2. fetch dengan redirect: 'manual' (kita yang memutuskan boleh tidaknya mengikuti).
+ *   3. Status 3xx: ambil header Location, cek isAllowed terhadap host tujuan SEBELUM diikuti; bila tidak diizinkan -> 'unsupported'.
+ *   4. 404 atau 410 -> 'gone'. Status lain bukan 2xx -> 'failed'.
+ *   5. 2xx: baca isi dengan readLimited.
+ * Galat jaringan dan timeout (AbortSignal.timeout) ditangkap -> 'failed'. Lebih dari MAX_REDIRECTS lompatan -> 'failed'.
+ */
 async function getPage(
   platform: string,
   start: URL,
@@ -430,10 +635,13 @@ async function getPage(
   maxBytes: number,
   dnsLookup?: DnsLookupFn,
 ): Promise<{ ok: boolean; html?: string; reason?: DetailFailure }> {
+  // AbortSignal.timeout(ms) = sinyal yang otomatis membatalkan fetch setelah ms milidetik. Satu sinyal dipakai untuk seluruh rangkaian lompatan.
   const signal = AbortSignal.timeout(timeoutMs)
   let url = start
   try {
+    // Satu putaran = satu permintaan HTTP. Redirect diikuti dengan `continue` setelah mengganti `url`.
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      // Cek DNS hanya bila memakai fetch bawaan (jaringan nyata) atau resolver DNS disuntikkan. Tes yang memakai fetch palsu tidak memerlukan jaringan sehingga dilewati.
       // Cek DNS rebinding sebelum setiap hop HTTP pada fetch nyata (atau bila dnsLookup disuntikkan di tes).
       if (dnsLookup || fetchImpl === fetch) {
         const dnsCheck = await verifyPublicUrlDns(url.href, { lookup: dnsLookup, timeoutMs: Math.min(timeoutMs, 4_000) })
@@ -441,6 +649,7 @@ async function getPage(
           return { ok: false, reason: dnsCheck.reason === 'private_ip_resolved' ? 'unsupported' : 'failed' }
         }
       }
+      // `redirect: 'manual'` = jangan ikuti redirect otomatis; kita periksa sendiri host tujuannya. Header meniru browser dan meminta HTML berbahasa Indonesia/Inggris.
       const res = await fetchImpl(url.href, {
         redirect: 'manual',
         signal,
@@ -450,6 +659,7 @@ async function getPage(
           'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8',
         },
       })
+      // Status 3xx = redirect. `new URL(loc, url)` menyelesaikan URL relatif terhadap URL saat ini. Body dibatalkan agar koneksi dibebaskan.
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get('location')
         await res.body?.cancel().catch(() => {})
@@ -469,6 +679,7 @@ async function getPage(
         await res.body?.cancel().catch(() => {})
         return { ok: false, reason: 'failed' }
       }
+      // Hanya sampai di sini bila status 2xx. Isi terlalu besar -> readLimited mengembalikan null -> 'failed'.
       const html = await readLimited(res, maxBytes)
       return html === null ? { ok: false, reason: 'failed' } : { ok: true, html }
     }
@@ -478,6 +689,12 @@ async function getPage(
   }
 }
 
+/**
+ * Mengambil dan mengurai detail satu lowongan, mengembalikan alasan kegagalan (dipakai enrichJob untuk pesan ke pengguna).
+ * Parameter: platform, url, fetchImpl (bawaan fetch global), opts. Nilai kembali: DetailResult { ok, detail? | reason? }.
+ * Langkah: (1) normalkan nama platform; (2) parse URL (rusak -> 'unsupported'); (3) isAllowed (host di luar daftar putih -> 'unsupported');
+ * (4) getPage; (5) bila halaman menyatakan ditutup -> 'gone'; (6) parseJobPage; tidak dikenali -> 'not_found'.
+ */
 /** Seperti fetchJobDetail, tetapi mengembalikan alasan kegagalan (dipakai enrichJob untuk pesan ke pengguna). */
 export async function fetchJobDetailResult(
   platform: string,
@@ -501,6 +718,7 @@ export async function fetchJobDetailResult(
   return detail ? { ok: true, detail } : { ok: false, reason: 'not_found' }
 }
 
+// Versi sederhana fetchJobDetailResult: mengembalikan JobDetail atau null (alasan kegagalan dibuang). Dipakai pemanggil yang hanya butuh ada/tidaknya detail.
 /** Ambil dan urai detail satu lowongan; null bila platform/host tidak didukung atau halaman gagal diambil/dikenali. */
 export async function fetchJobDetail(
   platform: string,
@@ -516,6 +734,8 @@ export async function fetchJobDetail(
 // enrichJob
 // ---------------------------------------------------------------------------------------------------------
 
+// Kamus pesan hasil enrichJob (bahasa Indonesia, aman ditampilkan ke pengguna). `as const` membuat nilainya menjadi tipe literal tetap.
+// Tes dan pemanggil membandingkan `reason` dengan nilai ini.
 export const ENRICH_REASONS = {
   complete: 'sudah lengkap',
   unsupported: 'situs tidak didukung',
@@ -529,9 +749,12 @@ export const ENRICH_REASONS = {
   closed: 'lowongan sudah ditutup di situs asal',
 } as const
 
+// Nilai kolom jobs.status untuk lowongan yang sudah ditutup. Dipakai juga di job-detail-ingest.service.ts untuk melewati lowongan tertutup.
 /** Nilai jobs.status untuk lowongan yang sudah ditutup (nilai yang sudah dipakai di tabel). Daftar lowongan hanya memuat 'active'. */
 export const CLOSED_JOB_STATUS = 'closed'
 
+// Ketergantungan yang bisa disuntikkan (dependency injection) ke enrichJob: fetchImpl (fetch pengganti), now (jam pengganti), timeoutMs, maxBytes,
+// userId (bila diisi, lowongan privat milik orang lain dianggap tidak ditemukan).
 export interface EnrichDeps {
   fetchImpl?: typeof fetch
   now?: () => Date
@@ -541,6 +764,8 @@ export interface EnrichDeps {
   userId?: string
 }
 
+// Hasil enrichJob: job (baris terbaru atau null), enriched (ada perubahan tersimpan?), reason (teks), status ('ok' | 'not_found' | 'error').
+// Route mengubah status ini menjadi kode HTTP: not_found -> 404, error -> 500, ok -> 200.
 export interface EnrichResult {
   /** Baris `jobs` terbaru (utuh), null bila lowongan tidak ada. */
   job: Record<string, any> | null
@@ -551,11 +776,14 @@ export interface EnrichResult {
   status: 'ok' | 'not_found' | 'error'
 }
 
+// Mengubah nilai kolom jsonb `requirements` menjadi array string bersih: hanya string tak kosong, di-trim. Bukan array -> [].
 /** Nilai kolom jsonb `requirements` -> larik string. */
 export function requirementsList(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()) : []
 }
 
+// "Syarat nyata" = ada isinya DAN bukan sekadar daftar tag skill. Daftar tag: setiap butir <= 30 karakter dan <= 3 kata (khas tag Dealls).
+// `every` = benar bila SEMUA butir memenuhi; di-negasi (!) berarti ada minimal satu butir yang lebih panjang.
 /**
  * Syarat "nyata" = ada isinya dan bukan sekadar daftar tag (semua butir paling banyak 3 kata dan 30 karakter,
  * seperti nama skill dari Dealls). Daftar tag boleh diganti butir syarat yang diurai dari halaman lowongan.
@@ -564,12 +792,15 @@ export function hasRealRequirements(items: string[]): boolean {
   return items.length > 0 && !items.every((i) => i.length <= 30 && wordCount(i) <= 3)
 }
 
+// Dua daftar sama bila panjangnya sama dan setiap elemen pada indeks yang sama sama. Dipakai agar tidak menulis ulang syarat yang tidak berubah.
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
+// Ambang kelengkapan: deskripsi >= 600 karakter (ditambah syarat nyata) dianggap lengkap.
 // STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
 /** Deskripsi sependek ini atau lebih (dan syarat nyata) dianggap detail lengkap; di bawahnya baris masih ringkasan hasil pencarian. */
 export const DETAIL_COMPLETE_MIN_DESCRIPTION = 600
 
+// Tuple nilai detail_state yang sah. `as const` membuatnya tuple read-only dengan tipe literal ('pending' | 'complete' | 'unavailable'), bukan string[] biasa.
 /**
  * Nilai kolom `jobs.detail_state` (migrasi DRAFT_2026-12-04_jobs_detail_state.sql). Kolomnya boleh belum ada di skema live;
  * kode hanya menulisnya bila kolom itu ikut terbaca di baris (select '*'), jadi skema lama tidak pernah menerima kolom asing.
@@ -578,8 +809,10 @@ export const DETAIL_COMPLETE_MIN_DESCRIPTION = 600
  *  - unavailable : halaman tidak bisa dibaca (dihapus, tidak dikenali, atau situsnya tidak didukung). Tidak dicoba otomatis lagi.
  */
 export const DETAIL_STATES = ['pending', 'complete', 'unavailable'] as const
+// Tipe turunan: `(typeof DETAIL_STATES)[number]` = gabungan (union) semua elemen tuple, yaitu 'pending' | 'complete' | 'unavailable'.
 export type DetailState = (typeof DETAIL_STATES)[number]
 
+// Satu aturan "detail sudah lengkap": deskripsi string berpanjang >= 600 DAN ada syarat nyata. Dipakai enrichJob, job-ingest, dan job-detail-ingest.
 /**
  * Baris `jobs` yang detailnya sudah lengkap: deskripsi cukup panjang DAN ada syarat nyata (bukan sekadar daftar tag).
  * Satu aturan untuk enrichJob, penyimpanan hasil pencarian, dan pemilihan lowongan yang perlu dilengkapi.
@@ -589,12 +822,32 @@ export function isDetailComplete(row: { description?: unknown; requirements?: un
   return description.length >= DETAIL_COMPLETE_MIN_DESCRIPTION && hasRealRequirements(requirementsList(row.requirements))
 }
 
+/**
+ * FUNGSI UTAMA: melengkapi satu baris `jobs` dari halaman lowongan aslinya.
+ * Parameter: db (klien Supabase hak penuh), jobId (UUID baris jobs), deps (penyuntik tes, userId pemanggil).
+ * Nilai kembali: Promise<EnrichResult>. Tidak melempar galat untuk kasus wajar; galat DB dikembalikan sebagai status 'error'.
+ * Langkah kerja:
+ *   1. Baca baris `jobs` (SELECT * WHERE id = jobId). Kode 22P02 (id bukan UUID) = tidak ada -> 'not_found'; galat lain -> 'error'.
+ *   2. Tidak ada baris, atau lowongan privat milik orang lain -> 'not_found' (tidak membocorkan keberadaan).
+ *   3. Status 'closed' -> kembalikan apa adanya.
+ *   4. Tentukan platform dari external_url (cadangan: kolom platform_source). Bukan JobStreet/Dealls atau tanpa URL -> tidak didukung.
+ *   5. Ambil halaman (fetchJobDetailResult). Bila 'gone': ubah status menjadi 'closed' dan detail_state 'unavailable'.
+ *   6. Bila baris sudah lengkap sejak awal: hanya tandai detail_state 'complete' (halaman tetap dibaca sekali untuk cek ditutup).
+ *   7. Gagal baca: 'unsupported'/'not_found' ditandai 'unavailable'; gagal sementara (jaringan/5xx) tidak mengubah apa pun agar dicoba lagi.
+ *   8. Susun `patch` hanya dari bidang yang lebih baik: deskripsi bila lebih panjang; syarat bila yang lama belum "nyata" (cadangan: skill sebagai syarat);
+ *      gaji bila salary_min dan salary_max masih kosong.
+ *   9. patch kosong -> tandai 'complete' dengan alasan "tidak ada data baru". Selain itu UPDATE jobs SET ... WHERE id = jobId lalu kembalikan baris baru.
+ * Efek samping: permintaan HTTP ke JobStreet/Dealls; UPDATE pada tabel jobs (description, requirements, salary_*, status, detail_state, updated_at).
+ * Kalau diubah: mengganti `>` pada perbandingan panjang deskripsi menjadi tanpa syarat membuat deskripsi bagus bisa tertimpa yang lebih pendek.
+ */
 export async function enrichJob(db: SupabaseClient, jobId: string, deps: EnrichDeps = {}): Promise<EnrichResult> {
+  // Alias pendek untuk kamus pesan; `fail` membuat hasil kegagalan tanpa baris (job: null).
   const R = ENRICH_REASONS
   const fail = (status: EnrichResult['status'], reason: string): EnrichResult => ({ job: null, enriched: false, reason, status })
 
   let row: Record<string, any> | null
   try {
+    // Padanan SQL: SELECT * FROM jobs WHERE id = :jobId LIMIT 1. maybeSingle() = satu baris atau null tanpa galat bila tidak ada.
     const { data, error } = await db.from('jobs').select('*').eq('id', jobId).maybeSingle()
     // 22P02 = id bukan UUID: lowongan seperti itu pasti tidak ada.
     if (error) return error.code === '22P02' ? fail('not_found', R.jobNotFound) : fail('error', R.readFailed)
@@ -603,23 +856,33 @@ export async function enrichJob(db: SupabaseClient, jobId: string, deps: EnrichD
     return fail('error', R.readFailed)
   }
   if (!row) return fail('not_found', R.jobNotFound)
+  // Hanya diperiksa bila pemanggil menyertakan userId (route /enrich selalu menyertakan; antrean latar dan backfill tidak). Lowongan privat milik orang lain
+  // diperlakukan seperti tidak ada.
   if (deps.userId !== undefined && !isJobAccessibleToUser(row, deps.userId)) {
     return fail('not_found', R.jobNotFound)
   }
 
+  // Pembantu: hasil "tidak ada perubahan" (enriched false) dengan baris saat ini dan status 'ok'.
   const unchanged = (reason: string): EnrichResult => ({ job: row, enriched: false, reason, status: 'ok' })
+  // Lowongan yang sudah ditutup tidak dibaca ulang.
   if (row.status === CLOSED_JOB_STATUS) return unchanged(R.closed)
 
   const description = typeof row.description === 'string' ? row.description : ''
   const currentReqs = requirementsList(row.requirements)
+  // `complete` = baris sudah lengkap sejak awal (deskripsi cukup panjang dan syarat nyata).
   // STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
   const complete = isDetailComplete(row)
 
+  // Operator `in` memeriksa apakah kunci ada pada objek baris. Kolom detail_state mungkin belum ada di database yang belum dimigrasi;
+  // kode menulisnya hanya bila ada, supaya skema lama tidak error.
   // STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
   // detail_state hanya ditulis bila kolomnya ada di baris yang terbaca. Skema live sebelum migrasi tidak punya kolom itu, dan
   // menulisnya akan menggagalkan seluruh pembaruan detail.
   const hasStateColumn = 'detail_state' in row
+  // Menyimpan perubahan ke tabel jobs. Tanpa kolom detail_state: UPDATE biasa. Dengan kolom: sertakan detail_state; bila server menolak karena kolom
+  // itu tidak dikenal (kode PGRST204 atau 42703 dan pesan menyebut detail_state), ulangi tanpa kolom itu. Padanan SQL: UPDATE jobs SET ... WHERE id = :jobId RETURNING *.
   const saveDetail = async (patch: Record<string, unknown>, state: DetailState) => {
+    // `update(values).eq('id', jobId).select('*').maybeSingle()` = UPDATE lalu minta baris hasilnya kembali (RETURNING *).
     const save = (values: Record<string, unknown>) => db.from('jobs').update(values).eq('id', jobId).select('*').maybeSingle()
     if (!hasStateColumn) return save(patch)
 
@@ -632,6 +895,8 @@ export async function enrichJob(db: SupabaseClient, jobId: string, deps: EnrichD
     return result
   }
 
+  // Hanya memperbarui penanda detail_state (isi lowongan tidak diubah). Tidak ada kolom atau nilainya sudah sama -> tidak menulis apa pun. Kegagalan menyimpan penanda
+  // diabaikan (hasil tetap dianggap berhasil) karena yang terpenting isi lowongan.
   const stateOnly = async (state: DetailState, reason: string): Promise<EnrichResult> => {
     if (!hasStateColumn || row.detail_state === state) return unchanged(reason)
     // Gagal menyimpan penanda tidak boleh mengubah hasil: isi lowongan tidak berubah, hanya catatan kemajuannya.
@@ -639,22 +904,27 @@ export async function enrichJob(db: SupabaseClient, jobId: string, deps: EnrichD
     return error ? unchanged(reason) : { job: { ...row, detail_state: state }, enriched: false, reason, status: 'ok' }
   }
 
+  // Platform dari host URL; cadangan: kolom platform_source (huruf kecil). `supported` = ada URL dan platformnya ada di DETAIL_HOSTS.
   const platform = platformForUrl(row.external_url) ?? String(row.platform_source ?? '').toLowerCase()
   const supported = Boolean(row.external_url && DETAIL_HOSTS[platform])
   if (!supported) return unchanged(complete ? R.complete : R.unsupported)
   // Baris yang sudah lengkap tetap diambil satu kali: halamannya dipakai untuk mengecek apakah lowongan sudah ditutup.
 
+  // Satu-satunya titik jaringan di enrichJob. deps.fetchImpl ?? fetch = pakai penyuntik tes bila ada, kalau tidak fetch global.
   const res = await fetchJobDetailResult(platform, row.external_url, deps.fetchImpl ?? fetch, {
     timeoutMs: deps.timeoutMs,
     maxBytes: deps.maxBytes,
   })
+  // Lowongan sudah ditutup di situs asal: ubah jobs.status menjadi 'closed' (dan detail_state 'unavailable').
   // STATUS BL-005: SELESAI | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
   if (!res.ok && res.reason === 'gone') {
+    // `deps.now?.() ?? new Date()` = pakai jam suntikan bila ada, kalau tidak waktu sekarang; `.toISOString()` = teks ISO 8601 untuk kolom timestamp.
     // Ditandai ditutup supaya tidak tampil lagi di daftar lowongan dan tidak dilamar. Hanya satu baris ini yang diubah.
     const patch = { status: CLOSED_JOB_STATUS, updated_at: (deps.now?.() ?? new Date()).toISOString() }
     const { data: saved, error: upErr } = await saveDetail(patch, 'unavailable')
     return { job: upErr ? row : (saved ?? { ...row, ...patch }), enriched: false, reason: R.closed, status: 'ok' }
   }
+  // Baris sudah lengkap: tidak ada yang perlu ditimpa; cukup tandai 'complete'. (Halaman tetap dibaca di atas hanya untuk mendeteksi lowongan tertutup.)
   if (complete) return stateOnly('complete', R.complete)
   if (!res.ok) {
     // Gagal sementara (jaringan, HTTP 5xx) tidak mengubah penanda: dicoba lagi lain kali. Halaman yang tidak ada atau tidak dikenali ditandai tak tersedia.
@@ -662,11 +932,15 @@ export async function enrichJob(db: SupabaseClient, jobId: string, deps: EnrichD
     if (res.reason === 'not_found') return stateOnly('unavailable', R.detailNotFound)
     return unchanged(R.fetchFailed)
   }
+  // `!` (non-null assertion): di titik ini res.ok pasti true sehingga detail pasti terisi (tipe DetailResult longgar karena tsconfig tidak strict).
   const detail = res.detail!
 
+  // `patch` dikumpulkan sedikit demi sedikit; hanya bidang yang lebih baik masuk. Deskripsi baru hanya dipakai bila lebih panjang dari yang lama.
   const patch: Record<string, any> = {}
   if (detail.descriptionText.length > description.length) patch.description = detail.descriptionText
 
+  // Syarat hanya diganti bila yang lama belum "nyata" (kosong atau sekadar tag). Prioritas: syarat hasil urai halaman (bila berbeda dari yang lama);
+  // bila halaman tidak punya syarat dan syarat lama kosong, pakai daftar skill sebagai pengganti.
   if (!hasRealRequirements(currentReqs)) {
     if (detail.requirements.length > 0) {
       if (!sameList(detail.requirements, currentReqs)) patch.requirements = detail.requirements
@@ -675,12 +949,15 @@ export async function enrichJob(db: SupabaseClient, jobId: string, deps: EnrichD
     }
   }
 
+  // Gaji diisi hanya bila kedua kolom gaji kosong (`== null` longgar: null atau undefined). Object.assign menyalin kolom salary_* hasil toDbSalary ke patch.
   if (row.salary_min == null && row.salary_max == null && detail.salary) Object.assign(patch, toDbSalary(detail.salary))
 
+  // patch kosong = halaman sudah dibaca tetapi tidak ada yang lebih baik. Tetap ditandai 'complete' agar antrean tidak mengulang.
   // STATUS BL-022: SELESAI | unit+integrasi LOLOS (tests/job-detail-state-bl005.test.ts, tests/integration/detail-ingest-bl005.test.ts) | E2E LOLOS 2026-12-04 oleh Orchestrator-Neon (Dealls Dexa QA 0%->80% (4/5), SEVIMA -> 57% (4/7), detail-enrich 11/11 dilengkapi, bukti vault 51) | BEKU: jangan ubah
   // Halaman sudah dibaca: apa pun yang tersedia di sana sudah dipakai, jadi penandanya complete walau syaratnya memang kosong.
   if (Object.keys(patch).length === 0) return stateOnly('complete', R.nothingNew)
   patch.updated_at = (deps.now?.() ?? new Date()).toISOString()
+  // Menyimpan perubahan sungguhan. Gagal menyimpan -> hasil 'tidak berubah' dengan pesan gagal menyimpan; sukses -> baris baru dan enriched true.
   const { data: saved, error: upErr } = await saveDetail(patch, 'complete')
   if (upErr) return unchanged(R.saveFailed)
   return { job: saved ?? { ...row, ...patch }, enriched: true, reason: R.updated, status: 'ok' }
