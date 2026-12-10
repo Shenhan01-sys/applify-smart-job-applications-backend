@@ -154,7 +154,7 @@ test("lebar huruf: tabel AFM Helvetica", () => {
   assert.equal(glyphWidth(255), 500);  // Cek: glyphWidth(255) sama dengan 500
   assert.equal(glyphWidth(500), 556, "kode di luar tabel memakai lebar aman");  // Cek: glyphWidth(500) sama dengan 556 (kode di luar tabel memakai lebar aman)
   assert.ok(Math.abs(textWidthPt("Hello") - 25.058) < 1e-9);  // Cek: Math.abs(textWidthPt("Hello") - 25.058) < 1e-9 bernilai benar
-  // semua angka berlebar sama, dan 15 huruf besar M lebih lebar dari 15 huruf i
+  // Catatan koreksi: assert di bawah hanya memeriksa bahwa semua angka 0-9 berlebar sama (Set berisi satu nilai). Perbandingan lebar huruf M dan i tidak diuji di sini.
   assert.equal(new Set([..."0123456789"].map((c) => glyphWidth(c.charCodeAt(0)))).size, 1);
 });
 
