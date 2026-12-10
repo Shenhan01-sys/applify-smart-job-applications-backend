@@ -21,12 +21,22 @@
 --   - Kebijakan RLS jobs berbasis baris, jadi kolom baru otomatis terbaca frontend lewat select("*").
 --   - Jalankan hanya setelah review pemilik. Tidak mengubah data yang ada.
 
-alter table public.jobs add column if not exists detail_state text;
+-- Langkah 1: tambah kolom penanda kemajuan detail ke tabel lowongan (jobs). Konteks: kartu /jobs perlu tahu apakah detail lowongan sudah dibaca dari halaman aslinya.
+-- Padanan MySQL: ALTER TABLE jobs ADD COLUMN detail_state VARCHAR(255) NULL; (MySQL lama tidak punya IF NOT EXISTS untuk kolom, Postgres punya, jadi baris ini aman dijalankan berulang).
+-- Padanan Laravel: $table->text('detail_state')->nullable(); di dalam Schema::table('jobs', ...).
+alter table public.jobs add column if not exists detail_state text; -- tipe text, tanpa DEFAULT: baris lama otomatis NULL = "tidak diketahui"
 
-alter table public.jobs drop constraint if exists jobs_detail_state_check;
-alter table public.jobs
-  add constraint jobs_detail_state_check
-  check (detail_state is null or detail_state in ('pending', 'complete', 'unavailable'));
+-- Langkah 2: buang aturan lama (bila ada) supaya langkah 3 tidak bentrok nama saat migrasi diulang. Tanpa langkah ini, menjalankan dua kali akan error "constraint already exists".
+-- Padanan MySQL: ALTER TABLE jobs DROP CHECK jobs_detail_state_check; (MySQL 8.0.16 ke atas).
+alter table public.jobs drop constraint if exists jobs_detail_state_check; -- aman bila aturannya belum pernah dibuat
+-- Langkah 3: pasang aturan CHECK yang membatasi isi kolom ke empat keadaan yang sudah dijelaskan di atas (NULL, pending, complete, unavailable), mengikuti langkah 1 dan 2.
+-- Padanan MySQL: ALTER TABLE jobs ADD CONSTRAINT jobs_detail_state_check CHECK (detail_state IS NULL OR detail_state IN ('pending','complete','unavailable')); atau tipe ENUM.
+-- Kalau diubah: bila nilai baru ingin dipakai (mis. 'failed'), nilai itu harus ditambahkan di daftar ini, kalau tidak INSERT/UPDATE ditolak error 23514.
+alter table public.jobs -- tabel tujuan: jobs di skema public
+  add constraint jobs_detail_state_check -- nama aturan, dipakai langkah 2 untuk dibuang saat migrasi diulang
+  check (detail_state is null or detail_state in ('pending', 'complete', 'unavailable')); -- NULL boleh, selain itu harus salah satu dari tiga nilai
 
-comment on column public.jobs.detail_state is
-  'Kemajuan detail lowongan dari halaman asli: pending, complete, unavailable; NULL = tidak diketahui (BL-005).';
+-- Langkah 4: simpan penjelasan kolom di katalog database supaya terlihat di alat admin (Supabase Studio).
+-- Padanan MySQL: ALTER TABLE jobs MODIFY detail_state VARCHAR(255) NULL COMMENT '...'; (di MySQL komentar kolom ditulis di definisi kolom).
+comment on column public.jobs.detail_state is -- kolom yang diberi keterangan
+  'Kemajuan detail lowongan dari halaman asli: pending, complete, unavailable; NULL = tidak diketahui (BL-005).'; -- teks keterangan kolom (string SQL); titik koma menutup perintah COMMENT ON

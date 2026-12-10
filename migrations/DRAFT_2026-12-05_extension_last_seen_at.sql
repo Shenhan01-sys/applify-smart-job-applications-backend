@@ -20,7 +20,14 @@
 --   - Jalankan hanya setelah review pemilik. Tidak mengubah data yang ada. Cache skema PostgREST perlu dimuat ulang
 --     (NOTIFY pgrst, 'reload schema') agar kolom langsung terlihat.
 
-alter table public.user_automation_settings add column if not exists extension_last_seen_at timestamptz;
+-- Langkah 1: tambah kolom "terakhir terlihat" untuk Ekstensi Browser pada tabel pengaturan otomasi (satu baris per pengguna).
+-- Cara pakai: backend mengisi kolom ini saat ekstensi polling klaim atau heartbeat; worker membacanya (terlihat dalam 180 detik = tersambung) untuk memutuskan peralihan otomatis.
+-- Padanan MySQL: ALTER TABLE user_automation_settings ADD COLUMN extension_last_seen_at TIMESTAMP NULL; (Postgres timestamptz = waktu lengkap dengan zona waktu).
+-- Padanan Laravel: $table->timestampTz('extension_last_seen_at')->nullable(); di Schema::table.
+-- Kalau diubah: bila kolom ini dihapus atau diganti nama, backend dan worker tetap aman (error kolom tidak ada diabaikan), tetapi worker menganggap ekstensi tidak pernah tersambung.
+alter table public.user_automation_settings add column if not exists extension_last_seen_at timestamptz; -- tanpa DEFAULT: NULL = belum pernah terlihat; IF NOT EXISTS membuat baris ini aman diulang
 
-comment on column public.user_automation_settings.extension_last_seen_at is
-  'Terakhir kali Ekstensi Browser pengguna terlihat (claim atau heartbeat antrean); dibatasi tulis 30 detik. Dibaca worker untuk peralihan otomatis (REQ-056).';
+-- Langkah 2: simpan keterangan kolom di katalog database (muncul di Supabase Studio).
+-- Padanan MySQL: ALTER TABLE ... MODIFY extension_last_seen_at TIMESTAMP NULL COMMENT '...'; (komentar kolom MySQL ditulis di definisi kolom).
+comment on column public.user_automation_settings.extension_last_seen_at is -- kolom yang diberi keterangan
+  'Terakhir kali Ekstensi Browser pengguna terlihat (claim atau heartbeat antrean); dibatasi tulis 30 detik. Dibaca worker untuk peralihan otomatis (REQ-056).'; -- teks keterangan kolom (string SQL); titik koma menutup perintah COMMENT ON
