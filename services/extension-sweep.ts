@@ -64,23 +64,23 @@ const SWEEP_BATCH = 200
  * EXHAUSTED_MESSAGE: pesan untuk tugas yang jatah percobaannya habis dan ekstensi berhenti merespons. Disimpan di `automation_queue.error_message` lalu ditampilkan di kartu.
  */
 export const EXHAUSTED_MESSAGE =
-  'Ekstensi berhenti merespons dan jatah percobaan sudah habis. Jalankan ulang lamaran dari halaman Persetujuan.'
+  'Ekstensi berhenti merespons dan jatah percobaan sudah habis. Jalankan ulang lamaran dari halaman Persetujuan.'  // pesan untuk tugas yang jatah percobaannya habis
 /**
  * EXPIRED_MESSAGE: pesan untuk tugas yang persetujuannya tidak lagi `approved` atau sudah lewat `expires_at`.
  */
 export const EXPIRED_MESSAGE =
-  'Persetujuan sudah tidak berlaku (kedaluwarsa) sebelum ekstensi selesai mengerjakannya. Setujui lowongan ini lagi.'
+  'Persetujuan sudah tidak berlaku (kedaluwarsa) sebelum ekstensi selesai mengerjakannya. Setujui lowongan ini lagi.'  // pesan untuk persetujuan yang kedaluwarsa
 /**
  * RESOLVED_MESSAGE: pesan untuk tugas yang persetujuannya sudah diproses (sudah ada log kirim) atau sudah punya kunci kirim (`approval_submit_claims`) sehingga tidak boleh dikerjakan lagi.
  */
 // STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-sweep.test.ts, tests/stale-queue-jobs.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
 export const RESOLVED_MESSAGE =
-  'Persetujuan ini sudah diproses atau ditutup sebelumnya.'
+  'Persetujuan ini sudah diproses atau ditutup sebelumnya.'  // pesan untuk persetujuan yang sudah diproses
 /**
  * MISSING_APPROVAL_MESSAGE: pesan untuk tugas yang `payload.approval_request_id`-nya tidak ada atau bukan UUID.
  */
 export const MISSING_APPROVAL_MESSAGE =
-  'Tugas ekstensi tidak memiliki persetujuan yang sah. Ajukan ulang dari halaman Lowongan.'
+  'Tugas ekstensi tidak memiliki persetujuan yang sah. Ajukan ulang dari halaman Lowongan.'  // pesan untuk tugas tanpa persetujuan yang sah
 /**
  * USER_STOPPED_ERROR: kode galat `user_stopped` yang ditulis saat pengguna sendiri menghentikan tugas dari ekstensi. Bukan kegagalan eksekusi, jadi tidak dihitung sebagai galat usang.
  */
@@ -90,15 +90,15 @@ export const USER_STOPPED_ERROR = 'user_stopped'
  * SweepResult: hasil sapuan: `failed` = jumlah baris yang ditutup, `via` = jalur yang dipakai ('rpc' bila RPC berhasil lalu Node melengkapi, 'node' bila RPC tidak ada).
  */
 export interface SweepResult {
-  failed: number
-  via: 'rpc' | 'node'
+  failed: number  // jumlah baris yang ditutup
+  via: 'rpc' | 'node'  // jalur: RPC atau Node
 }
 
 /**
  * isMissingFunction: true bila galat berarti fungsi RPC belum terpasang di database. Tiga tanda: kode Postgres `42883` (undefined_function), kode PostgREST `PGRST202` (fungsi tidak ada di schema cache), atau pesan galat menyebut `sweep_extension_apply_jobs` (regex `i` tidak peduli huruf besar/kecil). `?.` aman bila `err` null.
  */
 const isMissingFunction = (err: { code?: string; message?: string } | null | undefined): boolean =>
-  err?.code === '42883' || err?.code === 'PGRST202' || /sweep_extension_apply_jobs/i.test(String(err?.message ?? ''))
+  err?.code === '42883' || err?.code === 'PGRST202' || /sweep_extension_apply_jobs/i.test(String(err?.message ?? ''))  // kode 42883 atau PGRST202: fungsi tidak ada; atau pesan menyebut nama fungsinya
 
 /**
  * isWaitOrPauseReleaseError: true bila teks galat saat tugas dilepas menandakan JEDA atau MENUNGGU, bukan kegagalan.
@@ -110,10 +110,10 @@ const isMissingFunction = (err: { code?: string; message?: string } | null | und
 // STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-sweep.test.ts, tests/stale-queue-jobs.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
 /** Alasan jeda/menunggu yang memang mengharuskan baris tetap `pending`, bukan galat eksekusi ekstensi. */
 export function isWaitOrPauseReleaseError(raw: unknown): boolean {
-  const text = cleanReleaseText(raw)
-  if (!text) return true
-  if (parsePermissionRequired(text) !== null) return true
-  return text === USER_STOPPED_ERROR
+  const text = cleanReleaseText(raw)  // teks galat bersih
+  if (!text) return true  // kosong: dianggap jeda
+  if (parsePermissionRequired(text) !== null) return true  // kode izin situs: menunggu
+  return text === USER_STOPPED_ERROR  // atau penghentian oleh pengguna
 }
 
 /**
@@ -121,7 +121,7 @@ export function isWaitOrPauseReleaseError(raw: unknown): boolean {
  */
 /** true bila `error_message` berisi galat eksekusi nyata (mis. "Gagal membuka tab."), bukan alasan jeda/izin. */
 export function isFailureReleaseError(raw: unknown): boolean {
-  return cleanReleaseText(raw) !== null && !isWaitOrPauseReleaseError(raw)
+  return cleanReleaseText(raw) !== null && !isWaitOrPauseReleaseError(raw)  // ada teks galat dan bukan alasan jeda atau izin
 }
 
 /**
@@ -132,14 +132,14 @@ export function isFailureReleaseError(raw: unknown): boolean {
  */
 /** Waktu jatuh tempo tugas `pending` (`scheduled_at`, cadangan `created_at`), atau null bila tidak terbaca. */
 export function pendingDueMs(row: Record<string, any>): number | null {
-  for (const col of ['scheduled_at', 'created_at']) {
-    const raw = row?.[col]
-    if (typeof raw === 'string' && raw) {
-      const t = Date.parse(raw)
-      if (Number.isFinite(t)) return t
+  for (const col of ['scheduled_at', 'created_at']) {  // kolom waktu yang dicoba: jadwal, lalu waktu pembuatan
+    const raw = row?.[col]  // nilai kolom
+    if (typeof raw === 'string' && raw) {  // harus teks tak kosong
+      const t = Date.parse(raw)  // ubah ke milidetik
+      if (Number.isFinite(t)) return t  // terbaca: kembalikan
     }
   }
-  return null
+  return null  // tidak ada yang terbaca: null
 }
 
 /**
@@ -157,26 +157,26 @@ export function pendingDueMs(row: Record<string, any>): number | null {
  * Baris `pending` segar tanpa galat (atau menunggu izin/jeda pengguna) dibiarkan agar ekstensi sempat menyambung ulang.
  */
 export function isStalePendingExtensionJob(
-  row: Record<string, any> | null | undefined,
-  nowMs: number,
-  staleMs: number = EXTENSION_STALE_MS
-): boolean {
-  if (!row || row.job_type !== 'extension_apply' || row.status !== 'pending') return false
-  if (Number(row.retry_count ?? 0) >= Number(row.max_retries ?? 3)) return true
-  if (!isFailureReleaseError(row.error_message)) return false
-  const due = pendingDueMs(row)
-  return due !== null && nowMs - due > staleMs
+  row: Record<string, any> | null | undefined,  // baris antrean
+  nowMs: number,  // waktu sekarang (ms)
+  staleMs: number = EXTENSION_STALE_MS  // batas usang (ms)
+): boolean {  // hasil: true bila tugas usang
+  if (!row || row.job_type !== 'extension_apply' || row.status !== 'pending') return false  // hanya tugas ekstensi berstatus pending
+  if (Number(row.retry_count ?? 0) >= Number(row.max_retries ?? 3)) return true  // jatah percobaan habis: usang
+  if (!isFailureReleaseError(row.error_message)) return false  // tanpa galat kegagalan (hanya menunggu): tidak usang
+  const due = pendingDueMs(row)  // waktu jatuh tempo
+  return due !== null && nowMs - due > staleMs  // usang bila terlewat melebihi batas
 }
 
 /**
  * stalePendingExtensionMessage: memilih pesan untuk tugas `pending` usang. Jatah habis = `EXHAUSTED_MESSAGE`; kalau tidak, bila ada teks galat dikembalikan pesan "Tugas ekstensi gagal (alasan) ..." dengan alasan itu; kalau tidak ada alasan, `EXHAUSTED_MESSAGE`.
  */
 export function stalePendingExtensionMessage(row: Record<string, any> | null | undefined): string {
-  if (Number(row?.retry_count ?? 0) >= Number(row?.max_retries ?? 3)) return EXHAUSTED_MESSAGE
-  const reason = cleanReleaseText(row?.error_message)
-  return reason
-    ? `Tugas ekstensi gagal (${reason}) dan terhenti saat antre ulang. Jalankan ulang lamaran dari halaman Persetujuan.`
-    : EXHAUSTED_MESSAGE
+  if (Number(row?.retry_count ?? 0) >= Number(row?.max_retries ?? 3)) return EXHAUSTED_MESSAGE  // jatah habis: pesan jatah habis
+  const reason = cleanReleaseText(row?.error_message)  // alasan galat bersih
+  return reason  // ada alasan: sebut alasan
+    ? `Tugas ekstensi gagal (${reason}) dan terhenti saat antre ulang. Jalankan ulang lamaran dari halaman Persetujuan.`  // pesan dengan alasan
+    : EXHAUSTED_MESSAGE  // tanpa alasan: pesan jatah habis
 }
 
 /**
@@ -185,14 +185,14 @@ export function stalePendingExtensionMessage(row: Record<string, any> | null | u
  */
 // STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-sweep.test.ts, tests/stale-queue-jobs.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
 function lastBeatMs(row: Record<string, any>): number {
-  for (const col of ['heartbeat_at', 'processed_at', 'created_at']) {
-    const raw = row?.[col]
-    if (typeof raw === 'string' && raw) {
-      const t = Date.parse(raw)
-      if (Number.isFinite(t)) return t
+  for (const col of ['heartbeat_at', 'processed_at', 'created_at']) {  // kolom tanda hidup yang dicoba, berurutan
+    const raw = row?.[col]  // nilai kolom
+    if (typeof raw === 'string' && raw) {  // harus teks tak kosong
+      const t = Date.parse(raw)  // ubah ke milidetik
+      if (Number.isFinite(t)) return t  // terbaca: kembalikan
     }
   }
-  return 0
+  return 0  // tidak ada: 0
 }
 
 /**
@@ -210,13 +210,13 @@ const PENDING_SNAPSHOT_COLUMNS = ['scheduled_at', 'error_message', 'retry_count'
  */
 /** Pertahankan status antre ulang bila jadwal, galat, atau jatah berubah sejak pembacaan. */
 export function matchPendingExtensionSnapshot(
-  query: ReturnType<GuardDb['from']>,
-  row: Partial<Record<(typeof PENDING_SNAPSHOT_COLUMNS)[number], unknown>>
-) {
-  for (const col of PENDING_SNAPSHOT_COLUMNS) {
-    query = row[col] == null ? query.is(col, null) : query.eq(col, row[col])
+  query: ReturnType<GuardDb['from']>,  // query yang akan diberi syarat
+  row: Partial<Record<(typeof PENDING_SNAPSHOT_COLUMNS)[number], unknown>>  // baris bacaan awal
+) {  // query dengan syarat tambahan
+  for (const col of PENDING_SNAPSHOT_COLUMNS) {  // tiap kolom snapshot
+    query = row[col] == null ? query.is(col, null) : query.eq(col, row[col])  // nilai null: `IS NULL`; selain itu sama dengan nilai bacaan awal
   }
-  return query
+  return query  // kembalikan query
 }
 
 /**
@@ -231,25 +231,28 @@ export function matchPendingExtensionSnapshot(
 export async function failExtensionQueueRow(db: GuardDb, row: Record<string, any>, message: string, iso: string): Promise<boolean> {
   // production tidak punya automation_queue.updated_at.
   // Query UPDATE disusun bertahap lewat rantai metode Supabase; belum dijalankan sampai di-`await`. Syarat tambahan ditempel lewat `q = ...` di bawah.
+  // Padanan SQL: `UPDATE automation_queue SET status = 'failed', completed_at = ?, error_message = ? WHERE id = ? AND
+  // user_id = ? AND job_type = 'extension_apply' AND status = ?`, ditambah syarat snapshot (kolom sama dengan bacaan
+  // awal).
   let q = db
-    .from('automation_queue')
-    .update({ status: 'failed', completed_at: iso, error_message: message.slice(0, 240) })
-    .eq('id', row.id)
-    .eq('user_id', row.user_id)
-    .eq('job_type', 'extension_apply')
-    .eq('status', row.status)
+    .from('automation_queue')  // tabel antrean
+    .update({ status: 'failed', completed_at: iso, error_message: message.slice(0, 240) })  // tandai gagal dengan pesan (paling banyak 240 karakter)
+    .eq('id', row.id)  // baris ini
+    .eq('user_id', row.user_id)  // milik pengguna ini
+    .eq('job_type', 'extension_apply')  // tugas ekstensi
+    .eq('status', row.status)  // status harus sama dengan bacaan awal
   // Cabang kunci optimistis: `pending` memakai snapshot jadwal, galat, dan jatah; `processing` memakai `processed_at` dan `heartbeat_at`.
   if (row.status === 'pending') {
-    q = matchPendingExtensionSnapshot(q, row)
-  } else {
-    q = row.processed_at == null ? q.is('processed_at', null) : q.eq('processed_at', row.processed_at)
-    if ('heartbeat_at' in row) {
-      q = row.heartbeat_at == null ? q.is('heartbeat_at', null) : q.eq('heartbeat_at', row.heartbeat_at)
+    q = matchPendingExtensionSnapshot(q, row)  // pending: cocokkan snapshot jadwal, galat, dan jatah
+  } else {  // processing
+    q = row.processed_at == null ? q.is('processed_at', null) : q.eq('processed_at', row.processed_at)  // cocokkan waktu mulai diproses
+    if ('heartbeat_at' in row) {  // ada kolom heartbeat
+      q = row.heartbeat_at == null ? q.is('heartbeat_at', null) : q.eq('heartbeat_at', row.heartbeat_at)  // cocokkan heartbeat
     }
   }
   // `.select('id')` setelah UPDATE membuat database mengembalikan id baris yang berubah (padanan `RETURNING id`); dengan itu jumlah baris yang tersentuh bisa dicek.
   const res = await q.select('id')
-  return !res.error && Array.isArray(res.data) && res.data.length > 0
+  return !res.error && Array.isArray(res.data) && res.data.length > 0  // berhasil bila tanpa galat dan ada baris yang berubah (kunci optimistis)
 }
 
 /**
@@ -268,111 +271,118 @@ export async function failExtensionQueueRow(db: GuardDb, row: Record<string, any
 // STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-sweep.test.ts, tests/stale-queue-jobs.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
 /** Sapuan Node melengkapi RPC, atau menjalankan seluruh pemeriksaan bila RPC belum tersedia. */
 export async function sweepExtensionJobsNode(
-  db: GuardDb,
-  opts: { userId?: string | null; now?: Date; staleAfterMs?: number } = {}
-): Promise<number> {
+  db: GuardDb,  // klien database
+  opts: { userId?: string | null; now?: Date; staleAfterMs?: number } = {}  // opsi: pengguna, jam, batas usang
+): Promise<number> {  // hasil: jumlah baris yang ditutup
   // `opts.now ?? new Date()`: pakai jam yang disuntikkan (tes) bila ada, selain itu jam sekarang. `iso` dipakai sebagai `completed_at`.
   const now = opts.now ?? new Date()
-  const iso = now.toISOString()
-  const staleMs = Math.max(60_000, opts.staleAfterMs ?? EXTENSION_STALE_MS)
+  const iso = now.toISOString()  // waktu sekarang (ISO)
+  const staleMs = Math.max(60_000, opts.staleAfterMs ?? EXTENSION_STALE_MS)  // batas usang minimal 60 detik
 
   // Query pembacaan antrean (belum dijalankan): `.in('status', [...])` = `status IN (...)`, `.order(...)` = `ORDER BY`, `.limit(...)` = `LIMIT`. Bila `userId` ada, ditambah `AND user_id = ?` di baris berikutnya.
+  // Padanan SQL: `SELECT * FROM automation_queue WHERE job_type = 'extension_apply' AND status IN ('pending',
+  // 'processing') [AND user_id = ?] ORDER BY scheduled_at ASC LIMIT 200`.
   let q = db
-    .from('automation_queue')
-    .select('*')
-    .eq('job_type', 'extension_apply')
-    .in('status', ['pending', 'processing'])
-    .order('scheduled_at', { ascending: true })
-    .limit(SWEEP_BATCH)
-  if (opts.userId) q = q.eq('user_id', opts.userId)
-  const { data, error } = await q
+    .from('automation_queue')  // tabel antrean
+    .select('*')  // semua kolom
+    .eq('job_type', 'extension_apply')  // tugas ekstensi
+    .in('status', ['pending', 'processing'])  // yang belum selesai
+    .order('scheduled_at', { ascending: true })  // tertua dulu
+    .limit(SWEEP_BATCH)  // paling banyak 200 baris
+  if (opts.userId) q = q.eq('user_id', opts.userId)  // batasi ke satu pengguna bila ada
+  const { data, error } = await q  // jalankan query
   // Galat membaca antrean dilempar, supaya pemanggil tahu sapuan tidak berjalan (pemanggil klaim menangkapnya sebagai terbaik-upaya).
   if (error) throw new Error(`extension sweep lookup failed: ${error.message}`)
   // `Array.isArray(data) ? data : []` melindungi dari `data` berupa null.
   const rows: Array<Record<string, any>> = Array.isArray(data) ? data : []
-  if (rows.length === 0) return 0
+  if (rows.length === 0) return 0  // antrean kosong: tidak ada yang disapu
 
   // `failedIds`: id baris yang sudah ditutup pada sapuan ini, supaya tahap 2 tidak menutup dua kali. `failed`: penghitung hasil.
   const failedIds = new Set<string>()
-  let failed = 0
+  let failed = 0  // jumlah baris yang ditutup
 
   // `approvalIdOf`: mengambil id persetujuan dari payload baris bila berupa UUID, dalam huruf kecil; selain itu null. `approvalKey`: kunci gabungan "user/persetujuan" agar persetujuan dua pengguna tidak tertukar.
   // Persetujuan tidak sah, kedaluwarsa, atau sudah selesai diproses lebih dulu agar pesannya akurat.
   const approvalIdOf = (row: Record<string, any>): string | null => {
-    const id = row.payload?.approval_request_id
-    return isUuid(id) ? id.toLowerCase() : null
+    const id = row.payload?.approval_request_id  // id persetujuan di payload
+    return isUuid(id) ? id.toLowerCase() : null  // UUID sah: huruf kecil; selain itu null
   }
-  const approvalKey = (userId: string, approvalId: string) => `${userId}/${approvalId}`
+  const approvalKey = (userId: string, approvalId: string) => `${userId}/${approvalId}`  // kunci gabungan pengguna dan persetujuan
   // `withApproval`: baris yang punya id persetujuan sah, dalam bentuk `{ row, id, key }`. `flatMap` dengan `[]` untuk yang tidak sah = filter dan map sekaligus.
   const withApproval = rows.flatMap((row) => {
-    const id = approvalIdOf(row)
-    return id ? [{ row, id, key: approvalKey(row.user_id, id) }] : []
+    const id = approvalIdOf(row)  // id persetujuan baris ini
+    return id ? [{ row, id, key: approvalKey(row.user_id, id) }] : []  // ada id sah: bungkus; tidak ada: lewati
   })
   // Tutup baris tanpa persetujuan sah. `await` di dalam kondisi `&&`: dipanggil hanya bila `approvalIdOf` null (hubung-singkat).
   for (const row of rows) {
-    if (!approvalIdOf(row) && await failExtensionQueueRow(db, row, MISSING_APPROVAL_MESSAGE, iso)) {
-      failedIds.add(String(row.id))
-      failed++
+    if (!approvalIdOf(row) && await failExtensionQueueRow(db, row, MISSING_APPROVAL_MESSAGE, iso)) {  // tanpa persetujuan sah: tutup dengan pesan
+      failedIds.add(String(row.id))  // catat sudah ditutup
+      failed++  // tambah hitungan
     }
   }
 
   // Batasi panjang URL PostgREST saat membaca ID persetujuan sekaligus.
   // `[...new Set(...)]` membuang id kembar; kemudian dibaca per 50 (`start += 50`).
   const approvalIds = [...new Set(withApproval.map(({ id }) => id))]
-  for (let start = 0; start < approvalIds.length; start += 50) {
-    const ids = approvalIds.slice(start, start + 50)
-    let aq = db.from('approval_requests').select('id, user_id, status, expires_at').in('id', ids)
-    if (opts.userId) aq = aq.eq('user_id', opts.userId)
-    const { data: approvals, error: approvalError } = await aq
+  for (let start = 0; start < approvalIds.length; start += 50) {  // baca persetujuan per 50 id
+    const ids = approvalIds.slice(start, start + 50)  // id kelompok ini
+    // Padanan SQL: `SELECT id, user_id, status, expires_at FROM approval_requests WHERE id IN (...) [AND user_id = ?]`.
+    let aq = db.from('approval_requests').select('id, user_id, status, expires_at').in('id', ids)  // query persetujuan
+    if (opts.userId) aq = aq.eq('user_id', opts.userId)  // batasi ke satu pengguna bila ada
+    const { data: approvals, error: approvalError } = await aq  // jalankan query
     // Galat membaca satu kelompok persetujuan hanya melewati kelompok itu (bukan seluruh sapuan): baris itu tidak ditutup sekarang, dicoba lagi pada sapuan berikutnya.
     if (approvalError) continue
 
     // `valid`: himpunan kunci persetujuan yang masih sah; `validIds`: id-nya, untuk query berikutnya.
     const valid = new Set<string>()
-    const validIds: string[] = []
-    for (const approval of Array.isArray(approvals) ? approvals : []) {
-      if (approval.status !== 'approved' || !(Date.parse(approval.expires_at) > now.getTime())) continue
-      valid.add(approvalKey(approval.user_id, approval.id))
-      validIds.push(approval.id)
+    const validIds: string[] = []  // id persetujuan yang sah
+    for (const approval of Array.isArray(approvals) ? approvals : []) {  // tiap persetujuan
+      if (approval.status !== 'approved' || !(Date.parse(approval.expires_at) > now.getTime())) continue  // bukan approved atau sudah lewat masa berlaku: lewati
+      valid.add(approvalKey(approval.user_id, approval.id))  // catat sah
+      validIds.push(approval.id)  // simpan id
     }
     // `resolved`: persetujuan yang sudah punya log akhir. `claimed`: persetujuan yang sudah punya kunci kirim `approval_submit_claims` (kunci ini mencegah satu persetujuan terkirim dua kali).
     const resolved = new Set<string>()
-    const claimed = new Set<string>()
-    if (validIds.length > 0) {
+    const claimed = new Set<string>()  // persetujuan yang sudah punya kunci kirim
+    if (validIds.length > 0) {  // ada persetujuan sah
       // `details->>approval_request_id` adalah operator JSON Postgres (`->>` = ambil sebagai teks) pada kolom `details`; `.in(...)` memfilter ke id yang sah.
+      // Padanan SQL: `SELECT user_id, status, details FROM application_logs WHERE status IN ('success',
+      // 'submit_unverified', 'incomplete') AND details->>'approval_request_id' IN (...) [AND user_id = ?]`.
       let lq = db.from('application_logs')
-        .select('user_id, status, details')
-        .in('status', ['success', 'submit_unverified', 'incomplete'])
-        .in('details->>approval_request_id', validIds)
-      let cq = db.from('approval_submit_claims').select('user_id, approval_request_id').in('approval_request_id', validIds)
-      if (opts.userId) {
-        lq = lq.eq('user_id', opts.userId)
-        cq = cq.eq('user_id', opts.userId)
+        .select('user_id, status, details')  // kolom yang dibutuhkan
+        .in('status', ['success', 'submit_unverified', 'incomplete'])  // hanya log akhir
+        .in('details->>approval_request_id', validIds)  // untuk persetujuan sah ini
+      // Padanan SQL: `SELECT user_id, approval_request_id FROM approval_submit_claims WHERE approval_request_id IN (...)
+      // [AND user_id = ?]`.
+      let cq = db.from('approval_submit_claims').select('user_id, approval_request_id').in('approval_request_id', validIds)  // kunci kirim untuk persetujuan sah
+      if (opts.userId) {  // batasi ke satu pengguna
+        lq = lq.eq('user_id', opts.userId)  // log milik pengguna ini
+        cq = cq.eq('user_id', opts.userId)  // kunci milik pengguna ini
       }
       // Dua query berjalan bersamaan (`Promise.all`), hasilnya didestruktur menjadi dua nilai.
       const [logRes, claimRes] = await Promise.all([lq, cq])
-      if (!logRes.error && Array.isArray(logRes.data)) {
-        for (const log of logRes.data) {
+      if (!logRes.error && Array.isArray(logRes.data)) {  // log tanpa galat
+        for (const log of logRes.data) {  // tiap log
           // Log `incomplete` hanya berarti "sudah ditutup" bila alasannya termasuk alasan tidak terkirim yang sudah diselesaikan (ditinggalkan, belum terkirim, ditutup). Selain itu diabaikan (`continue`): lamarannya masih bisa dilanjutkan.
           if (log.status === 'incomplete' && !RESOLVED_UNSENT_REASONS.has(log.details?.reason)) continue
-          resolved.add(approvalKey(log.user_id, log.details?.approval_request_id))
+          resolved.add(approvalKey(log.user_id, log.details?.approval_request_id))  // catat persetujuan yang sudah diproses
         }
       }
-      if (!claimRes.error && Array.isArray(claimRes.data)) {
-        for (const claim of claimRes.data) claimed.add(approvalKey(claim.user_id, claim.approval_request_id))
+      if (!claimRes.error && Array.isArray(claimRes.data)) {  // kunci kirim tanpa galat
+        for (const claim of claimRes.data) claimed.add(approvalKey(claim.user_id, claim.approval_request_id))  // catat persetujuan yang sudah diklaim
       }
     }
 
     // `batch`: id persetujuan kelompok ini; baris dari kelompok lain dilewati.
     const batch = new Set(ids)
-    for (const { row, id, key } of withApproval) {
-      if (!batch.has(id)) continue
+    for (const { row, id, key } of withApproval) {  // tiap baris antrean
+      if (!batch.has(id)) continue  // bukan kelompok ini: lewati
       // Penentuan pesan: tidak sah = kedaluwarsa; sudah diproses, atau `pending` yang sudah diklaim = sudah diproses; selain itu null (tidak ditutup). Dua operator ternary bersarang.
       const message = !valid.has(key) ? EXPIRED_MESSAGE :
-        resolved.has(key) || (row.status === 'pending' && claimed.has(key)) ? RESOLVED_MESSAGE : null
-      if (message && await failExtensionQueueRow(db, row, message, iso)) {
-        failedIds.add(String(row.id))
-        failed++
+        resolved.has(key) || (row.status === 'pending' && claimed.has(key)) ? RESOLVED_MESSAGE : null  // sudah diproses, atau pending yang sudah diklaim: pesan diproses; selain itu null
+      if (message && await failExtensionQueueRow(db, row, message, iso)) {  // ada pesan dan berhasil ditutup
+        failedIds.add(String(row.id))  // catat sudah ditutup
+        failed++  // tambah hitungan
       }
     }
   }
@@ -380,23 +390,23 @@ export async function sweepExtensionJobsNode(
   // Tahap 2. `processing` perlu DUA syarat: tanda hidup usang dan jatah percobaan habis (kalau jatah masih ada, biarkan agar bisa diklaim ulang). `pending` memakai `isStalePendingExtensionJob`.
   // 2. Tugas macet: `processing` heartbeat basi + jatah habis, atau `pending` usang karena galat / jatah habis.
   for (const row of rows) {
-    if (failedIds.has(String(row.id))) continue
-    if (row.status === 'processing') {
-      if (lastBeatMs(row) >= now.getTime() - staleMs) continue
-      if (Number(row.retry_count ?? 0) < Number(row.max_retries ?? 3)) continue
-      if (await failExtensionQueueRow(db, row, EXHAUSTED_MESSAGE, iso)) {
-        failedIds.add(String(row.id))
-        failed++
+    if (failedIds.has(String(row.id))) continue  // sudah ditutup pada tahap 1: lewati
+    if (row.status === 'processing') {  // status processing
+      if (lastBeatMs(row) >= now.getTime() - staleMs) continue  // tanda hidup masih segar: lewati
+      if (Number(row.retry_count ?? 0) < Number(row.max_retries ?? 3)) continue  // jatah masih ada: biarkan
+      if (await failExtensionQueueRow(db, row, EXHAUSTED_MESSAGE, iso)) {  // jatah habis: tutup
+        failedIds.add(String(row.id))  // catat sudah ditutup
+        failed++  // tambah hitungan
       }
-    } else if (row.status === 'pending' && isStalePendingExtensionJob(row, now.getTime(), staleMs)) {
-      if (await failExtensionQueueRow(db, row, stalePendingExtensionMessage(row), iso)) {
-        failedIds.add(String(row.id))
-        failed++
+    } else if (row.status === 'pending' && isStalePendingExtensionJob(row, now.getTime(), staleMs)) {  // pending usang
+      if (await failExtensionQueueRow(db, row, stalePendingExtensionMessage(row), iso)) {  // tutup dengan pesan yang sesuai
+        failedIds.add(String(row.id))  // catat sudah ditutup
+        failed++  // tambah hitungan
       }
     }
   }
 
-  return failed
+  return failed  // kembalikan jumlah baris yang ditutup
 }
 
 /**
@@ -413,22 +423,22 @@ export async function sweepExtensionJobsNode(
  * bila RPC belum ada, jalankan sapuan Node saja. userId kosong hanya untuk klien service-role.
  */
 export async function sweepExtensionJobs(
-  db: GuardDb,
-  opts: { userId?: string | null; now?: Date; staleAfterMs?: number } = {}
-): Promise<SweepResult> {
-  const staleMs = Math.max(60_000, opts.staleAfterMs ?? EXTENSION_STALE_MS)
+  db: GuardDb,  // klien database
+  opts: { userId?: string | null; now?: Date; staleAfterMs?: number } = {}  // opsi: pengguna, jam, batas usang
+): Promise<SweepResult> {  // hasil: jumlah dan jalur
+  const staleMs = Math.max(60_000, opts.staleAfterMs ?? EXTENSION_STALE_MS)  // batas usang minimal 60 detik
   // `(db as any)` melepas pengecekan tipe karena `GuardDb` tidak mendeklarasikan `rpc`; di jalankan nyata, klien Supabase memilikinya, sedangkan tes memberi tiruan yang bisa tanpa `rpc`.
   if (typeof (db as any).rpc === 'function') {
-    const res = await (db as any).rpc(EXTENSION_SWEEP_RPC, {
-      p_user_id: opts.userId ?? null,
-      p_stale_after_seconds: Math.round(staleMs / 1000),
+    const res = await (db as any).rpc(EXTENSION_SWEEP_RPC, {  // panggil fungsi database
+      p_user_id: opts.userId ?? null,  // id pengguna (null = semua pengguna)
+      p_stale_after_seconds: Math.round(staleMs / 1000),  // batas usang dalam detik
     })
-    if (!res?.error) {
+    if (!res?.error) {  // RPC berhasil
       // `Number(res?.data ?? 0) || 0`: hasil RPC (jumlah) diubah ke angka, bernilai 0 bila bukan angka. Ditambah jumlah dari sapuan Node.
-      const failed = (Number(res?.data ?? 0) || 0) + await sweepExtensionJobsNode(db, opts)
-      return { failed, via: 'rpc' }
+      const failed = (Number(res?.data ?? 0) || 0) + await sweepExtensionJobsNode(db, opts)  // jumlah dari RPC ditambah sapuan Node
+      return { failed, via: 'rpc' }  // jalur RPC
     }
-    if (!isMissingFunction(res.error)) throw new Error(`extension sweep rpc failed: ${res.error.message}`)
+    if (!isMissingFunction(res.error)) throw new Error(`extension sweep rpc failed: ${res.error.message}`)  // galat selain "fungsi tidak ada": lempar
   }
-  return { failed: await sweepExtensionJobsNode(db, opts), via: 'node' }
+  return { failed: await sweepExtensionJobsNode(db, opts), via: 'node' }  // RPC belum terpasang: sapuan Node saja
 }

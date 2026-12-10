@@ -60,35 +60,35 @@ const TAG_LENGTH = 16
 
 // ByokBinding: pasangan yang mengikat ciphertext: `userId` dan `provider` (mis. 'openai'). Keduanya dimasukkan ke AAD.
 export interface ByokBinding {
-  userId: string
-  provider: string
+  userId: string  // id pengguna pemilik kunci
+  provider: string  // kode penyedia
 }
 
 // byokEncryptionReady: true bila env `BYOK_ENCRYPTION_KEY` terpasang dan sepanjang minimal 32 karakter. Tidak melempar galat. Dipakai rute untuk gagal lebih awal sebelum kunci dikirim ke penyedia.
 // `(process.env.X ?? '')` memakai string kosong bila env tidak ada, sehingga `.length` aman.
 /** True when BYOK_ENCRYPTION_KEY is set and long enough. Lets a route fail early, before a provider is called. */
 export function byokEncryptionReady(): boolean {
-  return (process.env.BYOK_ENCRYPTION_KEY ?? '').length >= BYOK_MIN_SECRET_LENGTH
+  return (process.env.BYOK_ENCRYPTION_KEY ?? '').length >= BYOK_MIN_SECRET_LENGTH  // siap bila env terpasang dan paling sedikit 32 karakter
 }
 
 // key32: turunan kunci AES 32 byte dari rahasia env. Membaca env SETIAP dipanggil (tes atau pemuatan `dotenv` yang terlambat tetap berhasil). Rahasia kurang dari 32 karakter = lempar galat.
 // Kunci = SHA-256(rahasia) yang menghasilkan tepat 32 byte (256 bit), ukuran kunci AES-256. Pesan galat tidak memuat nilai rahasia.
 function key32(): Buffer {
-  const secret = process.env.BYOK_ENCRYPTION_KEY ?? ''
-  if (secret.length < BYOK_MIN_SECRET_LENGTH) {
-    throw new Error(`BYOK_ENCRYPTION_KEY is required and must be at least ${BYOK_MIN_SECRET_LENGTH} characters`)
+  const secret = process.env.BYOK_ENCRYPTION_KEY ?? ''  // rahasia dari env (kosong bila tidak ada)
+  if (secret.length < BYOK_MIN_SECRET_LENGTH) {  // terlalu pendek
+    throw new Error(`BYOK_ENCRYPTION_KEY is required and must be at least ${BYOK_MIN_SECRET_LENGTH} characters`)  // gagal tertutup; pesan tanpa nilai rahasia
   }
-  return crypto.createHash('sha256').update(secret).digest()
+  return crypto.createHash('sha256').update(secret).digest()  // kunci AES-256 = SHA-256 dari rahasia (tepat 32 byte)
 }
 
 // aad: membentuk AAD (additional authenticated data) dari pengikat. `const { userId, provider } = binding ?? ({} as ByokBinding)` = destructuring dengan cadangan objek kosong bila `binding` null.
 // userId dan provider wajib string tidak kosong; kalau tidak, lempar galat. Hasil: Buffer UTF-8 dari `applify-byok:v1:<userId>:<provider>`. `v1` = nomor versi format (kontrak dua sisi).
 function aad(binding: ByokBinding): Buffer {
-  const { userId, provider } = binding ?? ({} as ByokBinding)
-  if (typeof userId !== 'string' || !userId || typeof provider !== 'string' || !provider) {
-    throw new Error('byok crypto needs a userId and a provider')
+  const { userId, provider } = binding ?? ({} as ByokBinding)  // ambil id pengguna dan penyedia
+  if (typeof userId !== 'string' || !userId || typeof provider !== 'string' || !provider) {  // keduanya wajib string tidak kosong
+    throw new Error('byok crypto needs a userId and a provider')  // galat tanpa data
   }
-  return Buffer.from(`applify-byok:v1:${userId}:${provider}`, 'utf8')
+  return Buffer.from(`applify-byok:v1:${userId}:${provider}`, 'utf8')  // AAD = teks tetap berisi id pengguna dan penyedia, mengikat ciphertext ke pemiliknya
 }
 
 // encryptByokKey: mengenkripsi satu kunci API.
@@ -98,14 +98,14 @@ function aad(binding: ByokBinding): Buffer {
 // Efek samping: tidak ada (tidak menyimpan apa pun; penyimpanan dilakukan rute). Kalau diubah: mengubah susunan byte atau AAD membuat data lama tidak bisa didekripsi dan memutus Edge Function yang memakai format sama.
 /** AES-256-GCM encrypt a key for one (user, provider) row. */
 export function encryptByokKey(plain: string, binding: ByokBinding): string {
-  const key = key32()
-  const additional = aad(binding)
-  const iv = crypto.randomBytes(IV_LENGTH)
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_LENGTH })
-  cipher.setAAD(additional)
-  const enc = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
-  const tag = cipher.getAuthTag()
-  return Buffer.concat([iv, tag, enc]).toString('base64')
+  const key = key32()  // kunci AES
+  const additional = aad(binding)  // AAD pengikat
+  const iv = crypto.randomBytes(IV_LENGTH)  // IV acak 12 byte, baru tiap enkripsi
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_LENGTH })  // cipher AES-256-GCM dengan tag 16 byte
+  cipher.setAAD(additional)  // ikat AAD
+  const enc = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])  // enkripsi, lalu `final`
+  const tag = cipher.getAuthTag()  // tag autentikasi
+  return Buffer.concat([iv, tag, enc]).toString('base64')  // gabungkan IV + tag + ciphertext, lalu kodekan base64
 }
 
 // decryptByokKey: kebalikan `encryptByokKey`.
@@ -116,22 +116,22 @@ export function encryptByokKey(plain: string, binding: ByokBinding): string {
 // Kalau diubah: bila `setAuthTag` dibuang, keaslian data tidak diperiksa dan modifikasi tidak terdeteksi.
 /** Reverse of encryptByokKey. Throws when the secret, the user or the provider differ or the text was altered. */
 export function decryptByokKey(b64: string, binding: ByokBinding): string {
-  const key = key32()
-  const additional = aad(binding)
+  const key = key32()  // kunci AES
+  const additional = aad(binding)  // AAD pengikat
   // `typeof b64 === 'string' ? b64 : ''`: masukan non-string diperlakukan kosong (lalu ditolak oleh cek panjang).
   const buf = Buffer.from(typeof b64 === 'string' ? b64 : '', 'base64')
-  if (buf.length < IV_LENGTH + TAG_LENGTH) throw new Error('byok ciphertext is malformed')
-  const iv = buf.subarray(0, IV_LENGTH)
-  const tag = buf.subarray(IV_LENGTH, IV_LENGTH + TAG_LENGTH)
-  const enc = buf.subarray(IV_LENGTH + TAG_LENGTH)
-  try {
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_LENGTH })
-    decipher.setAAD(additional)
-    decipher.setAuthTag(tag)
-    return Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8')
+  if (buf.length < IV_LENGTH + TAG_LENGTH) throw new Error('byok ciphertext is malformed')  // terlalu pendek untuk memuat IV dan tag: rusak
+  const iv = buf.subarray(0, IV_LENGTH)  // IV dari 12 byte pertama
+  const tag = buf.subarray(IV_LENGTH, IV_LENGTH + TAG_LENGTH)  // tag dari 16 byte berikutnya
+  const enc = buf.subarray(IV_LENGTH + TAG_LENGTH)  // ciphertext sisanya
+  try {  // coba dekripsi
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_LENGTH })  // decipher AES-256-GCM
+    decipher.setAAD(additional)  // pasang AAD yang sama
+    decipher.setAuthTag(tag)  // pasang tag untuk verifikasi
+    return Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8')  // dekripsi; `final` melempar bila tag, AAD, atau kunci tidak cocok
   // Pesan seragam: sengaja tidak membedakan penyebab (rahasia salah, data diubah, pengikat salah) agar tidak membocorkan informasi kepada penyerang.
   } catch {
     // Node's own message is fine, but a fixed text keeps the failure uniform for every cause.
-    throw new Error('byok decryption failed')
+    throw new Error('byok decryption failed')  // galat seragam
   }
 }

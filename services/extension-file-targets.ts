@@ -46,45 +46,45 @@ export const EXT_FILE_KINDS: readonly ExtFileKind[] = ['resume', 'cover_letter',
 
 // ExtFileTarget: hasil: `controlId` (id kontrol dari ekstensi) dan `kind` (jenis berkas yang harus dipasang).
 export interface ExtFileTarget {
-  controlId: string
-  kind: ExtFileKind
+  controlId: string  // id kontrol dari ekstensi
+  kind: ExtFileKind  // jenis berkas yang dipasang
 }
 
 // FileControl: bentuk kontrol berkas: `Pick<SanitizedExtControl, ...>` mengambil beberapa properti, ditambah `elementId`, `required` (wajib), dan `autofillHelper` (dropzone pengisian otomatis milik situs) yang opsional.
 type FileControl = Pick<SanitizedExtControl, 'controlId' | 'kind' | 'label' | 'groupLabel' | 'name' | 'placeholder'> & {
-  elementId?: string
-  required?: boolean
-  autofillHelper?: boolean
+  elementId?: string  // id elemen DOM
+  required?: boolean  // wajib diisi
+  autofillHelper?: boolean  // dropzone pengisian otomatis milik situs
 }
 
 // norm: menormalkan teks agar `\b` bekerja pada `cover_letter` dan `coverLetter`. Langkah: pisahkan camelCase (`([a-z\d])([A-Z])` -> "$1 $2", huruf kecil/angka diikuti huruf besar disisipi spasi);
 // pisahkan singkatan di depan kata (`([A-Z]+)([A-Z][a-z])` -> "$1 $2", mis. "CVFile" -> "CV File"); huruf kecil; ganti pemisah `_ - . / [ ] :` dengan spasi; rapatkan spasi; `trim`.
 /** Huruf kecil, camelCase dan pemisah (`_ - . / [ ] :`) menjadi spasi supaya `\b` bekerja pada `cover_letter` dan `coverLetter`. */
 function norm(raw: string): string {
-  return String(raw ?? '')
-    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
-    .toLowerCase()
-    .replace(/[_\-./[\]:]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return String(raw ?? '')  // teks menjadi string
+    .replace(/([a-z\d])([A-Z])/g, '$1 $2')  // pisahkan camelCase
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')  // pisahkan singkatan di depan kata
+    .toLowerCase()  // huruf kecil
+    .replace(/[_\-./[\]:]+/g, ' ')  // pemisah menjadi spasi
+    .replace(/\s+/g, ' ')  // rapatkan spasi
+    .trim()  // buang spasi tepi
 }
 
 // Pola CV untuk petunjuk teknis (name/id): kata utuh "resume" atau "cv". `RESUME_NAME` (baris berikut) dipakai untuk teks label dan juga menerima "curriculum vitae".
 const RESUME_HINT = /\b(?:resume|cv)\b/
-const RESUME_NAME = /\b(?:resume|cv|curriculum vitae)\b/
+const RESUME_NAME = /\b(?:resume|cv|curriculum vitae)\b/  // nama CV pada label
 
 // Pola surat lamaran: "cover letter" yang TIDAK diikuti "text/body/content" (lookahead negatif `(?! (?:text|body|content))`, agar kolom isi surat tidak dikira unggah berkas). `COVER_NAME` menerima juga "surat lamaran", "motivation letter", "letter of motivation" (`cover\s*letter` = spasi opsional).
 const COVER_HINT = /\bcover letter\b(?! (?:text|body|content))/
-const COVER_NAME = /cover\s*letter|surat\s+lamaran|motivation(?:al)?\s+letter|letter\s+of\s+motivation/
+const COVER_NAME = /cover\s*letter|surat\s+lamaran|motivation(?:al)?\s+letter|letter\s+of\s+motivation/  // nama surat lamaran pada label
 
 // Pola transkrip: "transcript(s)" atau "transkrip" yang TIDAK diikuti url/link/site/website/text. `TRANSCRIPT_NAME` menambah: academic record(s), grade report(s), "rekap/rekapitulasi/daftar/file/berkas nilai", "kartu hasil studi", "khs".
 const TRANSCRIPT_HINT = /\b(?:transcripts?|transkrip)\b(?! (?:url|link|site|website|text))/
-const TRANSCRIPT_NAME = /transcript|transkrip|academic\s+records?|grade\s+reports?|(?:rekap(?:itulasi)?|daftar|file|berkas)\s+nilai|kartu\s+hasil\s+studi|\bkhs\b/
+const TRANSCRIPT_NAME = /transcript|transkrip|academic\s+records?|grade\s+reports?|(?:rekap(?:itulasi)?|daftar|file|berkas)\s+nilai|kartu\s+hasil\s+studi|\bkhs\b/  // nama transkrip pada label
 
 // Pola portofolio: "portfolio" atau "portofolio" (`porto?folio`: huruf o kedua opsional) tidak diikuti url/link/site/website/text. `PORTFOLIO_NAME` menambah "work sample(s)".
 const PORTFOLIO_HINT = /\bporto?folio\b(?! (?:url|link|site|website|text))/
-const PORTFOLIO_NAME = /porto?folio|work\s+samples?/
+const PORTFOLIO_NAME = /porto?folio|work\s+samples?/  // nama portofolio pada label
 
 // IMAGE_ONLY_NAME: kata penanda kolom gambar (photo, foto, picture, image, avatar, headshot, logo, selfie): kolom ini tidak pernah menerima CV lewat jalur cadangan.
 /** Kolom unggah gambar (foto, logo): tidak pernah menerima CV lewat jalur cadangan. */
@@ -92,14 +92,14 @@ const IMAGE_ONLY_NAME = /\b(?:photo|foto|picture|image|avatar|headshot|logo|self
 
 // Candidate: kontrol beserta dua teks yang sudah dinormalkan: `hint` (dari name + elementId) dan `text` (dari label + groupLabel + placeholder).
 interface Candidate {
-  c: FileControl
-  hint: string
-  text: string
+  c: FileControl  // kontrol
+  hint: string  // teks petunjuk teknis (name + id)
+  text: string  // teks yang dibaca pengguna (label, grup, placeholder)
 }
 
 // pick: memilih kandidat pertama yang cocok `hintRe` pada `hint`; bila tidak ada, yang pertama cocok `nameRe` pada `text`; bila tidak ada, null. Operator `??` menerapkan urutan prioritas itu.
 function pick(candidates: Candidate[], hintRe: RegExp, nameRe: RegExp): Candidate | null {
-  return candidates.find((x) => hintRe.test(x.hint)) ?? candidates.find((x) => nameRe.test(x.text)) ?? null
+  return candidates.find((x) => hintRe.test(x.hint)) ?? candidates.find((x) => nameRe.test(x.text)) ?? null  // cocok petunjuk teknis dulu, lalu cocok teks; tidak ada: null
 }
 
 // planFileTargets: memetakan kontrol berkas ke jenis berkas.
@@ -120,45 +120,45 @@ export function planFileTargets(controls: readonly FileControl[]): ExtFileTarget
   // Dropzone pengisian otomatis milik situs (pengurai CV SmartRecruiters "apply with resume", tidak wajib) tidak pernah menjadi
   // target berkas, juga bukan sebagai cadangan CV: CV masuk ke kolom CV yang wajib, bukan ke pengurai yang lalu membuka editor sendiri.
   let rest: Candidate[] = controls
-    .filter((c) => c.kind === 'file' && c.autofillHelper !== true)
-    .map((c) => ({
-      c,
-      hint: norm(`${c.name ?? ''} ${c.elementId ?? ''}`),
-      text: norm(`${c.label ?? ''} ${c.groupLabel ?? ''} ${c.placeholder ?? ''}`),
+    .filter((c) => c.kind === 'file' && c.autofillHelper !== true)  // hanya kontrol berkas, bukan dropzone pengisian otomatis
+    .map((c) => ({  // bentuk kandidat
+      c,  // kontrol
+      hint: norm(`${c.name ?? ''} ${c.elementId ?? ''}`),  // teks petunjuk teknis
+      text: norm(`${c.label ?? ''} ${c.groupLabel ?? ''} ${c.placeholder ?? ''}`),  // teks yang dibaca pengguna
     }))
 
-  const out: ExtFileTarget[] = []
+  const out: ExtFileTarget[] = []  // daftar target hasil
   // Fungsi pembantu `take(kind, found)`: bila ada `found`, tambah ke hasil `out`, buang dari `rest` (`filter((x) => x !== found)`), dan kembalikan true; bila tidak, false. Mengubah variabel `rest` dan `out` di luarnya (closure).
   const take = (kind: ExtFileKind, found: Candidate | null): boolean => {
-    if (!found) return false
-    out.push({ controlId: found.c.controlId, kind })
-    rest = rest.filter((x) => x !== found)
-    return true
+    if (!found) return false  // tidak ditemukan: false
+    out.push({ controlId: found.c.controlId, kind })  // catat target
+    rest = rest.filter((x) => x !== found)  // buang dari sisa kandidat
+    return true  // ditemukan: true
   }
 
-  const resumeFound = take('resume', pick(rest, RESUME_HINT, RESUME_NAME))
-  take('cover_letter', pick(rest, COVER_HINT, COVER_NAME))
-  take('transcript', pick(rest, TRANSCRIPT_HINT, TRANSCRIPT_NAME))
-  take('portfolio', pick(rest, PORTFOLIO_HINT, PORTFOLIO_NAME))
+  const resumeFound = take('resume', pick(rest, RESUME_HINT, RESUME_NAME))  // CV dulu
+  take('cover_letter', pick(rest, COVER_HINT, COVER_NAME))  // surat lamaran
+  take('transcript', pick(rest, TRANSCRIPT_HINT, TRANSCRIPT_NAME))  // transkrip
+  take('portfolio', pick(rest, PORTFOLIO_HINT, PORTFOLIO_NAME))  // portofolio
 
   // Jalur cadangan hanya bila CV belum ditemukan lewat petunjuk/label.
   if (!resumeFound) {
     // STATUS UAT-034: SELESAI | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
     // Kolom berkas yang wajib didahulukan atas yang opsional: CV yang tidak berlabel jelas masuk ke kolom yang memang menuntutnya.
     const usable = rest.filter((x) => !IMAGE_ONLY_NAME.test(x.text) && !IMAGE_ONLY_NAME.test(x.hint))
-    const fallback = usable.find((x) => x.c.required === true) ?? usable[0] ?? null
-    if (fallback) {
-      out.unshift({ controlId: fallback.c.controlId, kind: 'resume' })
+    const fallback = usable.find((x) => x.c.required === true) ?? usable[0] ?? null  // cadangan: kolom wajib dulu, lalu kolom pertama yang bukan gambar
+    if (fallback) {  // ada cadangan
+      out.unshift({ controlId: fallback.c.controlId, kind: 'resume' })  // taruh paling depan sebagai CV
     }
   }
-  return out
+  return out  // kembalikan target
 }
 
 // Regex UPLOAD_RESTRICTION_RE: mengenali teks petunjuk batas unggahan. Dua alternatif dipisah `|`: (1) `^\(?\s*...\d+(?:[.,]\d+)?\s*(?:kb|mb|gb)\b...\)?\.?$`: teks yang pada dasarnya hanya ukuran maksimum, mis. "10MB size limit", "Max 5MB", "(Maximum file size: 2 MB)"
 // (awalan max/maksimal opsional, "file size/limit" opsional, angka dengan desimal koma atau titik, satuan KB/MB/GB, akhiran "size limit/max" opsional); (2) `^(?:accepted|supported|allowed)\s+(?:file\s+)?(?:types?|formats?)\b`: "Accepted file types: pdf". Flag `i` = tidak peduli huruf besar/kecil.
 // STATUS UAT-034: SELESAI | unit+integrasi LOLOS (tests/extension-file-targets-uat034.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (SmartRecruiters Grab Intern [GIP] - Tech Engineering, terkirim 08:30 UTC, bukti vault 51) | BEKU: jangan ubah
 const UPLOAD_RESTRICTION_RE =
-  /^\(?\s*(?:(?:max(?:imum)?|maks(?:imal)?)\.?\s*)?(?:file\s+)?(?:size\s+)?(?:limit\s*:?\s*)?\d+(?:[.,]\d+)?\s*(?:kb|mb|gb)\b(?:\s+(?:size\s+)?(?:limit|max(?:imum)?))?\s*\)?\.?$|^(?:accepted|supported|allowed)\s+(?:file\s+)?(?:types?|formats?)\b/i
+  /^\(?\s*(?:(?:max(?:imum)?|maks(?:imal)?)\.?\s*)?(?:file\s+)?(?:size\s+)?(?:limit\s*:?\s*)?\d+(?:[.,]\d+)?\s*(?:kb|mb|gb)\b(?:\s+(?:size\s+)?(?:limit|max(?:imum)?))?\s*\)?\.?$|^(?:accepted|supported|allowed)\s+(?:file\s+)?(?:types?|formats?)\b/i  // pola petunjuk batas unggahan
 
 // isUploadRestrictionText: true bila teks hanya petunjuk batas unggahan, bukan pertanyaan. Parameter: `raw`; spasi dirapatkan lalu dites regex. Dropzone SmartRecruiters menaruhnya di `aria-describedby`; label yang bocor dari sana tidak boleh sampai ke pengguna sebagai kolom wajib.
 /**
@@ -167,5 +167,5 @@ const UPLOAD_RESTRICTION_RE =
  * tidak boleh sampai ke pengguna sebagai kolom wajib.
  */
 export function isUploadRestrictionText(raw: string): boolean {
-  return UPLOAD_RESTRICTION_RE.test(String(raw ?? '').replace(/\s+/g, ' ').trim())
+  return UPLOAD_RESTRICTION_RE.test(String(raw ?? '').replace(/\s+/g, ' ').trim())  // teks tepi dirapikan, lalu dites dengan pola
 }

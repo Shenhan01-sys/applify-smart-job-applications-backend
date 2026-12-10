@@ -44,7 +44,7 @@
 // menghemat kredit Anthropic, jadi Claude hanya dipakai bila semua penyedia lain gagal (keputusan 24 Nov 2026).
 
 // Dari numes-keys.ts: batas waktu bawaan Numes, URL chat Numes, `numesPoolFor` (membuat kolam kunci berputar dari beberapa kunci), `parseNumesKeys` (membaca kunci dari env), dan tipe `NumesKeyPool`.
-import { DEFAULT_NUMES_CALL_TIMEOUT_MS, NUMES_CHAT_URL, numesPoolFor, parseNumesKeys, type NumesKeyPool } from './numes-keys.js'
+import { DEFAULT_NUMES_CALL_TIMEOUT_MS, NUMES_CHAT_URL, numesPoolFor, parseNumesKeys, type NumesKeyPool } from './numes-keys.js'  // impor: waktu bawaan Numes, URL chat, pembuat kolam kunci, pembaca kunci, dan tipe kolam
 
 // Tiga nama penyedia yang didukung (union literal): 'numes', 'gemini', 'anthropic'.
 export type PremiumProvider = 'numes' | 'gemini' | 'anthropic'
@@ -54,11 +54,11 @@ export type PremiumProvider = 'numes' | 'gemini' | 'anthropic'
  * Untuk Numes header `Authorization` sengaja kosong karena kunci dipasang per percobaan oleh kolam.
  */
 export interface ResolvedPremiumModel {
-  provider: PremiumProvider
+  provider: PremiumProvider  // penyedia hasil terjemahan
   /** Entri asli di rantai, untuk log. */
   entry: string
-  model: string
-  url: string
+  model: string  // nama model yang dikirim ke penyedia
+  url: string  // URL endpoint chat penyedia
   /** Untuk Numes tanpa Authorization: kuncinya dipasang per percobaan oleh kolam kunci. */
   headers: Record<string, string>
   /** Hanya Numes: kolam kunci platform (NUMES_API_KEY, _2, _3). */
@@ -67,9 +67,9 @@ export interface ResolvedPremiumModel {
 
 // Tabel penyedia -> URL endpoint chat kompatibel OpenAI. `Record<PremiumProvider, string>` memastikan semua penyedia punya URL (TypeScript menolak bila ada yang terlewat).
 const ENDPOINTS: Record<PremiumProvider, string> = {
-  numes: NUMES_CHAT_URL,
-  gemini: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-  anthropic: 'https://api.anthropic.com/v1/chat/completions',
+  numes: NUMES_CHAT_URL,  // Numes: URL dari modul numes-keys
+  gemini: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',  // Gemini: endpoint chat kompatibel OpenAI
+  anthropic: 'https://api.anthropic.com/v1/chat/completions',  // Anthropic: endpoint chat kompatibel OpenAI
 }
 
 // Catatan: id model Numes bawaan (daftar dipisah koma) dipilih pemilik proyek; akhiran `:free` = endpoint gratis yang tidak pernah ditagih. Baris `NUMES_MODELS` di bawah adalah string "entri rantai" berformat `numes:<id model>`.
@@ -91,14 +91,14 @@ const NUMES_MODELS = 'numes:z-ai/glm-5.3-flash:free,numes:deepseek/deepseek-v4.1
  * Sama dengan Edge Function dan worker.
  */
 export const DEFAULT_FREE_MODELS = `${NUMES_MODELS},gemini:gemini-3.5-flash-lite,anthropic:claude-haiku-5-5`
-export const DEFAULT_PRO_MODELS = `${NUMES_MODELS},gemini:gemini-4-hydrogen,gemini:gemini-4-argon,anthropic:claude-sonnet-5-5,anthropic:claude-haiku-5-5`
+export const DEFAULT_PRO_MODELS = `${NUMES_MODELS},gemini:gemini-4-hydrogen,gemini:gemini-4-argon,anthropic:claude-sonnet-5-5,anthropic:claude-haiku-5-5`  // daftar bawaan paket pro: model Numes, dua model Gemini, lalu Claude Sonnet dan Haiku
 
 // positiveEnvMs: membaca angka milidetik positif dari env. Parameter: `raw` (teks env atau undefined), `fallback` (nilai bawaan). Langkah: `Number(raw)`; bila angka terbatas (`Number.isFinite`) dan > 0 pakai itu, selain itu `fallback`.
 // Dipakai untuk `PREMIUM_CALL_TIMEOUT_MS` dan `NUMES_CALL_TIMEOUT_MS`. Kalau diubah: bila validasi dibuang, env salah ketik (mis. "abc") menghasilkan `NaN` dan panggilan tanpa batas waktu yang jelas.
 /** Batas waktu satu panggilan (ms). Gemini 4 pernah menggantung 90 detik, jadi sengaja pendek. */
 export const positiveEnvMs = (raw: string | undefined, fallback: number): number => {
-  const n = Number(raw)
-  return Number.isFinite(n) && n > 0 ? n : fallback
+  const n = Number(raw)  // ubah teks env menjadi angka
+  return Number.isFinite(n) && n > 0 ? n : fallback  // angka terbatas dan lebih dari 0: dipakai; selain itu nilai bawaan
 }
 // claudeOnlyMode: true bila mode "Claude saja" aktif. Parameter: `env` (bawaan `process.env`). Langkah: baca `AI_PROVIDER_MODE` (bawaan 'claude'), `trim`, huruf kecil, dan bandingkan: HANYA nilai 'mixed' mematikan mode ini (`!== 'mixed'`).
 // Dibaca saat dipanggil (bukan saat impor) supaya tes dapat mengubah env. Kalau diubah: mode bawaan menentukan apakah rantai Numes/Gemini/OpenRouter/Groq dipakai.
@@ -109,7 +109,7 @@ export const positiveEnvMs = (raw: string | undefined, fallback: number): number
  * mengubahnya.
  */
 export function claudeOnlyMode(env: Record<string, string | undefined> = process.env): boolean {
-  return (env.AI_PROVIDER_MODE ?? 'claude').trim().toLowerCase() !== 'mixed'
+  return (env.AI_PROVIDER_MODE ?? 'claude').trim().toLowerCase() !== 'mixed'  // aktif kecuali env bernilai persis 'mixed' (bawaan 'claude'); huruf besar kecil tidak dibedakan
 }
 
 // claudeModelEntries: urutan model Claude untuk backend. Parameter: `env`. Nilai kembali: daftar entri berformat `anthropic:<model>`.
@@ -120,8 +120,8 @@ export function claudeOnlyMode(env: Record<string, string | undefined> = process
  * dengan atau tanpa awalan "anthropic:") mengganti urutan. Paket free/pro tidak mengubah urutan.
  */
 export function claudeModelEntries(env: Record<string, string | undefined> = process.env): string[] {
-  return parseModelList(env.CLAUDE_MODELS, 'claude-sonnet-5-5,claude-haiku-5-5').map((m) =>
-    m.startsWith('anthropic:') ? m : `anthropic:${m}`
+  return parseModelList(env.CLAUDE_MODELS, 'claude-sonnet-5-5,claude-haiku-5-5').map((m) =>  // ambil daftar model Claude dari env atau bawaan, lalu beri awalan bila belum ada
+    m.startsWith('anthropic:') ? m : `anthropic:${m}`  // sudah berawalan `anthropic:` dibiarkan; selain itu diberi awalan
   )
 }
 
@@ -141,15 +141,15 @@ export const NUMES_CALL_TIMEOUT_MS = positiveEnvMs(process.env.NUMES_TIMEOUT_MS,
 
 // PremiumKeys: kunci API yang tersedia: `gemini`, `anthropic` (satu string), dan `numes` (satu sampai tiga kunci). `readonly string[]` = array yang tidak boleh diubah.
 export interface PremiumKeys {
-  gemini?: string
-  anthropic?: string
+  gemini?: string  // kunci Gemini
+  anthropic?: string  // kunci Anthropic
   /** Kunci platform Numes (satu sampai tiga). */
   numes?: readonly string[]
 }
 
 // parseModelList: mengubah teks daftar model dipisah koma menjadi array. Parameter: `raw` (nilai env), `fallback` (daftar bawaan). Langkah: pakai `raw` bila ada isi (bukan spasi saja) selain itu `fallback`; `split(',')`; `trim` tiap entri; `filter(Boolean)` membuang entri kosong.
 export function parseModelList(raw: string | undefined, fallback: string): string[] {
-  return (raw && raw.trim() ? raw : fallback).split(',').map((m) => m.trim()).filter(Boolean)
+  return (raw && raw.trim() ? raw : fallback).split(',').map((m) => m.trim()).filter(Boolean)  // pakai env bila berisi (bukan spasi saja), selain itu bawaan; pisah koma, trim, buang entri kosong
 }
 
 // resolvePremiumModel: menerjemahkan satu entri (misalnya `gemini:gemini-3.5-flash-lite`) menjadi `ResolvedPremiumModel`, atau null.
@@ -159,36 +159,36 @@ export function parseModelList(raw: string | undefined, fallback: string): strin
 // Kembalian null berarti entri dilewati (tidak ada kunci atau bentuk tidak dikenal). Efek samping: tidak ada.
 /** Satu entri menjadi tujuan panggilan, atau null bila bukan entri numes:/gemini:/anthropic: atau kuncinya tidak ada. */
 export function resolvePremiumModel(entry: string, keys: PremiumKeys): ResolvedPremiumModel | null {
-  const m = /^(numes|gemini|anthropic):(.+)$/.exec(entry)
-  if (!m) return null
-  const provider = m[1] as PremiumProvider
+  const m = /^(numes|gemini|anthropic):(.+)$/.exec(entry)  // pola `penyedia:model` (penyedia hanya numes, gemini, atau anthropic)
+  if (!m) return null  // tidak cocok: null
+  const provider = m[1] as PremiumProvider  // nama penyedia dari kelompok regex pertama
   // Cabang khusus Numes: kuncinya jamak dan dikelola kolam `numesPoolFor(keys.numes)`, jadi header tidak memuat Authorization.
   if (provider === 'numes') {
-    if (!keys.numes || keys.numes.length === 0) return null
-    return {
-      provider,
-      entry,
-      model: m[2],
-      url: ENDPOINTS.numes,
-      headers: { 'Content-Type': 'application/json' },
-      pool: numesPoolFor(keys.numes),
+    if (!keys.numes || keys.numes.length === 0) return null  // Numes tanpa kunci sama sekali: null (entri dilewati)
+    return {  // entri Numes siap dipakai
+      provider,  // penyedia
+      entry,  // entri asli untuk log
+      model: m[2],  // nama model dari kelompok regex kedua
+      url: ENDPOINTS.numes,  // URL endpoint Numes
+      headers: { 'Content-Type': 'application/json' },  // tanpa Authorization: kunci dipasang per percobaan oleh kolam
+      pool: numesPoolFor(keys.numes),  // kolam kunci Numes (kunci diputar saat kena batas)
     }
   }
   // `keys[provider]` = pencarian dinamis: untuk 'gemini' membaca `keys.gemini`, untuk 'anthropic' membaca `keys.anthropic`.
   const key = keys[provider]
-  if (!key) return null
-  return {
-    provider,
-    entry,
-    model: m[2],
-    url: ENDPOINTS[provider],
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+  if (!key) return null  // tidak ada kunci untuk penyedia ini: null
+  return {  // entri siap dipakai
+    provider,  // penyedia
+    entry,  // entri asli untuk log
+    model: m[2],  // nama model
+    url: ENDPOINTS[provider],  // URL endpoint penyedia
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },  // header memuat kunci sebagai Bearer token; header tidak boleh dicatat ke log
   }
 }
 
 // premiumKeysFromEnv: membaca kunci dari env: `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, dan kunci Numes lewat `parseNumesKeys`. Nilai kunci tidak pernah ditulis ke log di sini.
 export function premiumKeysFromEnv(env: Record<string, string | undefined> = process.env): PremiumKeys {
-  return { gemini: env.GEMINI_API_KEY, anthropic: env.ANTHROPIC_API_KEY, numes: parseNumesKeys(env) }
+  return { gemini: env.GEMINI_API_KEY, anthropic: env.ANTHROPIC_API_KEY, numes: parseNumesKeys(env) }  // kunci dari env; nilainya tidak pernah ditulis ke log
 }
 
 // premiumChainParts: merakit rantai penyedia untuk satu paket (`tier` 'free' atau 'pro'), dipisah dua bagian: `first` (Numes dan Gemini, urutan dipertahankan) dan `last` (Anthropic).
@@ -202,31 +202,31 @@ export function premiumKeysFromEnv(env: Record<string, string | undefined> = pro
  * sebelum rantai OpenRouter dan Groq, `last` (Anthropic) paling akhir.
  */
 export function premiumChainParts(
-  tier: 'free' | 'pro',
-  keys: PremiumKeys = premiumKeysFromEnv(),
-  env: Record<string, string | undefined> = process.env
-): { first: ResolvedPremiumModel[]; last: ResolvedPremiumModel[] } {
-  if (claudeOnlyMode(env)) {
-    const claude = claudeModelEntries(env)
-      .map((e) => resolvePremiumModel(e, keys))
-      .filter((r): r is ResolvedPremiumModel => r !== null)
-    if (claude.length > 0) return { first: claude, last: [] }
+  tier: 'free' | 'pro',  // paket langganan
+  keys: PremiumKeys = premiumKeysFromEnv(),  // kunci penyedia (bawaan dari env)
+  env: Record<string, string | undefined> = process.env  // env (disuntikkan agar bisa dites)
+): { first: ResolvedPremiumModel[]; last: ResolvedPremiumModel[] } {  // hasil: bagian pertama (Numes, Gemini) dan bagian akhir (Anthropic)
+  if (claudeOnlyMode(env)) {  // mode Claude saja
+    const claude = claudeModelEntries(env)  // daftar entri Claude
+      .map((e) => resolvePremiumModel(e, keys))  // terjemahkan tiap entri
+      .filter((r): r is ResolvedPremiumModel => r !== null)  // buang entri yang tidak punya kunci
+    if (claude.length > 0) return { first: claude, last: [] }  // ada Claude yang bisa dipakai: hanya itu rantainya
   }
-  const list =
-    tier === 'pro'
-      ? parseModelList(env.PRO_MODELS, DEFAULT_PRO_MODELS)
-      : parseModelList(env.FREE_MODELS, DEFAULT_FREE_MODELS)
-  const resolved = list.map((e) => resolvePremiumModel(e, keys)).filter((r): r is ResolvedPremiumModel => r !== null)
-  return { first: resolved.filter((r) => r.provider !== 'anthropic'), last: resolved.filter((r) => r.provider === 'anthropic') }
+  const list =  // daftar entri sesuai paket
+    tier === 'pro'  // paket pro
+      ? parseModelList(env.PRO_MODELS, DEFAULT_PRO_MODELS)  // daftar pro dari env atau bawaan
+      : parseModelList(env.FREE_MODELS, DEFAULT_FREE_MODELS)  // paket lain: daftar free dari env atau bawaan
+  const resolved = list.map((e) => resolvePremiumModel(e, keys)).filter((r): r is ResolvedPremiumModel => r !== null)  // terjemahkan lalu buang yang tidak punya kunci
+  return { first: resolved.filter((r) => r.provider !== 'anthropic'), last: resolved.filter((r) => r.provider === 'anthropic') }  // Anthropic selalu dipisah ke bagian akhir
 }
 
 // premiumChain: seluruh rantai sebagai satu daftar: `[...first, ...last]` (Anthropic selalu terakhir). Spread `...` menyalin isi array ke array baru.
 /** Seluruh rantai Numes/Gemini/Anthropic untuk satu paket: Anthropic selalu paling belakang. */
 export function premiumChain(
-  tier: 'free' | 'pro',
-  keys: PremiumKeys = premiumKeysFromEnv(),
-  env: Record<string, string | undefined> = process.env
-): ResolvedPremiumModel[] {
-  const { first, last } = premiumChainParts(tier, keys, env)
-  return [...first, ...last]
+  tier: 'free' | 'pro',  // paket langganan
+  keys: PremiumKeys = premiumKeysFromEnv(),  // kunci penyedia
+  env: Record<string, string | undefined> = process.env  // env
+): ResolvedPremiumModel[] {  // hasil: satu daftar rantai
+  const { first, last } = premiumChainParts(tier, keys, env)  // pecah menjadi dua bagian
+  return [...first, ...last]  // gabungkan: Anthropic di belakang
 }

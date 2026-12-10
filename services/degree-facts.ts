@@ -45,7 +45,7 @@ export type DegreeLevel = 'high_school' | 'associate' | 'bachelor' | 'applied_ba
 
 // HIGH_SCHOOL_DEGREE_RE: teks gelar setingkat SMA: "high school", "senior high", "secondary school", "sma", "smk", "sekolah menengah", "ged", "a-level(s)". HIGH_SCHOOL_INSTITUTION_RE (baris di bawah): nama institusi diawali SMA/SMAN/SMK/SMKN/SMAK, atau mengandung "high school". `\b` = batas kata.
 const HIGH_SCHOOL_DEGREE_RE = /\b(?:high school|senior high|secondary school|sma|smk|sekolah menengah|ged|a-levels?)\b/i
-const HIGH_SCHOOL_INSTITUTION_RE = /^(?:sman?|smkn?|smak)\b|\bhigh school\b/i
+const HIGH_SCHOOL_INSTITUTION_RE = /^(?:sman?|smkn?|smak)\b|\bhigh school\b/i  // pola nama institusi SMA (SMAN, SMKN, high school)
 
 // isHighSchoolEducation: apakah satu baris pendidikan setingkat SMA. Benar bila kolom `degree` cocok dengan pola SMA, atau nama `institution` (dipangkas) cocok dengan pola institusi SMA. "MA" tidak dihitung karena bisa berarti Master of Arts. Parameter `r` bertipe `any` (baris tabel).
 /**
@@ -53,13 +53,13 @@ const HIGH_SCHOOL_INSTITUTION_RE = /^(?:sman?|smkn?|smak)\b|\bhigh school\b/i
  * institusi yang namanya diawali SMA/SMK/SMAN/SMKN. "MA" sengaja tidak dihitung: bisa berarti Master of Arts.
  */
 export const isHighSchoolEducation = (r: any): boolean =>
-  HIGH_SCHOOL_DEGREE_RE.test(String(r?.degree ?? '')) || HIGH_SCHOOL_INSTITUTION_RE.test(String(r?.institution ?? '').trim())
+  HIGH_SCHOOL_DEGREE_RE.test(String(r?.degree ?? '')) || HIGH_SCHOOL_INSTITUTION_RE.test(String(r?.institution ?? '').trim())  // degree atau institusi setingkat SMA
 
 // educationYear: membaca tahun dari kolom `start_year`/`end_year`. Bilangan, atau string tepat empat digit, diterima bila bulat dan di antara 1900 dan 2100; selain itu 0 (artinya "tidak ada"). `NaN` dipakai sebagai nilai bukan angka sementara.
 /** Tahun empat digit yang masuk akal dari kolom integer `start_year`/`end_year`, atau 0 bila tidak ada. */
 export const educationYear = (v: unknown): number => {
-  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d{4}$/.test(v.trim()) ? Number(v) : NaN
-  return Number.isInteger(n) && n >= 1900 && n <= 2100 ? n : 0
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d{4}$/.test(v.trim()) ? Number(v) : NaN  // angka, atau string empat digit
+  return Number.isInteger(n) && n >= 1900 && n <= 2100 ? n : 0  // bulat antara 1900 dan 2100; selain itu 0
 }
 
 // degreeLevel: menentukan jenjang dari teks gelar.
@@ -71,20 +71,20 @@ export const educationYear = (v: unknown): number => {
  * Sarjana Terapan) setara sarjana (terapan), bukan associate. Teks yang tidak dikenali menghasilkan null, tidak ditebak.
  */
 export function degreeLevel(raw: unknown): DegreeLevel | null {
-  const t = String(raw ?? '')
-    .toLowerCase()
-    .replace(/\./g, '')
-    .replace(/[-_/,()]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  if (!t) return null
-  if (/\b(?:high school|senior high|secondary school|sma|smk|sekolah menengah|ged)\b/.test(t)) return 'high_school'
-  if (/\b(?:phd|doctor\w*|doktor|s3|dphil|edd|dba)\b/.test(t)) return 'doctor'
-  if (/\b(?:msc|ms|ma|meng|mba|mtech|mkom|mt|mm|s2|magister|master\w*|postgraduate)\b/.test(t)) return 'master'
-  if (/\b(?:d4|d iv|diploma 4|diploma iv|sarjana terapan|str|strkom|strt|strse|strak|applied bachelor\w*|bachelor of applied)\b/.test(t)) return 'applied_bachelor'
-  if (/\b(?:d1|d2|d3|d iii|diploma 3|diploma iii|diploma|ahli madya|associate\w*|aas|vocational)\b/.test(t)) return 'associate'
-  if (/\b(?:bsc|bs|ba|beng|btech|bcom|bba|bfa|llb|skom|ssi|st|se|sh|spd|sarjana|s1|strata 1|bachelor\w*|undergrad\w*)\b/.test(t)) return 'bachelor'
-  return null
+  const t = String(raw ?? '')  // teks gelar bersih
+    .toLowerCase()  // huruf kecil
+    .replace(/\./g, '')  // buang titik (S.Kom menjadi SKom)
+    .replace(/[-_/,()]+/g, ' ')  // pemisah menjadi spasi
+    .replace(/\s+/g, ' ')  // rapatkan spasi
+    .trim()  // buang spasi tepi
+  if (!t) return null  // kosong: null
+  if (/\b(?:high school|senior high|secondary school|sma|smk|sekolah menengah|ged)\b/.test(t)) return 'high_school'  // SMA atau setara
+  if (/\b(?:phd|doctor\w*|doktor|s3|dphil|edd|dba)\b/.test(t)) return 'doctor'  // doktor
+  if (/\b(?:msc|ms|ma|meng|mba|mtech|mkom|mt|mm|s2|magister|master\w*|postgraduate)\b/.test(t)) return 'master'  // magister
+  if (/\b(?:d4|d iv|diploma 4|diploma iv|sarjana terapan|str|strkom|strt|strse|strak|applied bachelor\w*|bachelor of applied)\b/.test(t)) return 'applied_bachelor'  // sarjana terapan (D4); diuji sebelum sarjana
+  if (/\b(?:d1|d2|d3|d iii|diploma 3|diploma iii|diploma|ahli madya|associate\w*|aas|vocational)\b/.test(t)) return 'associate'  // diploma atau associate
+  if (/\b(?:bsc|bs|ba|beng|btech|bcom|bba|bfa|llb|skom|ssi|st|se|sh|spd|sarjana|s1|strata 1|bachelor\w*|undergrad\w*)\b/.test(t)) return 'bachelor'  // sarjana
+  return null  // tidak dikenal: null
 }
 
 // isBachelorLevel: true bila jenjangnya sarjana atau sarjana terapan.
@@ -93,22 +93,22 @@ export const isBachelorLevel = (level: DegreeLevel | null): boolean => level ===
 // OPTION_CANDIDATES: untuk tiap jenjang, daftar teks pilihan dropdown yang mungkin ada di formulir (Greenhouse, Workable), dari yang paling spesifik. `Record<DegreeLevel, readonly string[]>` = kamus jenjang ke larik teks.
 /** Pilihan dropdown (Greenhouse, Workable) per jenjang, dari yang paling spesifik. D4 tidak pernah menjadi Associate. */
 const OPTION_CANDIDATES: Record<DegreeLevel, readonly string[]> = {
-  bachelor: ["Bachelor's Degree", 'Bachelors', "Bachelor's", 'Bachelor', 'S1', 'Sarjana'],
-  applied_bachelor: [
-    "Bachelor's Degree (Applied)",
-    "Applied Bachelor's Degree",
-    'Applied Bachelor',
-    'D4',
-    'Sarjana Terapan',
-    "Bachelor's Degree",
-    'Bachelors',
-    "Bachelor's",
-    'Bachelor',
+  bachelor: ["Bachelor's Degree", 'Bachelors', "Bachelor's", 'Bachelor', 'S1', 'Sarjana'],  // opsi untuk sarjana
+  applied_bachelor: [  // opsi untuk sarjana terapan
+    "Bachelor's Degree (Applied)",  // paling spesifik: sarjana terapan
+    "Applied Bachelor's Degree",  // varian sarjana terapan
+    'Applied Bachelor',  // varian singkat
+    'D4',  // singkatan D4
+    'Sarjana Terapan',  // istilah Indonesia
+    "Bachelor's Degree",  // cadangan: sarjana biasa
+    'Bachelors',  // cadangan
+    "Bachelor's",  // cadangan
+    'Bachelor',  // cadangan
   ],
-  associate: ["Associate's Degree", 'Associates', 'Associate', 'Technical Diploma', 'Diploma', 'D3'],
-  master: ["Master's Degree", 'Masters', "Master's", 'Master', 'S2', 'Magister'],
-  doctor: ['Doctor of Philosophy (Ph.D.)', 'Doctorate', 'PhD', 'S3', 'Doctor'],
-  high_school: ['High School', 'SMA', 'SMK', 'SMA/SMK'],
+  associate: ["Associate's Degree", 'Associates', 'Associate', 'Technical Diploma', 'Diploma', 'D3'],  // opsi untuk diploma atau associate
+  master: ["Master's Degree", 'Masters', "Master's", 'Master', 'S2', 'Magister'],  // opsi untuk magister
+  doctor: ['Doctor of Philosophy (Ph.D.)', 'Doctorate', 'PhD', 'S3', 'Doctor'],  // opsi untuk doktor
+  high_school: ['High School', 'SMA', 'SMK', 'SMA/SMK'],  // opsi untuk SMA
 }
 
 // degreeOptionFor: memilih pilihan dropdown untuk satu gelar. Langkah: gelar atau daftar pilihan kosong = null; cocok ketat langsung dengan teks gelar = pilihan itu; selain itu tentukan jenjang dan coba kandidat per jenjang berurutan; tak ada yang cocok = null (kolom ditanyakan, bukan diisi pilihan lain).
@@ -117,16 +117,16 @@ const OPTION_CANDIDATES: Record<DegreeLevel, readonly string[]> = {
  * (atau jenjang tak dikenal) menghasilkan null supaya kolom ditanyakan, tidak diisi pilihan lain.
  */
 export function degreeOptionFor(degree: string, options: readonly string[]): string | null {
-  if (!degree.trim() || options.length === 0) return null
-  const direct = matchOptionStrict(degree, [...options])
-  if (direct) return direct
-  const level = degreeLevel(degree)
-  if (!level) return null
-  for (const cand of OPTION_CANDIDATES[level]) {
-    const hit = matchOptionStrict(cand, [...options])
-    if (hit) return hit
+  if (!degree.trim() || options.length === 0) return null  // gelar atau pilihan kosong: null
+  const direct = matchOptionStrict(degree, [...options])  // cocokkan langsung dengan teks gelar
+  if (direct) return direct  // ketemu: pakai
+  const level = degreeLevel(degree)  // jenjang gelar
+  if (!level) return null  // tidak dikenal: null
+  for (const cand of OPTION_CANDIDATES[level]) {  // coba kandidat jenjang secara berurutan
+    const hit = matchOptionStrict(cand, [...options])  // cocokkan kandidat dengan pilihan formulir
+    if (hit) return hit  // ketemu: pakai
   }
-  return null
+  return null  // tidak ada: null
 }
 
 // LEVEL_RANK: peringkat jenjang untuk mengurutkan: SMA 2, diploma 3, sarjana dan sarjana terapan 4, magister 5, doktor 6.
@@ -135,12 +135,12 @@ const LEVEL_RANK: Record<DegreeLevel, number> = { high_school: 2, associate: 3, 
 // highestCompletedEducation: baris pendidikan tertinggi yang SUDAH selesai. Hanya baris yang punya `institution` dan `is_current` bukan true. Urut menurun menurut peringkat jenjang (jenjang tak dikenal dihitung setara SMA), lalu `end_year` terbaru. Hasil: baris pertama atau null.
 /** Baris pendidikan tertinggi yang SUDAH selesai (`is_current` bukan true). Gelar yang sedang berjalan tidak pernah dihitung. */
 export function highestCompletedEducation(rows: readonly any[] | null | undefined): any | null {
-  const done = (Array.isArray(rows) ? rows : []).filter((r) => r && String(r.institution ?? '').trim() && r.is_current !== true)
-  done.sort((a, b) => {
-    const rank = (LEVEL_RANK[degreeLevel(b.degree) ?? 'high_school'] ?? 0) - (LEVEL_RANK[degreeLevel(a.degree) ?? 'high_school'] ?? 0)
-    return rank || educationYear(b.end_year) - educationYear(a.end_year)
+  const done = (Array.isArray(rows) ? rows : []).filter((r) => r && String(r.institution ?? '').trim() && r.is_current !== true)  // baris yang punya institusi dan belum berlangsung
+  done.sort((a, b) => {  // urutkan: jenjang tertinggi dulu
+    const rank = (LEVEL_RANK[degreeLevel(b.degree) ?? 'high_school'] ?? 0) - (LEVEL_RANK[degreeLevel(a.degree) ?? 'high_school'] ?? 0)  // selisih peringkat jenjang (b dikurangi a)
+    return rank || educationYear(b.end_year) - educationYear(a.end_year)  // jenjang sama: tahun lulus terbaru dulu
   })
-  return done[0] ?? null
+  return done[0] ?? null  // pendidikan tertinggi, atau null
 }
 
 // ---- pertanyaan "gelar pertama selesai ..." ---------------------------------------------------------------------------
@@ -148,41 +148,41 @@ export function highestCompletedEducation(rows: readonly any[] | null | undefine
 // DEGREE_COMPLETION_RE: pertanyaan Inggris tentang selesainya gelar pertama atau sarjana: "first (university) degree/bachelor/undergraduate ... completed/graduated" atau urutan kebalikannya ("completed ... first degree").
 // `[^?]{0,80}` = paling banyak 80 karakter yang bukan tanda tanya, supaya tidak melompati kalimat lain.
 const DEGREE_COMPLETION_RE =
-  /\b(?:first(?: university)? degree|bachelor\w*|undergrad\w*)\b[^?]{0,80}\b(?:complet\w*|graduat\w*)\b|\b(?:complet\w*|graduat\w*|finish\w*)\b[^?]{0,60}\b(?:first(?: university)? degree|bachelor\w*|undergrad\w*)\b/i
+  /\b(?:first(?: university)? degree|bachelor\w*|undergrad\w*)\b[^?]{0,80}\b(?:complet\w*|graduat\w*)\b|\b(?:complet\w*|graduat\w*|finish\w*)\b[^?]{0,60}\b(?:first(?: university)? degree|bachelor\w*|undergrad\w*)\b/i  // pola pertanyaan Inggris: gelar pertama atau sarjana selesai
 // ID_DEGREE_COMPLETION_RE: bentuk Indonesia: "sudah/telah lulus/menyelesaikan/tamat ... S1/sarjana/kuliah/D4/perguruan tinggi" atau "lulus/tamat S1/sarjana/D4".
 /** Bentuk Indonesia ("sudah lulus S1?"). Diuji pada label huruf kecil, bukan bentuk ternormalisasi yang membuang angka. */
 const ID_DEGREE_COMPLETION_RE =
-  /\b(?:sudah|telah)\s+(?:lulus|menyelesaikan|tamat)\b[^?]{0,40}\b(?:s1|sarjana|kuliah|d4|perguruan tinggi)\b|\b(?:lulus|tamat)\s+(?:s1|sarjana|d4)\b/i
+  /\b(?:sudah|telah)\s+(?:lulus|menyelesaikan|tamat)\b[^?]{0,40}\b(?:s1|sarjana|kuliah|d4|perguruan tinggi)\b|\b(?:lulus|tamat)\s+(?:s1|sarjana|d4)\b/i  // pola bentuk Indonesia
 // YES_NO_QUESTION_RE: label diawali kata tanya ya/tidak ("have", "did", "are", "apakah", "sudah", "pernah", dst.).
 /** Kolom teks hanya dijawab Yes/No bila labelnya memang pertanyaan ya/tidak. */
-const YES_NO_QUESTION_RE = /^(?:have|has|did|do|does|are|is|were|was|apakah|sudah|pernah)\b/
+const YES_NO_QUESTION_RE = /^(?:have|has|did|do|does|are|is|were|was|apakah|sudah|pernah)\b/  // pola awal pertanyaan ya/tidak
 // EXPECTED_RE: penanda pertanyaan tentang PERKIRAAN: "expected", "anticipated", "projected", "will be completed", "akan lulus", "diperkirakan", "estimasi", dst.
 const EXPECTED_RE =
-  /\b(?:expected|anticipated|projected|predicted|planned|scheduled|expect(?:ing)? to (?:complet\w*|graduat\w*|finish\w*)|will (?:be )?(?:complet\w*|graduat\w*|finish\w*)|to be (?:complet\w*|graduat\w*)|akan (?:lulus|selesai)|diperkirakan|estimasi)\b/i
+  /\b(?:expected|anticipated|projected|predicted|planned|scheduled|expect(?:ing)? to (?:complet\w*|graduat\w*|finish\w*)|will (?:be )?(?:complet\w*|graduat\w*|finish\w*)|to be (?:complet\w*|graduat\w*)|akan (?:lulus|selesai)|diperkirakan|estimasi)\b/i  // pola pertanyaan perkiraan (expected, anticipated)
 // HIGHEST_EDUCATION_RE: pertanyaan tentang pendidikan tertinggi atau terakhir ("highest/latest/last ... education/degree", "pendidikan terakhir", "jenjang terakhir").
 /** Pertanyaan yang jelas menanyakan pendidikan tertinggi atau terakhir. */
 const HIGHEST_EDUCATION_RE = /\b(?:highest|latest|last)\b[^?]{0,40}\b(?:education|degree|qualification|schooling)\b|pendidikan terakhir|jenjang terakhir|tingkat pendidikan terakhir/i
 // COMPLETED_EDUCATION_RE: bentuk longgar "degree obtained/completed/earned" dan kebalikannya. Dipakai hanya bila bukan pertanyaan "gelar pertama selesai".
 /** Bentuk longgar ("degree obtained"): hanya dihitung bila bukan pertanyaan "gelar pertama/sarjana selesai ...". */
 const COMPLETED_EDUCATION_RE =
-  /\b(?:education|degree|qualification)(?: level)? (?:completed|obtained|attained|earned|achieved)\b|\b(?:completed|obtained|attained|earned|achieved) (?:education|degree|qualification)\b/i
+  /\b(?:education|degree|qualification)(?: level)? (?:completed|obtained|attained|earned|achieved)\b|\b(?:completed|obtained|attained|earned|achieved) (?:education|degree|qualification)\b/i  // pola longgar "degree obtained/completed"
 
 // Direction: arah batas tahun pada pertanyaan: `before` (sebelum), `after` (sesudah), `in` (pada), `by` (paling lambat).
 type Direction = 'before' | 'after' | 'in' | 'by'
 // DIR_PATTERNS: pasangan [arah, regex] yang dicocokkan dengan teks SEBELUM sebuah tahun (regex berakhir `$`). Urutan penting dan pencocokan pertama menang: `by` dicek lebih dulu agar "on or before" tidak jatuh ke `before`. Awalan opsional seperti "end of", "year", "tahun" boleh ada di antara kata arah dan angka tahun.
 const DIR_PATTERNS: ReadonlyArray<readonly [Direction, RegExp]> = [
-  ['by', /\b(?:on or before|no later than|not later than|by|until|hingga|paling lambat)\s+(?:(?:the )?end of |year |tahun )?$/],
-  ['before', /\b(?:before|prior to|earlier than|sebelum)\s+(?:(?:the )?end of |year |tahun )?$/],
-  ['after', /\b(?:after|later than|following|sesudah|setelah)\s+(?:(?:the )?end of |year |tahun )?$/],
-  ['in', /\b(?:in|during|within|pada|di|tahun)\s+(?:(?:the )?year |tahun )?$/],
+  ['by', /\b(?:on or before|no later than|not later than|by|until|hingga|paling lambat)\s+(?:(?:the )?end of |year |tahun )?$/],  // paling lambat tahun tertentu
+  ['before', /\b(?:before|prior to|earlier than|sebelum)\s+(?:(?:the )?end of |year |tahun )?$/],  // sebelum tahun
+  ['after', /\b(?:after|later than|following|sesudah|setelah)\s+(?:(?:the )?end of |year |tahun )?$/],  // sesudah tahun
+  ['in', /\b(?:in|during|within|pada|di|tahun)\s+(?:(?:the )?year |tahun )?$/],  // pada tahun
 ]
 // CONNECTOR_RE: teks sebelum tahun berakhir dengan koma, garis miring, atau kata sambung ("or", "and", "atau", "dan"): tahun itu satu daftar dengan tahun sebelumnya dan mewarisi arahnya ("before 2020, 2021 or 2022").
 const CONNECTOR_RE = /(?:,|\/|\bor|\band|\batau|\bdan)\s*$/
 
 // YearConstraint: batas tahun hasil penguraian: `direction` dan daftar `years`.
 export interface YearConstraint {
-  direction: Direction
-  years: number[]
+  direction: Direction  // arah batas
+  years: number[]  // daftar tahun
 }
 
 // parseYearConstraint: menguraikan batas tahun dari label pertanyaan.
@@ -191,36 +191,36 @@ export interface YearConstraint {
 // Langkah: untuk tiap tahun 19xx atau 20xx di label, ambil 40 karakter sebelumnya dan cari arah dengan `DIR_PATTERNS` (atau warisi arah sebelumnya bila ada penyambung); tanpa tahun = null; label berisi "between/antara/from ... to" = ambigu; semua arah sama = satu batasan (bawaan `in` bila tak ada arah); selain itu ambigu.
 /** Satu batasan tahun dari label, atau `'ambiguous'` (rentang "between A and B", arah campur), atau null (tanpa tahun). */
 export function parseYearConstraint(label: string): YearConstraint | 'ambiguous' | null {
-  const text = label.toLowerCase()
-  const found: Array<{ year: number; dir: Direction | null }> = []
-  for (const m of text.matchAll(/\b(?:19|20)\d{2}\b/g)) {
-    const pre = text.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0)
-    let dir: Direction | null = null
-    for (const [d, re] of DIR_PATTERNS) {
-      if (re.test(pre)) {
-        dir = d
-        break
+  const text = label.toLowerCase()  // label huruf kecil
+  const found: Array<{ year: number; dir: Direction | null }> = []  // tahun yang ditemukan beserta arahnya
+  for (const m of text.matchAll(/\b(?:19|20)\d{2}\b/g)) {  // tiap tahun 1900 sampai 2099
+    const pre = text.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0)  // teks 40 karakter sebelum tahun
+    let dir: Direction | null = null  // arah belum diketahui
+    for (const [d, re] of DIR_PATTERNS) {  // cocokkan pola arah
+      if (re.test(pre)) {  // pola cocok
+        dir = d  // catat arah
+        break  // berhenti di pola pertama yang cocok
       }
     }
-    if (!dir && found.length > 0 && CONNECTOR_RE.test(pre)) dir = found[found.length - 1].dir
-    found.push({ year: Number(m[0]), dir })
+    if (!dir && found.length > 0 && CONNECTOR_RE.test(pre)) dir = found[found.length - 1].dir  // tanpa arah sendiri tetapi tersambung koma atau "atau": ikut arah tahun sebelumnya
+    found.push({ year: Number(m[0]), dir })  // simpan tahun dan arahnya
   }
-  if (found.length === 0) return null
-  if (/\bbetween\b|\bantara\b|\bfrom\b[^?]{0,20}\bto\b/.test(text)) return 'ambiguous'
-  const dirs = new Set(found.map((f) => f.dir))
-  const years = [...new Set(found.map((f) => f.year))]
-  if (dirs.size === 1) return { direction: (found[0].dir ?? 'in') as Direction, years }
-  return 'ambiguous'
+  if (found.length === 0) return null  // tanpa tahun: null
+  if (/\bbetween\b|\bantara\b|\bfrom\b[^?]{0,20}\bto\b/.test(text)) return 'ambiguous'  // rentang "between" atau "from ... to": ambigu
+  const dirs = new Set(found.map((f) => f.dir))  // himpunan arah yang ada
+  const years = [...new Set(found.map((f) => f.year))]  // tahun unik
+  if (dirs.size === 1) return { direction: (found[0].dir ?? 'in') as Direction, years }  // satu arah saja: batasan jelas
+  return 'ambiguous'  // arah campur: ambigu
 }
 
 // meets: apakah tahun lulus `actualYear` memenuhi batasan. `in`: tahun termasuk daftar. Arah lain hanya bila tepat satu tahun (kalau tidak null = tidak bisa diputuskan): `before` = lebih kecil, `after` = lebih besar, `by` = lebih kecil atau sama.
 const meets = (actualYear: number, c: YearConstraint): boolean | null => {
-  if (c.direction === 'in') return c.years.includes(actualYear)
-  if (c.years.length !== 1) return null
-  const y = c.years[0]
-  if (c.direction === 'before') return actualYear < y
-  if (c.direction === 'after') return actualYear > y
-  return actualYear <= y
+  if (c.direction === 'in') return c.years.includes(actualYear)  // "in": tahun termasuk dalam daftar
+  if (c.years.length !== 1) return null  // arah lain butuh tepat satu tahun
+  const y = c.years[0]  // tahun batas
+  if (c.direction === 'before') return actualYear < y  // sebelum: lebih kecil
+  if (c.direction === 'after') return actualYear > y  // sesudah: lebih besar
+  return actualYear <= y  // paling lambat: lebih kecil atau sama
 }
 
 // DegreeOutcome: tiga hasil: `{ answer }` (jawaban pasti), `{ ask: true }` (tanyakan pengguna), atau null (bukan pertanyaan jenis ini). Dipakai juga oleh fungsi IPK.
@@ -229,12 +229,12 @@ export type DegreeOutcome = { answer: string } | { ask: true } | null
 // targetDegreeRow: baris gelar yang dimaksud pertanyaan. Hanya baris kuliah (punya institusi dan bukan SMA), diurutkan menurut `start_year` terkecil (tanpa tahun dianggap 9999). Kata "first" = baris paling awal; selain itu baris jenjang sarjana pertama; bila tidak ada, null (tidak ditebak).
 /** Baris gelar yang dimaksud pertanyaan: "first degree" = mulai paling awal; "bachelor"/"undergrad" = baris jenjang sarjana. */
 function targetDegreeRow(rows: readonly any[], label: string): any | null {
-  const uni = rows.filter((r) => r && String(r.institution ?? '').trim() && !isHighSchoolEducation(r))
-  if (uni.length === 0) return null
-  const byStart = [...uni].sort((a, b) => (educationYear(a.start_year) || 9999) - (educationYear(b.start_year) || 9999))
-  if (/\bfirst\b/.test(label)) return byStart[0]
-  const bachelors = byStart.filter((r) => isBachelorLevel(degreeLevel(r.degree)))
-  if (bachelors.length > 0) return bachelors[0]
+  const uni = rows.filter((r) => r && String(r.institution ?? '').trim() && !isHighSchoolEducation(r))  // hanya baris kuliah (punya institusi dan bukan SMA)
+  if (uni.length === 0) return null  // tidak ada: null
+  const byStart = [...uni].sort((a, b) => (educationYear(a.start_year) || 9999) - (educationYear(b.start_year) || 9999))  // urutkan menurut tahun mulai (tanpa tahun di belakang)
+  if (/\bfirst\b/.test(label)) return byStart[0]  // "first": yang mulai paling awal
+  const bachelors = byStart.filter((r) => isBachelorLevel(degreeLevel(r.degree)))  // baris jenjang sarjana
+  if (bachelors.length > 0) return bachelors[0]  // ada: yang pertama
   // Satu-satunya baris kuliah tanpa jenjang yang terbaca bisa saja bukan sarjana: tidak ditebak.
   return null
 }
@@ -255,24 +255,24 @@ function targetDegreeRow(rows: readonly any[], label: string): any | null {
  *   - Pertanyaan "pendidikan tertinggi yang diselesaikan": baris selesai terakhir, bukan gelar yang berjalan.
  */
 export function degreeQuestionOutcome(args: {
-  kind: string
-  label: string
-  options: readonly string[]
-  rows: readonly any[] | null | undefined
-}): DegreeOutcome {
-  const rows = Array.isArray(args.rows) ? args.rows : []
-  const label = args.label.toLowerCase()
+  kind: string  // jenis kolom
+  label: string  // label pertanyaan
+  options: readonly string[]  // pilihan kolom
+  rows: readonly any[] | null | undefined  // baris tabel `education` pengguna
+}): DegreeOutcome {  // hasil: jawaban, tanya pengguna, atau null
+  const rows = Array.isArray(args.rows) ? args.rows : []  // baris pendidikan (larik)
+  const label = args.label.toLowerCase()  // label huruf kecil
   // `normalized`: label tanpa aksen dan tanda baca, huruf kecil, hanya huruf a-z dan spasi (regex mengganti selain itu dengan spasi), untuk pencocokan pola Inggris. Label asli (`label`) dipertahankan untuk pola yang membutuhkan angka tahun.
   const normalized = label.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
 
   // Cabang pertanyaan pendidikan tertinggi (select, radio, atau text): bila tidak ada baris selesai, tanya pengguna.
   if ((args.kind === 'select' || args.kind === 'radio' || args.kind === 'text') && (HIGHEST_EDUCATION_RE.test(normalized) || (COMPLETED_EDUCATION_RE.test(normalized) && !DEGREE_COMPLETION_RE.test(normalized)))) {
-    const row = highestCompletedEducation(rows)
-    if (!row) return { ask: true }
-    const degree = String(row.degree ?? '').trim()
-    if (args.kind === 'text') return degree ? { answer: degree } : { ask: true }
-    const option = degreeOptionFor(degree, args.options)
-    return option ? { answer: option } : { ask: true }
+    const row = highestCompletedEducation(rows)  // baris pendidikan tertinggi yang sudah selesai
+    if (!row) return { ask: true }  // tidak ada: tanya pengguna
+    const degree = String(row.degree ?? '').trim()  // teks gelar
+    if (args.kind === 'text') return degree ? { answer: degree } : { ask: true }  // kolom teks: jawab dengan teks gelar, atau tanya
+    const option = degreeOptionFor(degree, args.options)  // kolom pilihan: cari pilihan yang cocok
+    return option ? { answer: option } : { ask: true }  // ada: jawab; tidak ada: tanya
   }
 
   // Cabang pertanyaan kelulusan gelar: kolom teks ikut ditangani; hasilnya Yes/No atau tanya pengguna.
@@ -280,7 +280,7 @@ export function degreeQuestionOutcome(args: {
   // Kolom teks (Dealls) ikut ditangani: dulu hanya select/radio, sehingga "Have you completed your Bachelor Degree?" berupa
   // isian teks jatuh ke model dan terkirim "Yes" padahal gelar masih berjalan.
   const isText = args.kind === 'text' || args.kind === 'textarea'
-  if (args.kind !== 'select' && args.kind !== 'radio' && !isText) return null
+  if (args.kind !== 'select' && args.kind !== 'radio' && !isText) return null  // bukan kolom pilihan atau teks: null
   if (!DEGREE_COMPLETION_RE.test(normalized) && !ID_DEGREE_COMPLETION_RE.test(label)) return null
   // Kolom teks yang bukan pertanyaan ya/tidak ("kapan lulus?", "hasil gelar atau perkiraan bila belum lulus"): bukan urusan
   // fungsi ini; jalur lain (IPK, fakta, model berbekal tabel education) yang menjawab.
@@ -289,39 +289,39 @@ export function degreeQuestionOutcome(args: {
 
   // Kolom pilihan harus memuat Yes dan No (cocok ketat); kolom teks atau tanpa pilihan dianggap ya/tidak. Bila bukan, bukan urusan fungsi ini.
   const yesNo = isText || args.options.length === 0 || (matchOptionStrict('Yes', [...args.options]) !== null && matchOptionStrict('No', [...args.options]) !== null)
-  if (!yesNo) return null
-  const say = (v: 'Yes' | 'No') => ({ answer: v })
+  if (!yesNo) return null  // bukan kolom ya/tidak: null
+  const say = (v: 'Yes' | 'No') => ({ answer: v })  // pembantu jawaban Yes atau No
 
-  const row = targetDegreeRow(rows, normalized)
-  if (!row) return { ask: true }
-  const ongoing = row.is_current === true
-  const endYear = educationYear(row.end_year)
+  const row = targetDegreeRow(rows, normalized)  // baris gelar yang dimaksud pertanyaan
+  if (!row) return { ask: true }  // tidak ada: tanya pengguna
+  const ongoing = row.is_current === true  // gelar masih berjalan
+  const endYear = educationYear(row.end_year)  // tahun lulus (0 bila tidak ada)
   // `constraint`: hasil `parseYearConstraint` pada label asli (huruf kecil), agar angka tahun terbaca.
   const constraint = parseYearConstraint(label)
 
   // Rentang atau arah campur: tidak ada jawaban jujur, tanya pengguna. Tanpa tahun di label (`null`): "sudah selesai?" dijawab dari status baris: berjalan = No, selesai dengan tahun lulus = Yes, selain itu tanya.
   if (constraint === 'ambiguous') return { ask: true }
-  if (constraint === null) {
+  if (constraint === null) {  // label tanpa tahun
     // Tanpa tahun: "sudah selesai?" dijawab dari status baris.
     if (ongoing) return say('No')
-    return endYear ? say('Yes') : { ask: true }
+    return endYear ? say('Yes') : { ask: true }  // punya tahun lulus: Yes; tidak: tanya
   }
   // Label menyebut tahun tetapi data tidak punya tahun lulus: tidak ditebak.
   if (!endYear) return { ask: true }
 
   // Bila gelar sudah selesai, atau pertanyaannya tentang perkiraan, bandingkan `end_year` dengan batas tahun; hasil tak pasti (`null`) = tanya pengguna.
   const expected = EXPECTED_RE.test(label)
-  if (!ongoing || expected) {
-    const ok = meets(endYear, constraint)
-    return ok === null ? { ask: true } : say(ok ? 'Yes' : 'No')
+  if (!ongoing || expected) {  // gelar sudah selesai, atau pertanyaan tentang perkiraan
+    const ok = meets(endYear, constraint)  // bandingkan tahun lulus dengan batas
+    return ok === null ? { ask: true } : say(ok ? 'Yes' : 'No')  // tidak pasti: tanya; selain itu Yes atau No
   }
   // Gelar masih berjalan ditanya "sudah selesai": `in` = No; `before` = No bila tahun batas tidak melewati perkiraan lulus, selain itu tanya; `by` = No bila batas sebelum perkiraan lulus, selain itu tanya; `after` = tanya.
   // Gelar berjalan ditanya sebagai "sudah selesai".
-  const y = constraint.years[0]
-  if (constraint.direction === 'in') return say('No')
-  if (constraint.direction === 'before') return y <= endYear ? say('No') : { ask: true }
-  if (constraint.direction === 'by') return y < endYear ? say('No') : { ask: true }
-  return { ask: true }
+  const y = constraint.years[0]  // tahun batas
+  if (constraint.direction === 'in') return say('No')  // "in": No
+  if (constraint.direction === 'before') return y <= endYear ? say('No') : { ask: true }  // "before": No bila batas tidak melewati perkiraan lulus; selain itu tanya
+  if (constraint.direction === 'by') return y < endYear ? say('No') : { ask: true }  // "by": No bila batas sebelum perkiraan lulus; selain itu tanya
+  return { ask: true }  // lainnya: tanya
 }
 
 // ---- IPK / GPA ------------------------------------------------------------------------------------------------------
@@ -350,18 +350,18 @@ const GPA_QUESTION_RE = /\b(?:university )?degree result\b|\bgpa score\b|\b(?:gp
 // FINAL_GPA_RE: label yang menuntut nilai AKHIR ("final", "graduation", "ipk akhir", "nilai akhir", "upon graduation"). INTERIM_OK_RE (baris di bawah): label yang menerima nilai sementara atau perkiraan ("current", "sementara", "expected", "interim", dst.); bila ada, tuntutan nilai akhir tidak berlaku.
 /** Label yang menuntut nilai AKHIR. Tidak berlaku bila label juga menerima nilai sementara atau perkiraan. */
 const FINAL_GPA_RE = /\b(?:final|graduat\w*|ipk akhir|ipk lulus|nilai akhir|upon graduation|at graduation)\b/
-const INTERIM_OK_RE =
-  /\b(?:current|currently|sementara|saat ini|so far|to date|expected|predicted|anticipated|estimat\w*|interim|ongoing|not yet graduated|yet to graduate|belum lulus)\b/
+const INTERIM_OK_RE =  // pola nilai sementara atau perkiraan yang diterima
+  /\b(?:current|currently|sementara|saat ini|so far|to date|expected|predicted|anticipated|estimat\w*|interim|ongoing|not yet graduated|yet to graduate|belum lulus)\b/  // lanjutan pola nilai sementara
 
 // statedScales: skala yang disebut label, placeholder, atau teks bantuan kolom. Dua regex mencari: tanda "/", "out of", "dari", "skala", "scale of", "max", atau rentang "0-4"/"0 to 4" diikuti angka; dan angka diikuti "scale"/"skala" ("4-point scale", "4.0 scale"). Koma desimal diubah titik. Hasil: larik angka positif.
 /** Skala yang disebut kolom ("/4", "out of 100", "skala 5", "4.0 scale", "0-4"). */
 function statedScales(context: string): number[] {
-  const text = context.toLowerCase()
-  const out: number[] = []
-  const num = (raw: string): number => Number(raw.replace(',', '.'))
-  for (const m of text.matchAll(/(?:\/|\bout of\b|\bdari\b|\bskala\b|\bscale(?: of)?\b|\bmax(?:imum)?(?: of)?\b|\b0(?:[.,]0+)?\s*(?:-|–|to|sampai|s\.?d\.?)\s*)\s*(\d+(?:[.,]\d+)?)/g)) out.push(num(m[1]))
-  for (const m of text.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:-?point\s+)?(?:scale|skala)\b/g)) out.push(num(m[1]))
-  return out.filter((n) => Number.isFinite(n) && n > 0)
+  const text = context.toLowerCase()  // konteks huruf kecil
+  const out: number[] = []  // skala yang ditemukan
+  const num = (raw: string): number => Number(raw.replace(',', '.'))  // pembantu: teks angka menjadi bilangan (koma menjadi titik)
+  for (const m of text.matchAll(/(?:\/|\bout of\b|\bdari\b|\bskala\b|\bscale(?: of)?\b|\bmax(?:imum)?(?: of)?\b|\b0(?:[.,]0+)?\s*(?:-|–|to|sampai|s\.?d\.?)\s*)\s*(\d+(?:[.,]\d+)?)/g)) out.push(num(m[1]))  // skala setelah tanda "/", "out of", "dari", "skala", atau rentang "0-4"
+  for (const m of text.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:-?point\s+)?(?:scale|skala)\b/g)) out.push(num(m[1]))  // skala dengan kata "scale" atau "skala" sesudah angka
+  return out.filter((n) => Number.isFinite(n) && n > 0)  // hanya bilangan terbatas dan lebih dari 0
 }
 
 // GpaPart: bagian IPK bila halaman memecahnya jadi dua kolom: `value` (nilai) atau `scale` (skala).
@@ -378,15 +378,15 @@ const GPA_SAMPLE_PLACEHOLDER_RE = /^\d{1,3}(?:[.,]\d+)?$/
 
 // hasScaleAttr: apakah id atau name kolom menandakan kolom skala. Huruf kapital di tengah kata dipecah dengan garis bawah ("gpaScale" menjadi "gpa_scale") lalu huruf kecil, kemudian dicocokkan dengan `GPA_SCALE_ATTR_RE`.
 const hasScaleAttr = (c: { elementId?: string; name?: string }): boolean =>
-  [c.elementId, c.name].some((raw) => {
-    const attr = String(raw ?? '').replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().trim()
-    return attr !== '' && GPA_SCALE_ATTR_RE.test(attr)
+  [c.elementId, c.name].some((raw) => {  // periksa id dan name kolom
+    const attr = String(raw ?? '').replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().trim()  // pecah camelCase, huruf kecil, buang spasi tepi
+    return attr !== '' && GPA_SCALE_ATTR_RE.test(attr)  // tidak kosong dan cocok akhiran skala
   })
 
 // isGpaQuestionText: apakah label termasuk pertanyaan IPK perguruan tinggi (bukan SMA): label dinormalkan (tanpa aksen dan tanda baca, huruf kecil) lalu cocok dengan `GPA_QUESTION_RE` dan tidak menyebut high school, sma, atau smk.
 const isGpaQuestionText = (question: string): boolean => {
-  const normalized = question.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
-  return GPA_QUESTION_RE.test(normalized) && !/\bhigh school\b|\bsma\b|\bsmk\b/.test(normalized)
+  const normalized = question.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()  // label dinormalkan: tanpa aksen dan tanda baca
+  return GPA_QUESTION_RE.test(normalized) && !/\bhigh school\b|\bsma\b|\bsmk\b/.test(normalized)  // cocok pola IPK dan bukan IPK SMA
 }
 
 // splitGpaControls: memecah pertanyaan IPK yang tampil sebagai dua kolom teks (keterangan lengkap ada di komentar asli di bawah penanda).
@@ -403,30 +403,30 @@ const isGpaQuestionText = (question: string): boolean => {
  * Selain itu tidak dipecah (perilaku lama).
  */
 export function splitGpaControls(
-  controls: ReadonlyArray<{ controlId: string; kind: string; question: string; elementId?: string; name?: string; placeholder?: string }>
-): Map<string, GpaPart> {
-  const groups = new Map<string, typeof controls[number][]>()
-  for (const c of controls) {
-    if (c.kind !== 'text' || !isGpaQuestionText(c.question)) continue
-    const key = c.question.toLowerCase().replace(/\s+/g, ' ').trim()
-    groups.set(key, [...(groups.get(key) ?? []), c])
+  controls: ReadonlyArray<{ controlId: string; kind: string; question: string; elementId?: string; name?: string; placeholder?: string }>  // kolom teks halaman beserta pertanyaannya
+): Map<string, GpaPart> {  // hasil: peta id kontrol ke bagian (nilai atau skala)
+  const groups = new Map<string, typeof controls[number][]>()  // kelompok kolom menurut pertanyaan
+  for (const c of controls) {  // tiap kolom
+    if (c.kind !== 'text' || !isGpaQuestionText(c.question)) continue  // hanya kolom teks dengan pertanyaan IPK
+    const key = c.question.toLowerCase().replace(/\s+/g, ' ').trim()  // kunci kelompok: pertanyaan dirapikan
+    groups.set(key, [...(groups.get(key) ?? []), c])  // tambahkan ke kelompok
   }
-  const parts = new Map<string, GpaPart>()
-  for (const group of groups.values()) {
-    if (group.length !== 2) continue
-    const byAttr = group.filter(hasScaleAttr)
-    const placeholder = (c: (typeof group)[number]) => String(c.placeholder ?? '').trim()
-    const byPlaceholder = group.filter((c) => GPA_SCALE_PLACEHOLDER_RE.test(placeholder(c)))
-    let scale: (typeof group)[number] | undefined
-    if (byAttr.length === 1) scale = byAttr[0]
-    else if (byAttr.length === 0 && byPlaceholder.length === 1) {
-      const sibling = group.find((c) => c !== byPlaceholder[0])!
-      if (GPA_SAMPLE_PLACEHOLDER_RE.test(placeholder(sibling))) scale = byPlaceholder[0]
+  const parts = new Map<string, GpaPart>()  // hasil: peta id kontrol ke bagian
+  for (const group of groups.values()) {  // tiap kelompok
+    if (group.length !== 2) continue  // hanya kelompok berisi dua kolom
+    const byAttr = group.filter(hasScaleAttr)  // kolom yang atributnya menandakan skala
+    const placeholder = (c: (typeof group)[number]) => String(c.placeholder ?? '').trim()  // pembantu: placeholder bersih
+    const byPlaceholder = group.filter((c) => GPA_SCALE_PLACEHOLDER_RE.test(placeholder(c)))  // kolom yang placeholder-nya berupa skala umum
+    let scale: (typeof group)[number] | undefined  // kolom skala yang terpilih
+    if (byAttr.length === 1) scale = byAttr[0]  // tepat satu cocok atribut: itu skala
+    else if (byAttr.length === 0 && byPlaceholder.length === 1) {  // tanpa cocok atribut, tepat satu cocok placeholder
+      const sibling = group.find((c) => c !== byPlaceholder[0])!  // kolom pasangannya
+      if (GPA_SAMPLE_PLACEHOLDER_RE.test(placeholder(sibling))) scale = byPlaceholder[0]  // pasangan berplaceholder contoh nilai: yang satunya skala
     }
-    if (!scale) continue
-    for (const c of group) parts.set(c.controlId, c === scale ? 'scale' : 'value')
+    if (!scale) continue  // tidak bisa dipastikan: lewati kelompok
+    for (const c of group) parts.set(c.controlId, c === scale ? 'scale' : 'value')  // tandai tiap kolom: skala atau nilai
   }
-  return parts
+  return parts  // kembalikan peta
 }
 
 // Langkah `gpaQuestionOutcome` (di bawah komentar asli ini): (1) hanya kolom teks atau textarea yang berlabel IPK (bukan SMA); (2) tanpa IPK di profil = tanya; (3) kolom menuntut nilai akhir tetapi gelar berjalan dan label tidak menerima nilai sementara = tanya;
@@ -440,32 +440,32 @@ export function splitGpaControls(
  *   - kolom hasil pemecahan `splitGpaControls` (`part`): kolom nilai hanya "3.79", kolom skala hanya "4.00".
  */
 export function gpaQuestionOutcome(args: {
-  kind: string
-  inputType: string
-  inputMode?: string
+  kind: string  // jenis kolom
+  inputType: string  // tipe input HTML
+  inputMode?: string  // mode input HTML
   /** Bagian IPK bila halaman memecahnya jadi dua kolom (lihat `splitGpaControls`). */
   part?: GpaPart
   /** Label pertanyaan (huruf biasa). */
   label: string
   /** Label, placeholder, dan teks bantuan kolom: tempat skala bisa disebut. */
   context: string
-  gpa: GpaFacts | null
-}): DegreeOutcome {
-  if (args.kind !== 'text' && args.kind !== 'textarea') return null
+  gpa: GpaFacts | null  // fakta IPK dari profil, atau null
+}): DegreeOutcome {  // hasil: jawaban, tanya pengguna, atau null
+  if (args.kind !== 'text' && args.kind !== 'textarea') return null  // hanya kolom teks atau textarea
   // `normalized`: label tanpa aksen dan tanda baca, huruf kecil, hanya huruf a-z dan spasi (sama dengan fungsi di atas).
   const normalized = args.label.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
-  if (!GPA_QUESTION_RE.test(normalized) || /\bhigh school\b|\bsma\b|\bsmk\b/.test(normalized)) return null
-  const gpa = args.gpa
+  if (!GPA_QUESTION_RE.test(normalized) || /\bhigh school\b|\bsma\b|\bsmk\b/.test(normalized)) return null  // bukan pertanyaan IPK kuliah: null
+  const gpa = args.gpa  // fakta IPK
   // Tanpa IPK di profil: tanya pengguna (tidak diisi tebakan).
   if (!gpa) return { ask: true }
-  if (gpa.ongoing && FINAL_GPA_RE.test(normalized) && !INTERIM_OK_RE.test(normalized)) return { ask: true }
-  const scales = statedScales(args.context)
+  if (gpa.ongoing && FINAL_GPA_RE.test(normalized) && !INTERIM_OK_RE.test(normalized)) return { ask: true }  // IPK sementara tetapi label menuntut nilai akhir: tanya
+  const scales = statedScales(args.context)  // skala yang disebut kolom
   // Bila kolom menyebut skala yang berbeda dari skala tersimpan, tidak dikonversi diam-diam: tanya pengguna. `Math.abs(s - gpa.scale) > 1e-9` membandingkan dua bilangan desimal dengan toleransi kecil.
-  if (scales.some((s) => Math.abs(s - gpa.scale) > 1e-9)) return { ask: true }
+  if (scales.some((s) => Math.abs(s - gpa.scale) > 1e-9)) return { ask: true }  // skala berbeda dari yang tersimpan: tanya
   // STATUS UAT-018: SELESAI | unit+integrasi LOLOS (tests/extension-planner-gpa.test.ts) | E2E LOLOS 2026-12-03 oleh Claude (Dealls BCA Digital IT QA Internship 09.25 WIB: IPK 3.79/4.00 dan tanggal lahir terisi, Dealls "Terdaftar", bukti vault 51) | BEKU: jangan ubah
-  if (args.part === 'scale') return { answer: formatGpaScale(gpa.scale) }
-  if (args.part === 'value') return { answer: gpa.value }
+  if (args.part === 'scale') return { answer: formatGpaScale(gpa.scale) }  // kolom skala: jawab skala
+  if (args.part === 'value') return { answer: gpa.value }  // kolom nilai: jawab nilai
   // Kolom angka (`type=number` atau `inputmode` decimal atau numeric) hanya menerima nilai ("3.79"); kolom teks biasa menerima bentuk "3.79/4.00".
-  const numeric = args.inputType === 'number' || args.inputMode === 'decimal' || args.inputMode === 'numeric'
-  return { answer: numeric ? gpa.value : formatGpaText(gpa) }
+  const numeric = args.inputType === 'number' || args.inputMode === 'decimal' || args.inputMode === 'numeric'  // kolom angka hanya menerima nilai
+  return { answer: numeric ? gpa.value : formatGpaText(gpa) }  // angka: nilai; teks: "nilai/skala"
 }

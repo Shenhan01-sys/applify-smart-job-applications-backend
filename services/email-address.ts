@@ -66,7 +66,7 @@ export const APPLY_EMAIL_MAX_LENGTH = 254
 // match line terminators, so the first lookahead alone already rejects CR, LF, U+2028 and U+2029; the
 // character classes below are ASCII-only anyway.
 export const APPLY_EMAIL_RE =
-  /^(?=.{1,254}$)(?=[^@]{1,64}@)[A-Za-z0-9_%+-]+(?:\.[A-Za-z0-9_%+-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/
+  /^(?=.{1,254}$)(?=[^@]{1,64}@)[A-Za-z0-9_%+-]+(?:\.[A-Za-z0-9_%+-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/  // pola alamat email ketat: tanpa spasi, koma, atau baris baru (lihat penjelasan di atas)
 
 /**
  * isValidApplyEmail: true hanya bila `value` adalah string yang tepat satu alamat email polos menurut aturan di atas.
@@ -82,5 +82,5 @@ export const APPLY_EMAIL_RE =
 /** True only for a string that is exactly one plain email address (see the rule above). */
 // Urutan pemeriksaan memakai `&&` (berhenti di syarat pertama yang salah), sehingga `.length` dan `.test` hanya dijalankan bila `value` memang string.
 export function isValidApplyEmail(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= APPLY_EMAIL_MAX_LENGTH && APPLY_EMAIL_RE.test(value)
+  return typeof value === 'string' && value.length <= APPLY_EMAIL_MAX_LENGTH && APPLY_EMAIL_RE.test(value)  // harus string, paling panjang 254 karakter, dan cocok dengan pola
 }

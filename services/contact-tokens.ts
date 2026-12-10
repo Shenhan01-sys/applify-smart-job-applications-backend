@@ -35,7 +35,7 @@
  */
 // Token pengganti yang ditulis model di baris kontak CV. Tanda `{{ }}` dipilih agar mudah dikenali (tidak muncul di CV biasa).
 export const EMAIL_TOKEN = '{{email}}'
-export const PHONE_TOKEN = '{{phone}}'
+export const PHONE_TOKEN = '{{phone}}'  // token pengganti telepon; model hanya melihat token ini, bukan nomor asli
 
 // Regex pencari token email. `\{\{` dan `\}\}` = tanda kurung kurawal ganda literal (kurawal harus di-escape), `\s*` = nol atau lebih spasi di dalamnya, `email` = kata kuncinya.
 // Flag `g` = ganti SEMUA kemunculan, `i` = abaikan huruf besar/kecil. Jadi `{{email}}`, `{{ Email }}`, dan `{{EMAIL}}` semuanya cocok.
@@ -63,7 +63,7 @@ const PHONE_RE = /(?:\+\d{1,3}[ \t.-]?\(?\d[\d \t().-]{6,16}\d|\b(?:62|0)8[\d \t
 // Kalau diubah: bila fungsi mengembalikan `value` mentah, email dan telepon asli bocor ke penyedia AI.
 /** Baris profil untuk prompt: token bila nilainya ada, "(not provided)" bila kosong. */
 export function contactPromptValue(value: string | null | undefined, token: string): string {
-  return value && String(value).trim() ? `${token} (the real value is filled in by the system; copy the token exactly)` : '(not provided)'
+  return value && String(value).trim() ? `${token} (the real value is filled in by the system; copy the token exactly)` : '(not provided)'  // ada nilai: kembalikan token beserta perintah menyalinnya persis; kosong: "(not provided)"
 }
 
 // fillContactTokens: mengganti token di teks jawaban model dengan email dan telepon asli, lalu merapikan sisa pemisah.
@@ -82,16 +82,16 @@ export function contactPromptValue(value: string | null | undefined, token: stri
 // Kalau diubah: bila langkah 4 dibuang, setiap teks yang diproses ikut "dirapikan" walau tidak berisi token, dan pemisah yang sengaja ada di CV bisa hilang.
 /** Memasang nilai asli ke token. Token tanpa nilai dibuang, beserta pemisah yang jadi menggantung. */
 export function fillContactTokens(text: string, contact: { email?: string | null; phone?: string | null }): string {
-  if (!text) return text
-  const email = (contact.email ?? '').trim()
-  const phone = (contact.phone ?? '').trim()
+  if (!text) return text  // teks kosong: kembalikan apa adanya
+  const email = (contact.email ?? '').trim()  // email asli, spasi dibuang
+  const phone = (contact.phone ?? '').trim()  // telepon asli, spasi dibuang
   // Dua `replace` berantai: `String.replace(regex, nilai)`. Karena regex berflag `g`, semua token diganti, bukan hanya yang pertama.
   const filled = text.replace(EMAIL_TOKEN_RE, email).replace(PHONE_TOKEN_RE, phone)
-  if (filled === text) return text
-  return filled
+  if (filled === text) return text  // tidak ada token yang diganti: tidak perlu pembersihan
+  return filled  // ada token yang diganti: lanjut membersihkan sisa pemisah
     // Pembersihan dilakukan per baris (`split('\n')` lalu `map` lalu `join('\n')`) supaya penghapusan pemisah tidak menyeberang ke baris lain.
     .split('\n')
-    .map((line) => line
+    .map((line) => line  // bersihkan tiap baris sendiri
       // Dua atau lebih pemisah berturut-turut (`|`, `•`, `·`, atau koma, masing-masing boleh diapit spasi) diganti satu ` | `. `{2,}` = dua kali atau lebih.
       .replace(/(\s*[|•·,]\s*){2,}/g, ' | ')
       // Buang pemisah yang tersisa di AWAL baris (`^` = awal baris).
@@ -104,8 +104,8 @@ export function fillContactTokens(text: string, contact: { email?: string | null
       .replace(/(\s*\|\s*){2,}/g, ' | ')
       // Dua alternatif dipisah `|` di dalam regex: pipa di awal baris ATAU pipa di akhir baris; keduanya dibuang. Flag `g` agar kedua sisi sempat diproses.
       .replace(/^\s*\|\s*|\s*\|\s*$/g, '')
-      .trimEnd())
-    .join('\n')
+      .trimEnd())  // buang spasi di akhir baris
+    .join('\n')  // gabung baris kembali dengan baris baru
 }
 
 // maskContact: mengganti email dan nomor telepon di teks dengan `[email]` dan `[telepon]` sebelum teks dikirim ke model.
@@ -115,6 +115,6 @@ export function fillContactTokens(text: string, contact: { email?: string | null
 // Kalau diubah: melonggarkan `PHONE_RE` bisa ikut menyamarkan angka lain (tahun, nominal gaji); mengetatkannya bisa membuat nomor telepon tertentu lolos ke model.
 /** Menyamarkan email dan nomor telepon di teks yang akan dikirim ke model. */
 export function maskContact(text: string): string {
-  if (!text) return text
-  return text.replace(EMAIL_RE, '[email]').replace(PHONE_RE, '[telepon]')
+  if (!text) return text  // teks kosong: kembalikan apa adanya
+  return text.replace(EMAIL_RE, '[email]').replace(PHONE_RE, '[telepon]')  // ganti email dengan `[email]` dan telepon dengan `[telepon]`
 }

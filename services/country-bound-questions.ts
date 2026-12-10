@@ -60,13 +60,13 @@ export const COUNTRY_BOUND_QUESTIONS: ReadonlySet<string> = new Set([VISA_SPONSO
 // JobFacts: bagian baris `jobs` yang dipakai (`location`, `description`), bertipe `unknown` karena isi database tidak dijamin string.
 /** Kolom baris `jobs` yang dipakai. `workplace_type` ("remote" dan lain-lain) sengaja tidak dipakai: ia tidak memuat negara. */
 export interface JobFacts {
-  location?: unknown
-  description?: unknown
+  location?: unknown  // lokasi lowongan
+  description?: unknown  // deskripsi lowongan
 }
 
 // CountryBoundVerdict: keputusan: `relevant` (tampilkan kartu atau tidak) dan `reason` (hanya bila relevan).
 export interface CountryBoundVerdict {
-  relevant: boolean
+  relevant: boolean  // true bila kartu perlu ditampilkan
   /** Alasan satu sampai dua kalimat untuk pengguna; hanya ada bila `relevant`. */
   reason?: string
 }
@@ -76,9 +76,9 @@ type MentionKind = 'visa' | 'permit' | 'citizen'
 
 // Label bahasa Indonesia untuk tiap jenis penyebutan, dipakai menyusun kalimat alasan. `Record<MentionKind, string>` memaksa semua jenis punya label.
 const MENTION_LABEL: Record<MentionKind, string> = {
-  visa: 'sponsor visa',
-  permit: 'izin kerja',
-  citizen: 'syarat kewarganegaraan',
+  visa: 'sponsor visa',  // sponsor visa
+  permit: 'izin kerja',  // izin kerja
+  citizen: 'syarat kewarganegaraan',  // syarat kewarganegaraan
 }
 
 /**
@@ -123,9 +123,9 @@ const MENTION_PATTERNS: Array<{ kind: MentionKind; re: RegExp; workIn?: true }> 
   // "authorized to work in <tempat>": tempatnya ditangkap (di luar kutipan) supaya "Eligible to work in Jakarta Selatan"
   // (syarat domisili di lowongan Decathlon Indonesia) tidak dihitung sebagai syarat izin kerja bagi pelamar Indonesia.
   {
-    kind: 'permit',
-    re: /\b(?:legally\s+)?(?:authori[sz]ed|permitted|eligible|entitled)\s+to\s+work\b(?=(?:\s+(?:in|within)\s+(?:the\s+)?([^.,;\n]{1,40}))?)/gi,
-    workIn: true,
+    kind: 'permit',  // jenis izin kerja
+    re: /\b(?:legally\s+)?(?:authori[sz]ed|permitted|eligible|entitled)\s+to\s+work\b(?=(?:\s+(?:in|within)\s+(?:the\s+)?([^.,;\n]{1,40}))?)/gi,  // pola frasa "authorized to work (in tempat)"
+    workIn: true,  // tempat yang tertangkap dipakai untuk melewati frasa bila berada di negara pelamar
   },
   // "izin kerja" atau "izin tinggal".
   { kind: 'permit', re: /\bizin\s+(?:kerja|tinggal)\b/gi },
@@ -147,7 +147,7 @@ const MENTION_PATTERNS: Array<{ kind: MentionKind; re: RegExp; workIn?: true }> 
 
 // ImmigrationMention: hasil penemuan: `kind` dan `quote` (kutipan persis dari deskripsi, spasi dirapikan, maksimal 60 karakter).
 export interface ImmigrationMention {
-  kind: MentionKind
+  kind: MentionKind  // jenis penyebutan
   /** Frasa persis dari deskripsi, spasi dirapikan dan dipotong 60 karakter. */
   quote: string
 }
@@ -166,25 +166,25 @@ export interface ImmigrationMention {
  * itu tidak butuh izin di negaranya sendiri.
  */
 export function findImmigrationMention(description: unknown, applicantCountry?: unknown): ImmigrationMention | null {
-  if (typeof description !== 'string' || !description.trim()) return null
-  const applicant = normalizeApplicantCountry(applicantCountry)
-  let best: { index: number; kind: MentionKind; text: string } | null = null
-  for (const { kind, re, workIn } of MENTION_PATTERNS) {
-    for (const m of description.matchAll(re)) {
-      if (workIn && applicant && m[1] && countryFromLocation(m[1].trim()) === applicant) continue
-      if (best === null || m.index < best.index) best = { index: m.index, kind, text: m[0] }
-      break
+  if (typeof description !== 'string' || !description.trim()) return null  // bukan teks atau kosong: tidak ada penyebutan
+  const applicant = normalizeApplicantCountry(applicantCountry)  // negara pelamar dalam nama kanonik
+  let best: { index: number; kind: MentionKind; text: string } | null = null  // penyebutan paling awal sejauh ini
+  for (const { kind, re, workIn } of MENTION_PATTERNS) {  // periksa tiap pola
+    for (const m of description.matchAll(re)) {  // tiap kecocokan pada deskripsi
+      if (workIn && applicant && m[1] && countryFromLocation(m[1].trim()) === applicant) continue  // frasa "authorized to work in" di negara pelamar sendiri: lewati
+      if (best === null || m.index < best.index) best = { index: m.index, kind, text: m[0] }  // simpan bila ini yang paling awal
+      break  // cukup kecocokan pertama per pola
     }
   }
-  if (!best) return null
-  return { kind: best.kind, quote: best.text.replace(/\s+/g, ' ').trim().slice(0, 60) }
+  if (!best) return null  // tidak ada penyebutan: null
+  return { kind: best.kind, quote: best.text.replace(/\s+/g, ' ').trim().slice(0, 60) }  // kutipan dirapikan, paling banyak 60 karakter
 }
 
 // Kode dua huruf negara bagian Amerika Serikat. Dipakai hanya untuk bentuk "Kota, ST" ("San Francisco, CA") agar lokasi tanpa nama negara tetap dikenali sebagai United States. `'...'.split(' ')` memecah string menjadi array.
 /** Kode negara bagian AS, hanya untuk bentuk "Kota, ST" di kolom lokasi ("San Francisco, CA"). */
 const US_STATE_CODES = new Set(
-  'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(
-    ' '
+  'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(  // kode dua huruf negara bagian AS
+    ' '  // pisahkan menjadi larik kode
   )
 )
 
@@ -198,20 +198,20 @@ const LOCATION_FILLER = /^(?:remote(?:[- ]friendly|[- ]first)?|hybrid|on[- ]?sit
 // kumpulkan negara unik; (3) bila belum ada, cek pola "..., ST" di akhir (`/,\s*([A-Z]{2})\s*$/`: koma, spasi, dua huruf besar, akhir teks) dan, bila ST kode negara bagian AS, hasilnya ['United States'].
 /** Nama negara yang terbaca dari satu bagian kolom lokasi, mis. "Remote - US" -> United States. */
 function countriesInSegment(segment: string): string[] {
-  const whole = countryFromLocation(segment)
-  if (whole) return [whole]
-  const out: string[] = []
-  for (const raw of segment.split(/\s+[-–—]\s+|[,/()]/)) {
-    const piece = raw.trim()
-    if (!piece || LOCATION_FILLER.test(piece)) continue
-    const c = countryFromLocation(piece)
-    if (c && !out.includes(c)) out.push(c)
+  const whole = countryFromLocation(segment)  // seluruh bagian dikenali sebagai satu negara
+  if (whole) return [whole]  // ya: selesai
+  const out: string[] = []  // hasil negara dalam bagian ini
+  for (const raw of segment.split(/\s+[-–—]\s+|[,/()]/)) {  // pecah bagian menjadi potongan (tanda hubung panjang, koma, garis miring, kurung)
+    const piece = raw.trim()  // buang spasi tepi
+    if (!piece || LOCATION_FILLER.test(piece)) continue  // kosong atau penanda cara kerja (remote, hybrid): lewati
+    const c = countryFromLocation(piece)  // potongan dikenali sebagai negara
+    if (c && !out.includes(c)) out.push(c)  // tambah tanpa duplikat
   }
-  if (out.length === 0) {
-    const state = /,\s*([A-Z]{2})\s*$/.exec(segment.trim())
-    if (state && US_STATE_CODES.has(state[1])) out.push('United States')
+  if (out.length === 0) {  // tidak ada negara yang dikenali
+    const state = /,\s*([A-Z]{2})\s*$/.exec(segment.trim())  // bentuk "Kota, ST"
+    if (state && US_STATE_CODES.has(state[1])) out.push('United States')  // kode negara bagian AS: United States
   }
-  return out
+  return out  // kembalikan negara
 }
 
 // countriesFromJobLocation: negara-negara dari kolom `location` lowongan. Lokasi bisa berisi banyak tempat dipisah `|`, `;`, atau baris baru (regex `/[|;\n]+/`). Tiap bagian diproses `countriesInSegment`, hasil digabung tanpa duplikat.
@@ -222,19 +222,19 @@ function countriesInSegment(segment: string): string[] {
  * negara yang pasti ("Remote", "Worldwide").
  */
 export function countriesFromJobLocation(location: unknown): string[] {
-  if (typeof location !== 'string') return []
-  const out: string[] = []
-  for (const segment of location.split(/[|;\n]+/)) {
-    for (const c of countriesInSegment(segment.trim())) if (!out.includes(c)) out.push(c)
+  if (typeof location !== 'string') return []  // bukan string: kosong
+  const out: string[] = []  // hasil negara
+  for (const segment of location.split(/[|;\n]+/)) {  // pecah lokasi per `|`, `;`, atau baris baru
+    for (const c of countriesInSegment(segment.trim())) if (!out.includes(c)) out.push(c)  // tambah negara tanpa duplikat
   }
-  return out
+  return out  // kembalikan daftar
 }
 
 // LOCATION_TRIGGER: regex penangkap frasa "berbasis di ..." di deskripsi. Bagian-bagian: (1) kata pemicu (based, located, reside(s/d), residing, resident(s), living, live, hiring, candidate(s), applicant(s), eligible, berdomisili, domisili, berlokasi, penempatan, ditempatkan);
 // (2) `[^.\n]{0,40}?` = hingga 40 karakter apa pun selain titik/baris baru (malas); (3) kata depan (in, within, on, from, across, di); (4) `\s+([^.\n;:()]{1,60})` = grup 1: teks tempat (1 sampai 60 karakter tanpa titik, baris baru, titik koma, titik dua, kurung). Flag `g` dan `i`.
 /** Kata pembuka frasa "berbasis di / berlokasi di" dalam bahasa Inggris dan Indonesia. */
 const LOCATION_TRIGGER =
-  /\b(?:based|located|reside[sd]?|residing|residents?|living|live|hiring|candidates?|applicants?|eligible|berdomisili|domisili|berlokasi|penempatan|ditempatkan)\b[^.\n]{0,40}?\b(?:in|within|on|from|across|di)\b\s+([^.\n;:()]{1,60})/gi
+  /\b(?:based|located|reside[sd]?|residing|residents?|living|live|hiring|candidates?|applicants?|eligible|berdomisili|domisili|berlokasi|penempatan|ditempatkan)\b[^.\n]{0,40}?\b(?:in|within|on|from|across|di)\b\s+([^.\n;:()]{1,60})/gi  // pola frasa "berbasis di ..." (Inggris dan Indonesia)
 
 // countryFromDescription: mencari negara dari frasa lokasi di deskripsi. Dipakai hanya bila kolom `location` tidak memuat negara.
 //
@@ -247,35 +247,35 @@ const LOCATION_TRIGGER =
  * bila ditulis huruf besar, supaya "us" (kata ganti) tidak dikira Amerika Serikat.
  */
 export function countryFromDescription(description: unknown): { country: string; quote: string } | null {
-  if (typeof description !== 'string' || !description.trim()) return null
-  LOCATION_TRIGGER.lastIndex = 0
-  for (const m of description.matchAll(LOCATION_TRIGGER)) {
-    const words = m[1].split(/\s+/).map((w) => w.replace(/^[^\p{L}]+|[^\p{L}.]+$/gu, '')).filter(Boolean)
-    for (let i = 0; i < words.length; i++) {
-      for (let len = 3; len >= 1; len--) {
-        const span = words.slice(i, i + len).join(' ')
-        if (!span || (span.length <= 3 && span !== span.toUpperCase())) continue
-        const c = countryFromLocation(span)
-        if (c) return { country: c, quote: m[0].replace(/\s+/g, ' ').trim().slice(0, 80) }
+  if (typeof description !== 'string' || !description.trim()) return null  // bukan teks atau kosong: null
+  LOCATION_TRIGGER.lastIndex = 0  // reset posisi pencarian regex global
+  for (const m of description.matchAll(LOCATION_TRIGGER)) {  // tiap frasa pemicu
+    const words = m[1].split(/\s+/).map((w) => w.replace(/^[^\p{L}]+|[^\p{L}.]+$/gu, '')).filter(Boolean)  // pecah tangkapan menjadi kata, buang tanda baca di tepi
+    for (let i = 0; i < words.length; i++) {  // mulai dari tiap kata
+      for (let len = 3; len >= 1; len--) {  // coba rentang 3, 2, lalu 1 kata
+        const span = words.slice(i, i + len).join(' ')  // gabung kata menjadi potongan
+        if (!span || (span.length <= 3 && span !== span.toUpperCase())) continue  // lewati potongan kosong atau singkatan pendek yang bukan huruf besar
+        const c = countryFromLocation(span)  // cocokkan dengan nama negara
+        if (c) return { country: c, quote: m[0].replace(/\s+/g, ' ').trim().slice(0, 80) }  // ketemu: kembalikan negara dan kutipan (paling banyak 80 karakter)
       }
     }
   }
-  return null
+  return null  // tidak ada: null
 }
 
 // normalizeApplicantCountry: mengubah negara pelamar ke nama kanonik ("indonesia" menjadi "Indonesia"); null bila kosong atau tidak dikenal.
 /** Negara pelamar dalam nama kanonik ("indonesia" -> "Indonesia"); null bila kosong atau bukan negara yang dikenal. */
 export function normalizeApplicantCountry(country: unknown): string | null {
-  if (typeof country !== 'string' || !country.trim()) return null
-  return countryFromLocation(country.trim())
+  if (typeof country !== 'string' || !country.trim()) return null  // bukan teks atau kosong: null
+  return countryFromLocation(country.trim())  // ubah ke nama kanonik
 }
 
 // listCountries: menyusun daftar untuk kalimat: maksimal tiga negara pertama; satu = "A"; lebih = "A, B dan C" (`slice(0, -1)` = semua kecuali terakhir).
 /** Daftar singkat untuk kalimat: "A", "A dan B", "A, B, dan C"; lebih dari tiga dipotong. */
 function listCountries(countries: string[]): string {
-  const shown = countries.slice(0, 3)
-  if (shown.length === 1) return shown[0]
-  return `${shown.slice(0, -1).join(', ')} dan ${shown[shown.length - 1]}`
+  const shown = countries.slice(0, 3)  // tiga negara pertama
+  if (shown.length === 1) return shown[0]  // satu negara: tanpa penghubung
+  return `${shown.slice(0, -1).join(', ')} dan ${shown[shown.length - 1]}`  // "A, B dan C"
 }
 
 /**
@@ -296,40 +296,40 @@ function listCountries(countries: string[]): string {
  * Pengaturan Otomasi atau diturunkan dari lokasi Profil (mergeProfileIntoSettings).
  */
 export function explainCountryBound(job: JobFacts | null | undefined, applicantCountry: unknown): CountryBoundVerdict {
-  const description = typeof job?.description === 'string' ? job.description : ''
-  const applicant = normalizeApplicantCountry(applicantCountry)
+  const description = typeof job?.description === 'string' ? job.description : ''  // teks deskripsi, kosong bila tidak ada
+  const applicant = normalizeApplicantCountry(applicantCountry)  // negara pelamar kanonik
 
   // `let` karena bisa diganti hasil dari deskripsi di baris-baris berikut.
   let jobCountries = countriesFromJobLocation(job?.location)
-  let viaDescription: { country: string; quote: string } | null = null
-  if (jobCountries.length === 0) {
-    viaDescription = countryFromDescription(description)
-    if (viaDescription) jobCountries = [viaDescription.country]
+  let viaDescription: { country: string; quote: string } | null = null  // negara dari frasa deskripsi (bila kolom lokasi tidak memuat negara)
+  if (jobCountries.length === 0) {  // kolom lokasi tidak memuat negara
+    viaDescription = countryFromDescription(description)  // cari di deskripsi
+    if (viaDescription) jobCountries = [viaDescription.country]  // ketemu: pakai itu
   }
 
-  const reasons: string[] = []
-  if (jobCountries.length > 0) {
-    const where = listCountries(jobCountries)
-    const sameCountry = applicant !== null && jobCountries.includes(applicant)
-    if (!sameCountry) {
+  const reasons: string[] = []  // alasan yang terkumpul
+  if (jobCountries.length > 0) {  // ada negara lowongan
+    const where = listCountries(jobCountries)  // daftar negara untuk kalimat
+    const sameCountry = applicant !== null && jobCountries.includes(applicant)  // negara pelamar sama dengan salah satu negara lowongan
+    if (!sameCountry) {  // berbeda: perlu alasan
       // Ekor kalimat bergantung pada negara pelamar: bila ada ("sedangkan negaramu X.") bila kosong (", dan negaramu belum terisi...").
       const tail = applicant
-        ? `, sedangkan negaramu ${applicant}.`
-        : ', dan negaramu belum terisi di Profil atau Pengaturan Agen.'
-      reasons.push(
-        viaDescription
-          ? `Ditanya karena deskripsi lowongan menyebut lokasi di ${where} ("${viaDescription.quote}")${tail}`
-          : `Ditanya karena lowongan ini di ${where}${tail}`
+        ? `, sedangkan negaramu ${applicant}.`  // ada negara pelamar
+        : ', dan negaramu belum terisi di Profil atau Pengaturan Agen.'  // belum terisi
+      reasons.push(  // tambah alasan
+        viaDescription  // lokasi berasal dari deskripsi
+          ? `Ditanya karena deskripsi lowongan menyebut lokasi di ${where} ("${viaDescription.quote}")${tail}`  // alasan beserta kutipan
+          : `Ditanya karena lowongan ini di ${where}${tail}`  // alasan berdasarkan kolom lokasi
       )
     }
   }
 
-  const mention = findImmigrationMention(description, applicant)
-  if (mention) {
-    const text = `deskripsi lowongan menyebut ${MENTION_LABEL[mention.kind]} ("${mention.quote}")`
+  const mention = findImmigrationMention(description, applicant)  // cari penyebutan visa, izin kerja, atau kewarganegaraan
+  if (mention) {  // ada penyebutan
+    const text = `deskripsi lowongan menyebut ${MENTION_LABEL[mention.kind]} ("${mention.quote}")`  // teks alasan
     // Bila sudah ada alasan negara, kalimat disambung "juga menyebut"; bila belum, kalimat berdiri sendiri "Ditanya karena ...". Template literal memakai `${...}` untuk menyisipkan nilai.
     reasons.push(reasons.length > 0 ? `Deskripsi lowongan juga menyebut ${MENTION_LABEL[mention.kind]} ("${mention.quote}").` : `Ditanya karena ${text}.`)
   }
 
-  return reasons.length > 0 ? { relevant: true, reason: reasons.join(' ') } : { relevant: false }
+  return reasons.length > 0 ? { relevant: true, reason: reasons.join(' ') } : { relevant: false }  // ada alasan: kartu relevan; tidak ada: tidak perlu tampil
 }

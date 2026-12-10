@@ -84,8 +84,8 @@ import { KeyedMutex, type KeyedLock } from './keyed-mutex.js'
 
 // Nama `action` di tabel `application_logs`: 'ai_request' untuk permintaan AI yang lolos, 'ai_draft' untuk draf yang berhasil dibuat (menghitung kuota bulanan). `DEFAULT_AI_LIMITS`: bawaan 10 per menit dan 60 per jam per pengguna. `as const` membuat nilainya hanya-baca dengan tipe literal.
 export const AI_REQUEST_ACTION = 'ai_request'
-export const AI_DRAFT_ACTION = 'ai_draft'
-export const DEFAULT_AI_LIMITS = { perMinute: 10, perHour: 60 } as const
+export const AI_DRAFT_ACTION = 'ai_draft'  // nama action pada log untuk draf yang berhasil dibuat
+export const DEFAULT_AI_LIMITS = { perMinute: 10, perHour: 60 } as const  // batas bawaan AI: 10 per menit dan 60 per jam; `as const` membuat nilainya hanya-baca
 
 /**
  * Impor profil dari PDF LinkedIn (/api/profile/import/linkedin-pdf). Memanggil model AI, tetapi BUKAN draf lamaran:
@@ -99,17 +99,17 @@ export const DEFAULT_IMPORT_LIMITS = { perMinute: 3, perHour: 10 } as const
 
 // AiLimits: dua batas jendela waktu: `perMinute` (jendela 1 menit) dan `perHour` (jendela 1 jam).
 export interface AiLimits {
-  perMinute: number
-  perHour: number
+  perMinute: number  // batas untuk jendela 1 menit
+  perHour: number  // batas untuk jendela 1 jam
 }
 
 /** Opsi `check`. `reserve`: permintaan ini akan menghasilkan satu draf, jadi tahan satu kuota sampai `release()`. */
 export interface AiCheckOptions {
-  reserve?: boolean
+  reserve?: boolean  // true bila permintaan akan menghasilkan satu draf (tahan satu kuota)
 }
 
-export interface AiCheckResult {
-  quota: QuotaSummary
+export interface AiCheckResult {  // hasil pemeriksaan yang lolos
+  quota: QuotaSummary  // ringkasan kuota bulanan dari database
   /** Lepas reservasi (aman dipanggil berulang; tidak berbuat apa-apa bila `reserve` tidak diminta). Panggil di finally. */
   release: () => void
 }
@@ -120,8 +120,8 @@ const NOOP_RELEASE = (): void => {}
 // AiGuardDb: antarmuka klien database yang dipakai di sini: `from(tabel)` untuk query dan `rpc(nama, argumen)` untuk fungsi database. Tes memberi tiruan; produksi memakai klien Supabase.
 /** Minimal shape of the Supabase client used here (a fake is passed in tests). */
 export interface AiGuardDb {
-  from(table: string): any
-  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: any; error: { message: string; code?: string } | null }>
+  from(table: string): any  // query tabel biasa (SELECT atau INSERT)
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: any; error: { message: string; code?: string } | null }>  // panggil fungsi database (RPC); jawabannya berisi data atau galat
 }
 
 // RATE_SLOT_RPC: nama fungsi database `consume_ai_rate_slot(p_user_id, p_action, p_per_minute, p_per_hour, p_route)`. Satu panggilan memeriksa kedua jendela dan menulis baris catatan; jawaban `{ allowed: true }` atau `{ allowed: false, retry_after_sec }`.
@@ -130,7 +130,7 @@ export const RATE_SLOT_RPC = 'consume_ai_rate_slot'
 
 // Dua pesan 503 bila batas laju tidak bisa diperiksa: versi untuk rute AI dan versi umum.
 const RATE_CHECK_FAILED_AI = 'Batas permintaan AI tidak dapat diperiksa sekarang. Coba lagi nanti.'
-const RATE_CHECK_FAILED = 'Batas permintaan tidak dapat diperiksa sekarang. Coba lagi nanti.'
+const RATE_CHECK_FAILED = 'Batas permintaan tidak dapat diperiksa sekarang. Coba lagi nanti.'  // pesan 503 versi umum (bukan khusus rute AI)
 
 // RateSlot: hasil pemakaian satu slot: 'allowed' (lolos), 'denied' (ditolak, dengan detik tunggu `wait`), atau 'missing' (fungsi RPC belum ada: pemanggil memakai jalur lama).
 type RateSlot = { status: 'allowed' } | { status: 'denied'; wait: number } | { status: 'missing' }
@@ -138,27 +138,27 @@ type RateSlot = { status: 'allowed' } | { status: 'denied'; wait: number } | { s
 // isRpcMissing: mengenali galat "fungsi tidak ada": kode PostgREST `PGRST202`, kode Postgres `42883`, atau pesan yang memuat "could not find the function" atau "function ... does not exist" (regex `i` tidak peduli huruf besar/kecil; `.*` = karakter apa saja di tengah).
 /** Galat "fungsi tidak ada": kode PostgREST PGRST202 atau Postgres 42883, atau teks pesannya. */
 function isRpcMissing(err: { message?: string; code?: string }): boolean {
-  if (err.code === 'PGRST202' || err.code === '42883') return true
-  return /could not find the function|function .* does not exist/i.test(err.message ?? '')
+  if (err.code === 'PGRST202' || err.code === '42883') return true  // kode PostgREST PGRST202 atau Postgres 42883 berarti fungsi tidak ada
+  return /could not find the function|function .* does not exist/i.test(err.message ?? '')  // atau pesan galat yang menyebut fungsi tidak ada
 }
 
 // Penanda per proses: peringatan "RPC belum ada" hanya dicatat sekali (`logMissingRpcOnce`), supaya log tidak penuh. Pesannya tidak memuat data pengguna.
 let missingRpcLogged = false
-function logMissingRpcOnce(): void {
-  if (missingRpcLogged) return
-  missingRpcLogged = true
-  console.warn(`[ai-guard] fungsi ${RATE_SLOT_RPC} belum ada di database; memakai jalur baca-lalu-catat di bawah mutex proses (tidak atomik lintas proses).`)
+function logMissingRpcOnce(): void {  // catat peringatan hanya sekali per proses
+  if (missingRpcLogged) return  // sudah pernah dicatat: keluar
+  missingRpcLogged = true  // tandai sudah dicatat
+  console.warn(`[ai-guard] fungsi ${RATE_SLOT_RPC} belum ada di database; memakai jalur baca-lalu-catat di bawah mutex proses (tidak atomik lintas proses).`)  // pesan peringatan tanpa data pengguna
 }
 
 // resetRateSlotRpcWarningForTests: mereset penanda di atas agar tes bisa memeriksa peringatan lagi. Tidak dipakai kode produksi.
 /** Hanya untuk tes: izinkan peringatan "fungsi tidak ada" tercatat lagi. */
 export function resetRateSlotRpcWarningForTests(): void {
-  missingRpcLogged = false
+  missingRpcLogged = false  // reset penanda untuk tes
 }
 
 // rateLimitedError: membuat galat 429 `rate_limited` dengan pesan "<awalan>. Coba lagi dalam N detik." Menyertakan `retryAfterSec` dan `limits` agar rute dapat mengirim header `Retry-After`.
 function rateLimitedError(messagePrefix: string, wait: number, limits: AiLimits): AiAccessError {
-  return new AiAccessError(429, 'rate_limited', `${messagePrefix}. Coba lagi dalam ${wait} detik.`, { retryAfterSec: wait, limits })
+  return new AiAccessError(429, 'rate_limited', `${messagePrefix}. Coba lagi dalam ${wait} detik.`, { retryAfterSec: wait, limits })  // galat 429 dengan pesan, detik tunggu, dan batas
 }
 
 // AiAccessCode: empat kode penolakan: `rate_limited`, `quota_exhausted` (keduanya 429), serta `quota_check_failed` dan `rate_limit_check_failed` (keduanya 503).
@@ -168,37 +168,37 @@ export type AiAccessCode = 'rate_limited' | 'quota_exhausted' | 'quota_check_fai
 /** Ditolak sebelum pipeline AI dipanggil. statusCode: 429 (batas tercapai) atau 503 (pemeriksaan gagal). */
 export class AiAccessError extends Error {
   constructor(
-    readonly statusCode: 429 | 503,
-    readonly code: AiAccessCode,
-    message: string,
-    readonly extra: { retryAfterSec?: number; quota?: QuotaSummary; limits?: AiLimits } = {},
+    readonly statusCode: 429 | 503,  // status HTTP: 429 (batas tercapai) atau 503 (pemeriksaan gagal)
+    readonly code: AiAccessCode,  // kode penolakan mesin
+    message: string,  // pesan aman untuk ditampilkan ke pengguna
+    readonly extra: { retryAfterSec?: number; quota?: QuotaSummary; limits?: AiLimits } = {},  // detail tambahan: detik tunggu, kuota, dan batas
   ) {
-    super(message)
-    this.name = 'AiAccessError'
+    super(message)  // teruskan pesan ke kelas induk `Error`
+    this.name = 'AiAccessError'  // nama galat, dipakai rute untuk mengenalinya
   }
 }
 
 // positiveInt: membaca bilangan bulat dari teks lingkungan. Sah bila bilangan bulat 1 sampai 100.000; selain itu memakai nilai bawaan (`fallback`). `Number(undefined)` bernilai NaN sehingga bawaan dipakai.
 function positiveInt(raw: string | undefined, fallback: number): number {
-  const n = Number(raw)
-  return Number.isInteger(n) && n >= 1 && n <= 100000 ? n : fallback
+  const n = Number(raw)  // ubah teks menjadi angka (undefined menjadi NaN)
+  return Number.isInteger(n) && n >= 1 && n <= 100000 ? n : fallback  // sah bila bilangan bulat 1 sampai 100.000; selain itu nilai bawaan
 }
 
 // aiLimitsFromEnv: batas AI dari env `AI_RATE_LIMIT_PER_MINUTE` dan `AI_RATE_LIMIT_PER_HOUR`; nilai tidak sah memakai bawaan 10 dan 60. Parameter `env` bawaan `process.env` (disuntikkan di tes).
 /** Batas dari lingkungan; nilai kosong, nol, negatif, atau bukan bilangan bulat memakai bawaan. */
 export function aiLimitsFromEnv(env: Record<string, string | undefined> = process.env): AiLimits {
-  return {
-    perMinute: positiveInt(env.AI_RATE_LIMIT_PER_MINUTE, DEFAULT_AI_LIMITS.perMinute),
-    perHour: positiveInt(env.AI_RATE_LIMIT_PER_HOUR, DEFAULT_AI_LIMITS.perHour),
+  return {  // batas AI dari lingkungan
+    perMinute: positiveInt(env.AI_RATE_LIMIT_PER_MINUTE, DEFAULT_AI_LIMITS.perMinute),  // per menit
+    perHour: positiveInt(env.AI_RATE_LIMIT_PER_HOUR, DEFAULT_AI_LIMITS.perHour),  // per jam
   }
 }
 
 // importLimitsFromEnv: batas impor dari env `PROFILE_IMPORT_RATE_LIMIT_PER_MINUTE` dan `PROFILE_IMPORT_RATE_LIMIT_PER_HOUR`; nilai tidak sah memakai bawaan 3 dan 10.
 /** Batas impor profil dari lingkungan; nilai yang tidak sah memakai bawaan. */
 export function importLimitsFromEnv(env: Record<string, string | undefined> = process.env): AiLimits {
-  return {
-    perMinute: positiveInt(env.PROFILE_IMPORT_RATE_LIMIT_PER_MINUTE, DEFAULT_IMPORT_LIMITS.perMinute),
-    perHour: positiveInt(env.PROFILE_IMPORT_RATE_LIMIT_PER_HOUR, DEFAULT_IMPORT_LIMITS.perHour),
+  return {  // batas impor dari lingkungan
+    perMinute: positiveInt(env.PROFILE_IMPORT_RATE_LIMIT_PER_MINUTE, DEFAULT_IMPORT_LIMITS.perMinute),  // per menit
+    perHour: positiveInt(env.PROFILE_IMPORT_RATE_LIMIT_PER_HOUR, DEFAULT_IMPORT_LIMITS.perHour),  // per jam
   }
 }
 
@@ -218,34 +218,34 @@ export class AiGuardService {
   /** `client`, `limits`, dan `clock` hanya diisi di tes; produksi memuat klien Supabase server saat pertama dipakai. */
   // `private readonly` di daftar parameter adalah singkatan TypeScript: tiap parameter otomatis menjadi properti kelas. `clock: () => Date = () => new Date()` = fungsi jam dengan nilai bawaan jam sistem.
   constructor(
-    private readonly client?: AiGuardDb,
-    private readonly limits?: AiLimits,
-    private readonly clock: () => Date = () => new Date(),
-    private readonly locks: KeyedLock = sharedLocks,
-  ) {}
+    private readonly client?: AiGuardDb,  // klien database opsional (diisi tes)
+    private readonly limits?: AiLimits,  // batas khusus opsional (diisi tes)
+    private readonly clock: () => Date = () => new Date(),  // jam bawaan = waktu sekarang; tes memberi jam palsu
+    private readonly locks: KeyedLock = sharedLocks,  // mutex bawaan = `sharedLocks`
+  ) {}  // tubuh kosong: parameter di atas otomatis menjadi properti kelas
 
   // db: mengembalikan klien database. Bila tidak disuntikkan, klien Supabase server dimuat lewat impor dinamis saat pertama dipakai, agar berkas ini bisa diimpor tanpa menyalakan server.
   private async db(): Promise<AiGuardDb> {
-    return this.client ?? ((await import('../api/index.js')).supabase as unknown as AiGuardDb)
+    return this.client ?? ((await import('../api/index.js')).supabase as unknown as AiGuardDb)  // pakai klien suntikan, atau muat klien Supabase server lewat impor dinamis
   }
 
   // inFlightDrafts: jumlah reservasi aktif pengguna (0 bila tidak ada).
   /** Jumlah draf yang sedang dibuat untuk pengguna ini (reservasi yang belum dilepas). */
   inFlightDrafts(userId: string): number {
-    return this.inFlight.get(userId) ?? 0
+    return this.inFlight.get(userId) ?? 0  // jumlah reservasi, 0 bila tidak ada
   }
 
   // reserveDraft: menambah satu reservasi lalu mengembalikan fungsi pelepasnya. Pelepas idempoten (aman dipanggil berkali-kali; hanya panggilan pertama yang mengurangi). Berjalan sinkron tanpa `await`, sehingga atomik di dalam satu proses Node.
   /** Tambah satu reservasi dan kembalikan pelepasnya (idempoten). Sinkron, tanpa await, jadi atomik dalam proses. */
   private reserveDraft(userId: string): () => void {
-    this.inFlight.set(userId, this.inFlightDrafts(userId) + 1)
-    let released = false
-    return () => {
-      if (released) return
-      released = true
-      const left = this.inFlightDrafts(userId) - 1
-      if (left > 0) this.inFlight.set(userId, left)
-      else this.inFlight.delete(userId)
+    this.inFlight.set(userId, this.inFlightDrafts(userId) + 1)  // tambah satu reservasi untuk pengguna ini
+    let released = false  // penanda pelepasan agar pelepas idempoten
+    return () => {  // fungsi pelepas yang dikembalikan
+      if (released) return  // sudah dilepas: abaikan
+      released = true  // tandai sudah dilepas
+      const left = this.inFlightDrafts(userId) - 1  // sisa reservasi setelah dikurangi satu
+      if (left > 0) this.inFlight.set(userId, left)  // masih ada sisa: simpan
+      else this.inFlight.delete(userId)  // nol: hapus kunci supaya peta tidak menggembung
     }
   }
 
@@ -265,40 +265,40 @@ export class AiGuardService {
   // checkLocked: isi pemeriksaan di bawah kunci. Langkah: (1) batas laju lewat RPC atomik; bila RPC tidak ada, jalur lama (`legacyWait`); ditolak = 429. (2) kuota bulanan lewat RPC `get_quota_status` dan `parseQuotaStatus`; galat = 503 `quota_check_failed`; sisa dikurangi reservasi dalam proses; tidak tersisa = 429 `quota_exhausted`.
   // (3) tahan reservasi bila diminta. (4) jalur lama saja: catat permintaan yang lolos ke `application_logs` (RPC sudah mencatat sendiri); gagal mencatat = 503 dan reservasi dilepas.
   private async checkLocked(userId: string, route: string, reserve: boolean): Promise<AiCheckResult> {
-    const db = await this.db()
-    const limits = this.limits ?? aiLimitsFromEnv()
-    const now = this.clock()
+    const db = await this.db()  // klien database
+    const limits = this.limits ?? aiLimitsFromEnv()  // batas dari konstruktor atau lingkungan
+    const now = this.clock()  // waktu sekarang dari jam yang disuntikkan
 
     // Penyebutan "jalur lama": bila fungsi RPC belum ada di database, batas laju dihitung dari baris `application_logs` terbaru (bukan atomik lintas proses).
     // 1) Batas laju. Jalur utama: RPC atomik (periksa dan catat sekaligus). RPC belum ada: baca dulu, catat di langkah 3.
     const slot = await this.consumeRateSlot(db, userId, AI_REQUEST_ACTION, route, limits, RATE_CHECK_FAILED_AI)
-    if (slot.status === 'denied') throw rateLimitedError('Terlalu banyak permintaan AI', slot.wait, limits)
-    if (slot.status === 'missing') {
-      const wait = await this.legacyWait(db, userId, AI_REQUEST_ACTION, limits, now)
-      if (wait > 0) throw rateLimitedError('Terlalu banyak permintaan AI', wait, limits)
+    if (slot.status === 'denied') throw rateLimitedError('Terlalu banyak permintaan AI', slot.wait, limits)  // batas laju terlampaui: 429 dengan detik tunggu
+    if (slot.status === 'missing') {  // RPC belum ada: pakai jalur lama
+      const wait = await this.legacyWait(db, userId, AI_REQUEST_ACTION, limits, now)  // hitung detik tunggu dari baris `application_logs`
+      if (wait > 0) throw rateLimitedError('Terlalu banyak permintaan AI', wait, limits)  // perlu menunggu: 429
     }
 
     // 2) Kuota bulanan: RPC dan parser yang sama dengan Edge Function generate-application.
     // Destrukturisasi `{ data, error }` dari jawaban RPC; `error` berisi pesan dan kode bila gagal.
     const { data, error } = await db.rpc('get_quota_status', { p_user_id: userId })
-    if (error) {
-      console.error(`[ai-guard] get_quota_status gagal untuk ${route}: ${error.message}`)
-      throw new AiAccessError(503, 'quota_check_failed', 'Kuota AI tidak dapat diperiksa sekarang. Coba lagi nanti.')
+    if (error) {  // RPC kuota gagal
+      console.error(`[ai-guard] get_quota_status gagal untuk ${route}: ${error.message}`)  // catat di log server
+      throw new AiAccessError(503, 'quota_check_failed', 'Kuota AI tidak dapat diperiksa sekarang. Coba lagi nanti.')  // 503: kuota tidak bisa diperiksa, permintaan ditolak (gagal tertutup, bukan lolos diam-diam)
     }
-    const quota = parseQuotaStatus(data)
+    const quota = parseQuotaStatus(data)  // urai jawaban RPC menjadi ringkasan kuota
     // `pending` = draf yang sedang berjalan di proses ini dan belum tampil di `get_quota_status`; kuota efektif = sisa dari database dikurangi `pending`.
     // Sisa efektif = sisa RPC dikurangi draf yang sedang dibuat (belum tercatat di get_quota_status).
-    const pending = this.inFlightDrafts(userId)
-    if (quota.remaining - pending <= 0) {
+    const pending = this.inFlightDrafts(userId)  // draf yang sedang berjalan di proses ini
+    if (quota.remaining - pending <= 0) {  // sisa efektif sudah habis
       // Bentuk galat sama dengan kuota habis biasa. Bila yang menahan hanya draf yang sedang berjalan, angka
       // `used` ikut menghitungnya supaya pesan dan angkanya konsisten.
       // `shown`: ringkasan yang ditampilkan di pesan galat. Bila kuota di database sudah habis, dipakai apa adanya; bila hanya reservasi yang menahan, `used` dinaikkan sebanyak `pending` supaya pesan dan angkanya konsisten. `{ ...quota, used: ... }` menyalin objek sambil mengganti beberapa properti.
       const shown = quota.remaining <= 0 ? quota : { ...quota, used: quota.used + pending, remaining: 0, allowed: false }
-      throw new AiAccessError(
-        429,
-        'quota_exhausted',
-        `Kuota draf AI bulan ini habis (${shown.used} dari ${shown.quota} terpakai). Kuota diperbarui di awal bulan depan.`,
-        { quota: shown },
+      throw new AiAccessError(  // lempar galat 429
+        429,  // status HTTP
+        'quota_exhausted',  // kode penolakan
+        `Kuota draf AI bulan ini habis (${shown.used} dari ${shown.quota} terpakai). Kuota diperbarui di awal bulan depan.`,  // pesan dengan angka terpakai dari kuota
+        { quota: shown },  // ringkasan kuota untuk rute
       )
     }
     // Reservasi dibuat di baris yang sama dengan pemeriksaan di atas (tanpa await di antaranya), jadi tidak ada
@@ -306,27 +306,29 @@ export class AiGuardService {
     // Reservasi dibuat hanya bila diminta; selain itu dipakai `NOOP_RELEASE`.
     const release = reserve ? this.reserveDraft(userId) : NOOP_RELEASE
 
-    try {
+    try {  // dari sini reservasi sudah dipegang; galat harus melepasnya
       // 3) Jalur lama saja: catat permintaan yang lolos supaya batas laju bisa menghitungnya (RPC sudah mencatat).
       if (slot.status === 'missing') {
-        const { error: logErr } = await db.from('application_logs').insert({
-          user_id: userId,
-          action: AI_REQUEST_ACTION,
-          platform: 'ai',
-          status: 'success',
-          details: { route },
+        // Padanan SQL: `INSERT INTO application_logs (user_id, action, platform, status, details) VALUES (?,
+        // 'ai_request', 'ai', 'success', '{"route": ...}')`.
+        const { error: logErr } = await db.from('application_logs').insert({  // hanya galat yang dipakai
+          user_id: userId,  // pemilik catatan
+          action: AI_REQUEST_ACTION,  // jenis: permintaan AI
+          platform: 'ai',  // platform: ai
+          status: 'success',  // status sukses
+          details: { route },  // rute yang dipanggil
         })
-        if (logErr) {
-          console.error(`[ai-guard] pencatatan permintaan gagal: ${logErr.message}`)
-          throw new AiAccessError(503, 'rate_limit_check_failed', RATE_CHECK_FAILED_AI)
+        if (logErr) {  // pencatatan gagal
+          console.error(`[ai-guard] pencatatan permintaan gagal: ${logErr.message}`)  // catat di log server
+          throw new AiAccessError(503, 'rate_limit_check_failed', RATE_CHECK_FAILED_AI)  // 503: gagal tertutup
         }
       }
     // Bila pencatatan gagal setelah reservasi dibuat, reservasi dilepas dulu (permintaan ditolak, tidak menahan kuota), baru galatnya dilempar ulang.
     } catch (e) {
       release() // permintaan ditolak: jangan menahan kuota
-      throw e
+      throw e  // lempar ulang galat asli
     }
-    return { quota, release }
+    return { quota, release }  // lolos: kembalikan kuota dan pelepas reservasi
   }
 
   // checkImportRate: batas laju khusus impor PDF LinkedIn, tanpa pemeriksaan kuota draf. Menjalankan `checkActionRateLimit` dengan action 'profile_import' dan batas impor. Melewati batas = 429; gagal membaca atau mencatat = 503.
@@ -336,7 +338,7 @@ export class AiGuardService {
    * tidak disentuh). Melewati batas: AiAccessError 429 rate_limited. Gagal membaca atau mencatat: 503.
    */
   async checkImportRate(userId: string, route: string): Promise<void> {
-    return this.checkActionRateLimit(userId, PROFILE_IMPORT_ACTION, route, this.limits ?? importLimitsFromEnv(), 'Terlalu banyak impor PDF')
+    return this.checkActionRateLimit(userId, PROFILE_IMPORT_ACTION, route, this.limits ?? importLimitsFromEnv(), 'Terlalu banyak impor PDF')  // jalankan pemeriksaan umum dengan action impor dan batas impor
   }
 
   // checkActionRateLimit: batas laju umum untuk rute AI tambahan (tulis ulang, siapkan jawaban persetujuan, poster) tanpa menyentuh kuota draf bulanan.
@@ -347,43 +349,45 @@ export class AiGuardService {
    * tanpa mengurangi atau memeriksa kuota draf bulanan.
    */
   async checkActionRateLimit(
-    userId: string,
-    action: string,
-    route: string,
-    customLimits?: AiLimits,
-    messagePrefix: string = 'Terlalu banyak permintaan AI'
-  ): Promise<void> {
+    userId: string,  // id pengguna
+    action: string,  // nama action pada catatan
+    route: string,  // rute untuk catatan
+    customLimits?: AiLimits,  // batas khusus (opsional)
+    messagePrefix: string = 'Terlalu banyak permintaan AI'  // awalan pesan 429
+  ): Promise<void> {  // tidak mengembalikan nilai; melempar `AiAccessError` bila ditolak
     // Kunci per action: hitungan tiap action terpisah, jadi action berbeda tidak perlu saling menunggu.
     return this.locks.run(`${userId}|${action}`, () => this.checkActionLocked(userId, action, route, customLimits, messagePrefix))
   }
 
   // checkActionLocked: isi pemeriksaan batas laju per action. RPC atomik dahulu: 'allowed' = selesai; 'denied' = 429; 'missing' = jalur lama (hitung lalu catat satu baris `application_logs`; gagal mencatat = 503).
   private async checkActionLocked(
-    userId: string,
-    action: string,
-    route: string,
-    customLimits: AiLimits | undefined,
-    messagePrefix: string,
-  ): Promise<void> {
-    const db = await this.db()
-    const limits = customLimits ?? this.limits ?? aiLimitsFromEnv()
-    const now = this.clock()
+    userId: string,  // id pengguna
+    action: string,  // nama action
+    route: string,  // rute
+    customLimits: AiLimits | undefined,  // batas khusus atau undefined
+    messagePrefix: string,  // awalan pesan 429
+  ): Promise<void> {  // tidak mengembalikan nilai
+    const db = await this.db()  // klien database
+    const limits = customLimits ?? this.limits ?? aiLimitsFromEnv()  // prioritas batas: khusus, konstruktor, lingkungan
+    const now = this.clock()  // waktu sekarang
     // Jalur utama: RPC atomik (periksa dan catat sekaligus). RPC belum ada: jalur lama di bawah mutex proses.
     const slot = await this.consumeRateSlot(db, userId, action, route, limits, RATE_CHECK_FAILED)
-    if (slot.status === 'denied') throw rateLimitedError(messagePrefix, slot.wait, limits)
-    if (slot.status === 'allowed') return
-    const wait = await this.legacyWait(db, userId, action, limits, now)
-    if (wait > 0) throw rateLimitedError(messagePrefix, wait, limits)
-    const { error: logErr } = await db.from('application_logs').insert({
-      user_id: userId,
-      action,
-      platform: 'ai',
-      status: 'success',
-      details: { route },
+    if (slot.status === 'denied') throw rateLimitedError(messagePrefix, slot.wait, limits)  // ditolak: 429
+    if (slot.status === 'allowed') return  // lolos: selesai (RPC sudah mencatat)
+    const wait = await this.legacyWait(db, userId, action, limits, now)  // RPC tidak ada: hitung dengan jalur lama
+    if (wait > 0) throw rateLimitedError(messagePrefix, wait, limits)  // perlu menunggu: 429
+    // Padanan SQL: `INSERT INTO application_logs (user_id, action, platform, status, details) VALUES (?, ?, 'ai',
+    // 'success', '{"route": ...}')`.
+    const { error: logErr } = await db.from('application_logs').insert({  // hanya galat yang dipakai
+      user_id: userId,  // pemilik catatan
+      action,  // nama action
+      platform: 'ai',  // platform: ai
+      status: 'success',  // status sukses
+      details: { route },  // rute yang dipanggil
     })
-    if (logErr) {
-      console.error(`[ai-guard] pencatatan batas laju ${action} gagal: ${logErr.message}`)
-      throw new AiAccessError(503, 'rate_limit_check_failed', RATE_CHECK_FAILED)
+    if (logErr) {  // gagal mencatat
+      console.error(`[ai-guard] pencatatan batas laju ${action} gagal: ${logErr.message}`)  // catat di log server
+      throw new AiAccessError(503, 'rate_limit_check_failed', RATE_CHECK_FAILED)  // 503: gagal tertutup
     }
   }
 
@@ -393,18 +397,20 @@ export class AiGuardService {
    * Kegagalan mencatat tidak menggagalkan respons: surat sudah dibuat, dan galatnya masuk log server.
    */
   async recordDraft(userId: string, route: string): Promise<void> {
-    try {
-      const db = await this.db()
-      const { error } = await db.from('application_logs').insert({
-        user_id: userId,
-        action: AI_DRAFT_ACTION,
-        platform: 'ai',
-        status: 'success',
-        details: { route },
+    try {  // pencatatan tidak boleh menggagalkan permintaan, jadi galat ditelan
+      const db = await this.db()  // klien database
+      // Padanan SQL: `INSERT INTO application_logs (user_id, action, platform, status, details) VALUES (?, 'ai_draft',
+      // 'ai', 'success', '{"route": ...}')`.
+      const { error } = await db.from('application_logs').insert({  // hanya galat yang dipakai
+        user_id: userId,  // pemilik catatan
+        action: AI_DRAFT_ACTION,  // action: draf berhasil dibuat
+        platform: 'ai',  // platform: ai
+        status: 'success',  // status sukses
+        details: { route },  // rute yang dipanggil
       })
-      if (error) console.error(`[ai-guard] pencatatan draf gagal: ${error.message}`)
-    } catch (e: any) {
-      console.error(`[ai-guard] pencatatan draf gagal: ${e?.message ?? e}`)
+      if (error) console.error(`[ai-guard] pencatatan draf gagal: ${error.message}`)  // galat insert hanya dicatat di log server, tidak dilempar
+    } catch (e: any) {  // galat tak terduga (misalnya klien gagal dimuat)
+      console.error(`[ai-guard] pencatatan draf gagal: ${e?.message ?? e}`)  // catat di log server
     }
   }
 
@@ -417,38 +423,38 @@ export class AiGuardService {
    * yang tidak dikenal: 503 rate_limit_check_failed (gagal tertutup, sama dengan galat membaca di jalur lama).
    */
   private async consumeRateSlot(db: AiGuardDb, userId: string, action: string, route: string, limits: AiLimits, failMessage: string): Promise<RateSlot> {
-    const { data, error } = await db.rpc(RATE_SLOT_RPC, {
-      p_user_id: userId,
-      p_action: action,
-      p_per_minute: limits.perMinute,
-      p_per_hour: limits.perHour,
-      p_route: route,
+    const { data, error } = await db.rpc(RATE_SLOT_RPC, {  // panggil RPC atomik
+      p_user_id: userId,  // id pengguna
+      p_action: action,  // nama action
+      p_per_minute: limits.perMinute,  // batas per menit
+      p_per_hour: limits.perHour,  // batas per jam
+      p_route: route,  // rute
     })
-    if (error) {
-      if (isRpcMissing(error)) {
-        logMissingRpcOnce()
-        return { status: 'missing' }
+    if (error) {  // RPC mengembalikan galat
+      if (isRpcMissing(error)) {  // fungsi belum ada di database
+        logMissingRpcOnce()  // catat peringatan sekali
+        return { status: 'missing' }  // pakai jalur lama
       }
-      console.error(`[ai-guard] ${RATE_SLOT_RPC} gagal untuk ${action}: ${error.message}`)
-      throw new AiAccessError(503, 'rate_limit_check_failed', failMessage)
+      console.error(`[ai-guard] ${RATE_SLOT_RPC} gagal untuk ${action}: ${error.message}`)  // galat lain: catat tanpa data pengguna
+      throw new AiAccessError(503, 'rate_limit_check_failed', failMessage)  // 503: gagal tertutup
     }
-    if (data && data.allowed === true) return { status: 'allowed' }
-    if (data && data.allowed === false) {
-      const sec = Math.ceil(Number(data.retry_after_sec))
-      return { status: 'denied', wait: Number.isFinite(sec) ? Math.max(1, sec) : 60 }
+    if (data && data.allowed === true) return { status: 'allowed' }  // jawaban `allowed: true`: lolos
+    if (data && data.allowed === false) {  // jawaban `allowed: false`: ditolak
+      const sec = Math.ceil(Number(data.retry_after_sec))  // detik tunggu dari jawaban, dibulatkan ke atas
+      return { status: 'denied', wait: Number.isFinite(sec) ? Math.max(1, sec) : 60 }  // bukan angka: tunggu 60 detik; minimum 1 detik
     }
-    console.error(`[ai-guard] ${RATE_SLOT_RPC} menjawab bentuk yang tidak dikenal untuk ${action}`)
-    throw new AiAccessError(503, 'rate_limit_check_failed', failMessage)
+    console.error(`[ai-guard] ${RATE_SLOT_RPC} menjawab bentuk yang tidak dikenal untuk ${action}`)  // bentuk jawaban tidak dikenal: catat
+    throw new AiAccessError(503, 'rate_limit_check_failed', failMessage)  // 503: gagal tertutup
   }
 
   // legacyWait: jalur lama: hitung detik tunggu terpanjang dari dua jendela (1 menit dan 1 jam) secara paralel; 0 bila keduanya masih di bawah batas. `Math.max(0, ...daftar)` memakai operator sebar agar fungsi menerima banyak argumen.
   /** Jalur lama: detik tunggu terpanjang dari jendela 1 menit dan 1 jam (0 bila keduanya masih di bawah batas). */
   private async legacyWait(db: AiGuardDb, userId: string, action: string, limits: AiLimits, now: Date): Promise<number> {
-    const waits = await Promise.all([
-      this.retryAfterSec(db, userId, 60_000, limits.perMinute, now, action),
-      this.retryAfterSec(db, userId, 3_600_000, limits.perHour, now, action),
+    const waits = await Promise.all([  // dua jendela dihitung paralel
+      this.retryAfterSec(db, userId, 60_000, limits.perMinute, now, action),  // jendela 1 menit
+      this.retryAfterSec(db, userId, 3_600_000, limits.perHour, now, action),  // jendela 1 jam
     ])
-    return Math.max(0, ...waits.map((w) => w ?? 0))
+    return Math.max(0, ...waits.map((w) => w ?? 0))  // ambil yang terpanjang; null dihitung 0
   }
 
   // retryAfterSec: untuk satu jendela waktu, berapa detik harus menunggu. SQL: `SELECT created_at FROM application_logs WHERE user_id = ? AND action = ? AND created_at >= (sekarang - jendela) ORDER BY created_at DESC LIMIT <max>`.
@@ -458,24 +464,24 @@ export class AiGuardService {
    * (permintaan ke-`max` terbaru keluar dari jendela).
    */
   private async retryAfterSec(db: AiGuardDb, userId: string, windowMs: number, max: number, now: Date, action: string = AI_REQUEST_ACTION): Promise<number | null> {
-    const since = new Date(now.getTime() - windowMs).toISOString()
-    const { data, error } = await db
-      .from('application_logs')
-      .select('created_at')
-      .eq('user_id', userId)
-      .eq('action', action)
-      .gte('created_at', since)
-      .order('created_at', { ascending: false })
-      .limit(max)
-    if (error) {
-      console.error(`[ai-guard] pembacaan batas laju gagal: ${error.message}`)
-      throw new AiAccessError(503, 'rate_limit_check_failed', 'Batas permintaan AI tidak dapat diperiksa sekarang. Coba lagi nanti.')
+    const since = new Date(now.getTime() - windowMs).toISOString()  // batas awal jendela waktu
+    const { data, error } = await db  // ambil waktu catatan terbaru dalam jendela
+      .from('application_logs')  // tabel log
+      .select('created_at')  // hanya kolom waktu
+      .eq('user_id', userId)  // milik pengguna ini
+      .eq('action', action)  // action sama
+      .gte('created_at', since)  // di dalam jendela
+      .order('created_at', { ascending: false })  // terbaru dulu
+      .limit(max)  // paling banyak `max` baris
+    if (error) {  // galat database
+      console.error(`[ai-guard] pembacaan batas laju gagal: ${error.message}`)  // catat di log server
+      throw new AiAccessError(503, 'rate_limit_check_failed', 'Batas permintaan AI tidak dapat diperiksa sekarang. Coba lagi nanti.')  // 503: gagal tertutup
     }
-    const rows: Array<{ created_at: string }> = data ?? []
-    if (rows.length < max) return null
-    const oldest = Date.parse(rows[rows.length - 1].created_at)
-    if (!Number.isFinite(oldest)) return Math.ceil(windowMs / 1000)
-    return Math.max(1, Math.ceil((oldest + windowMs - now.getTime()) / 1000))
+    const rows: Array<{ created_at: string }> = data ?? []  // baris hasil (kosong bila `data` null)
+    if (rows.length < max) return null  // jumlah di bawah batas: boleh
+    const oldest = Date.parse(rows[rows.length - 1].created_at)  // waktu permintaan tertua di antara `max` terbaru
+    if (!Number.isFinite(oldest)) return Math.ceil(windowMs / 1000)  // waktu tak terbaca: tunggu seluruh jendela
+    return Math.max(1, Math.ceil((oldest + windowMs - now.getTime()) / 1000))  // tunggu sampai yang tertua keluar dari jendela, minimum 1 detik
   }
 }
 

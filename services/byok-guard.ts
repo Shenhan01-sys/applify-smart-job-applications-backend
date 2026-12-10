@@ -41,37 +41,37 @@
 
 // Dari byok-providers.ts: daftar id penyedia, registri lengkap, `getByokProvider(id)` (entri), `isByokProvider` (type guard), `isVerifiedProvider`, dan tipe `ByokProvider` (gabungan id).
 import {
-  BYOK_PROVIDER_IDS,
-  BYOK_PROVIDER_REGISTRY,
-  getByokProvider,
-  isByokProvider,
-  isVerifiedProvider,
-  type ByokProvider,
+  BYOK_PROVIDER_IDS,  // daftar kode penyedia
+  BYOK_PROVIDER_REGISTRY,  // data registri penyedia
+  getByokProvider,  // ambil entri penyedia menurut kode
+  isByokProvider,  // pemeriksa kode penyedia
+  isVerifiedProvider,  // penyedia boleh dipakai (terverifikasi dan HTTPS)
+  type ByokProvider,  // tipe kode penyedia
 } from './byok-providers.js'
 
 // Re-ekspor: pemanggil cukup satu impor dari file ini. `export { A as B }` mengganti nama saat diekspor (`BYOK_PROVIDER_IDS` tampil sebagai `BYOK_PROVIDERS`); `export type { X }` mengekspor tipe saja.
 // The provider list lives in byok-providers.ts only. Re-exported here so callers have one import for the guard.
 export { BYOK_PROVIDER_IDS as BYOK_PROVIDERS, isByokProvider, isVerifiedProvider }
-export type { ByokProvider }
+export type { ByokProvider }  // re-ekspor tipe
 
 // byokEnabled: true hanya bila `BYOK_ENABLED` PERSIS teks "true" (bukan "1", "TRUE"). Parameter `env` (bawaan `process.env`) agar tes bisa menyuntikkan nilai.
 /** The feature is off unless BYOK_ENABLED is exactly the text "true". */
 export function byokEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.BYOK_ENABLED === 'true'
+  return env.BYOK_ENABLED === 'true'  // aktif hanya bila env tepat "true"
 }
 
 // ---------------------------------------------------------------- key format
 
 // Panjang kunci 20 sampai 300 karakter. `KEY_CHARSET` (`/^[A-Za-z0-9_\-.]+$/`) = hanya huruf, angka, `_`, `-`, `.` dari awal sampai akhir (`^...$`, satu karakter atau lebih `+`).
 export const KEY_MIN_LENGTH = 20
-export const KEY_MAX_LENGTH = 300
+export const KEY_MAX_LENGTH = 300  // panjang maksimum 300
 
-const KEY_CHARSET = /^[A-Za-z0-9_\-.]+$/
+const KEY_CHARSET = /^[A-Za-z0-9_\-.]+$/  // karakter yang diizinkan pada kunci
 
 // KeyFormatVerdict: `{ ok: true, key }` (kunci sudah dipangkas) atau `{ ok: false, code }` dengan kode `key_format` (bentuk salah) atau `wrong_provider` (kunci milik penyedia lain).
 export type KeyFormatVerdict =
-  | { ok: true; key: string }
-  | { ok: false; code: 'key_format' | 'wrong_provider' }
+  | { ok: true; key: string }  // lolos: kunci yang sudah dipangkas
+  | { ok: false; code: 'key_format' | 'wrong_provider' }  // gagal: bentuk salah atau milik penyedia lain
 
 // checkKeyFormat: memeriksa bentuk kunci.
 //
@@ -86,28 +86,28 @@ export type KeyFormatVerdict =
  * registered prefix need nothing more here; the provider itself has the last word (validateKeyWithProvider).
  */
 export function checkKeyFormat(provider: ByokProvider, raw: unknown): KeyFormatVerdict {
-  if (typeof raw !== 'string') return { ok: false, code: 'key_format' }
-  const key = raw.trim()
-  if (key.length < KEY_MIN_LENGTH || key.length > KEY_MAX_LENGTH || !KEY_CHARSET.test(key)) {
-    return { ok: false, code: 'key_format' }
+  if (typeof raw !== 'string') return { ok: false, code: 'key_format' }  // bukan string: bentuk salah
+  const key = raw.trim()  // buang spasi tepi
+  if (key.length < KEY_MIN_LENGTH || key.length > KEY_MAX_LENGTH || !KEY_CHARSET.test(key)) {  // panjang atau karakter tidak sesuai
+    return { ok: false, code: 'key_format' }  // bentuk salah
   }
-  for (const entry of BYOK_PROVIDER_REGISTRY) {
-    if (entry.keyPrefix && key.startsWith(entry.keyPrefix) && entry.id !== provider) return { ok: false, code: 'wrong_provider' }
+  for (const entry of BYOK_PROVIDER_REGISTRY) {  // periksa awalan khas tiap penyedia
+    if (entry.keyPrefix && key.startsWith(entry.keyPrefix) && entry.id !== provider) return { ok: false, code: 'wrong_provider' }  // kunci berawalan penyedia lain: salah penyedia
   }
-  return { ok: true, key }
+  return { ok: true, key }  // lolos
 }
 
 // keyLast4: empat karakter terakhir kunci, satu-satunya bagian yang pernah ditampilkan lagi ke pengguna. `slice(-4)` = empat karakter dari belakang.
 /** The last four characters, the only part of a key that is ever shown again. */
 export function keyLast4(key: string): string {
-  return key.trim().slice(-4)
+  return key.trim().slice(-4)  // empat karakter terakhir
 }
 
 // ---------------------------------------------------------------- model name
 
 // Panjang nama model maksimal 100 karakter; `MODEL_CHARSET` (`/^[A-Za-z0-9._:/-]+$/`) = huruf, angka, `. _ : / -`. Nama model nanti ditaruh di badan permintaan ke penyedia, jadi karakter dipersempit dengan sengaja.
 export const MODEL_MAX_LENGTH = 100
-const MODEL_CHARSET = /^[A-Za-z0-9._:/-]+$/
+const MODEL_CHARSET = /^[A-Za-z0-9._:/-]+$/  // karakter yang diizinkan pada nama model
 
 // ModelVerdict: `{ ok: true, model }` (null berarti tidak memilih) atau `{ ok: false, code: 'model_format' }`.
 export type ModelVerdict = { ok: true; model: string | null } | { ok: false; code: 'model_format' }
@@ -121,12 +121,12 @@ export type ModelVerdict = { ok: true; model: string | null } | { ok: false; cod
  * The text is later placed in a request body to the provider, so the charset is kept narrow on purpose.
  */
 export function checkModel(raw: unknown): ModelVerdict {
-  if (raw === undefined || raw === null) return { ok: true, model: null }
-  if (typeof raw !== 'string') return { ok: false, code: 'model_format' }
-  const model = raw.trim()
-  if (model === '') return { ok: true, model: null }
-  if (model.length > MODEL_MAX_LENGTH || !MODEL_CHARSET.test(model)) return { ok: false, code: 'model_format' }
-  return { ok: true, model }
+  if (raw === undefined || raw === null) return { ok: true, model: null }  // tidak diisi: tanpa model
+  if (typeof raw !== 'string') return { ok: false, code: 'model_format' }  // bukan string: format salah
+  const model = raw.trim()  // buang spasi tepi
+  if (model === '') return { ok: true, model: null }  // kosong: tanpa model
+  if (model.length > MODEL_MAX_LENGTH || !MODEL_CHARSET.test(model)) return { ok: false, code: 'model_format' }  // terlalu panjang atau karakter terlarang: format salah
+  return { ok: true, model }  // lolos
 }
 
 // ---------------------------------------------------------------- check with the provider
@@ -134,21 +134,21 @@ export function checkModel(raw: unknown): ModelVerdict {
 // ValidationResult: hasil cek ke penyedia: 'valid' (kunci hidup), 'invalid' (ditolak), 'unavailable' (tidak bisa disimpulkan: kunci tidak diterima dan tidak ditolak). `VALIDATION_TIMEOUT_MS` = 8000 ms batas waktu.
 export type ValidationResult = 'valid' | 'invalid' | 'unavailable'
 
-export const VALIDATION_TIMEOUT_MS = 8000
+export const VALIDATION_TIMEOUT_MS = 8000  // batas waktu cek 8 detik
 
 // buildValidationHeaders: membentuk header yang membawa kunci (TIDAK PERNAH di URL). Berdasarkan `headerStyle` penyedia: 'bearer' menjadi `Authorization: Bearer <kunci>`, 'x-goog-api-key' menjadi `x-goog-api-key`, selain itu `x-api-key`.
 // Penyedia berformat 'anthropic' ditambah `anthropic-version: 2023-06-01`. Operator ternary bersarang dipakai karena ada tiga gaya.
 /** Request headers that carry the key (never the URL). Built from the registry entry of the provider. */
 export function buildValidationHeaders(provider: ByokProvider, key: string): Record<string, string> {
-  const entry = getByokProvider(provider)
-  const headers: Record<string, string> =
-    entry.validate.headerStyle === 'bearer'
-      ? { Authorization: `Bearer ${key}` }
-      : entry.validate.headerStyle === 'x-goog-api-key'
-        ? { 'x-goog-api-key': key }
-        : { 'x-api-key': key }
-  if (entry.format === 'anthropic') headers['anthropic-version'] = '2023-06-01'
-  return headers
+  const entry = getByokProvider(provider)  // entri penyedia
+  const headers: Record<string, string> =  // header yang membawa kunci
+    entry.validate.headerStyle === 'bearer'  // gaya Bearer: header Authorization
+      ? { Authorization: `Bearer ${key}` }  // Authorization: Bearer diikuti kunci
+      : entry.validate.headerStyle === 'x-goog-api-key'  // gaya Google
+        ? { 'x-goog-api-key': key }  // header `x-goog-api-key`
+        : { 'x-api-key': key }  // gaya lain: `x-api-key`
+  if (entry.format === 'anthropic') headers['anthropic-version'] = '2023-06-01'  // penyedia berformat Anthropic: tambah versi API
+  return headers  // kembalikan header
 }
 
 // classifyValidationStatus: mengubah status HTTP menjadi hasil. 2xx = valid; 401 atau 403 = invalid; 400 = invalid HANYA untuk penyedia bergaya `x-goog-api-key` (Google menjawab kunci salah dengan 400 `API_KEY_INVALID`); selain itu unavailable (429, 5xx, redirect, dll. tidak membuktikan apa pun tentang kunci).
@@ -157,17 +157,17 @@ export function buildValidationHeaders(provider: ByokProvider, key: string): Rec
  * `x-goog-api-key` 400 means invalid. For every other provider a 400 says nothing about the key.
  */
 export function classifyValidationStatus(provider: ByokProvider, status: number): ValidationResult {
-  if (status >= 200 && status < 300) return 'valid'
-  if (status === 401 || status === 403) return 'invalid'
-  if (status === 400 && getByokProvider(provider).validate.headerStyle === 'x-goog-api-key') return 'invalid'
-  return 'unavailable'
+  if (status >= 200 && status < 300) return 'valid'  // 2xx: valid
+  if (status === 401 || status === 403) return 'invalid'  // 401 atau 403: kunci ditolak
+  if (status === 400 && getByokProvider(provider).validate.headerStyle === 'x-goog-api-key') return 'invalid'  // 400 hanya untuk gaya Google: kunci ditolak
+  return 'unavailable'  // lainnya: tidak bisa disimpulkan
 }
 
 // ValidateOptions: `fetchImpl` (pengganti `fetch`; tes menyuntikkan tiruan, produksi memakai `fetch` global) dan `timeoutMs`.
 export interface ValidateOptions {
   /** Tests pass a fake; production uses the global fetch. */
   fetchImpl?: typeof fetch
-  timeoutMs?: number
+  timeoutMs?: number  // batas waktu (ms)
 }
 
 // validateKeyWithProvider: menanyakan ke penyedia apakah kunci berfungsi.
@@ -182,30 +182,30 @@ export interface ValidateOptions {
  * Redirects are not followed, so the key header can never be forwarded to another host.
  */
 export async function validateKeyWithProvider(
-  provider: ByokProvider,
-  key: string,
-  opts: ValidateOptions = {},
-): Promise<ValidationResult> {
+  provider: ByokProvider,  // penyedia
+  key: string,  // kunci pengguna (tidak pernah ditulis ke URL atau log)
+  opts: ValidateOptions = {},  // opsi: fetch pengganti dan batas waktu
+): Promise<ValidationResult> {  // hasil: valid, invalid, atau unavailable
   // An unverified placeholder has no address to send the key to.
   if (!isByokProvider(provider) || !isVerifiedProvider(provider)) return 'unavailable'
   // Memakai `fetchImpl` bila ada (tes), selain itu `fetch` global bawaan Node.
   const doFetch = opts.fetchImpl ?? fetch
-  try {
-    const res = await doFetch(getByokProvider(provider).validate.url, {
-      method: 'GET',
-      headers: buildValidationHeaders(provider, key),
-      redirect: 'manual',
-      signal: AbortSignal.timeout(opts.timeoutMs ?? VALIDATION_TIMEOUT_MS),
+  try {  // semua galat jaringan menjadi unavailable
+    const res = await doFetch(getByokProvider(provider).validate.url, {  // GET ke URL validasi penyedia
+      method: 'GET',  // metode GET
+      headers: buildValidationHeaders(provider, key),  // kunci lewat header
+      redirect: 'manual',  // jangan ikuti pengalihan (kunci tidak boleh terkirim ke host lain)
+      signal: AbortSignal.timeout(opts.timeoutMs ?? VALIDATION_TIMEOUT_MS),  // batalkan bila melewati batas waktu
     })
     // The body is never read. Drop it so the connection is released.
     try {
-      await res.body?.cancel()
+      await res.body?.cancel()  // buang badan respons agar koneksi dilepas
     } catch {
       /* ignore */
     }
-    return classifyValidationStatus(provider, res.status)
-  } catch {
-    return 'unavailable'
+    return classifyValidationStatus(provider, res.status)  // ubah status HTTP menjadi hasil
+  } catch {  // galat jaringan atau waktu habis
+    return 'unavailable'  // tidak bisa disimpulkan
   }
 }
 
@@ -214,7 +214,7 @@ export async function validateKeyWithProvider(
 // Batas percobaan: 10 per jendela 60 menit (`60 * 60 * 1000` ms) per pengguna. PUT dan POST /test sama-sama memanggil penyedia, jadi masing-masing memakai satu percobaan.
 /** PUT and POST /test each call the provider, so each costs one attempt. */
 export const BYOK_ATTEMPTS_PER_WINDOW = 10
-export const BYOK_ATTEMPT_WINDOW_MS = 60 * 60 * 1000
+export const BYOK_ATTEMPT_WINDOW_MS = 60 * 60 * 1000  // panjang jendela 60 menit dalam ms
 
 // AttemptVerdict: `{ ok: true }` (masih ada jatah) atau `{ ok: false, retryAfterSec }` (detik sampai boleh mencoba lagi, dikirim rute sebagai header `Retry-After` pada jawaban 429).
 export type AttemptVerdict = { ok: true } | { ok: false; retryAfterSec: number }
@@ -227,8 +227,8 @@ export interface AttemptLimiter {
 
 // LimiterOptions: `max`, `windowMs`, dan `now` (jam yang disuntikkan, untuk tes).
 export interface LimiterOptions {
-  max?: number
-  windowMs?: number
+  max?: number  // jumlah maksimum percobaan per jendela
+  windowMs?: number  // panjang jendela (ms)
   /** Clock in milliseconds; tests inject their own. */
   now?: () => number
 }
@@ -243,33 +243,33 @@ export interface LimiterOptions {
  * zero), which is acceptable for a guard against a loop or a typo storm, not against a determined attacker.
  */
 export function createAttemptLimiter(opts: LimiterOptions = {}): AttemptLimiter {
-  const max = opts.max ?? BYOK_ATTEMPTS_PER_WINDOW
-  const windowMs = opts.windowMs ?? BYOK_ATTEMPT_WINDOW_MS
-  const now = opts.now ?? Date.now
+  const max = opts.max ?? BYOK_ATTEMPTS_PER_WINDOW  // batas percobaan
+  const windowMs = opts.windowMs ?? BYOK_ATTEMPT_WINDOW_MS  // panjang jendela
+  const now = opts.now ?? Date.now  // jam (bawaan `Date.now`)
   // Peta `userId -> daftar waktu percobaan (ms)`. `Map` = kamus kunci-nilai.
   const hits = new Map<string, number[]>()
 
   // sweep: membuang pengguna yang percobaan terakhirnya sudah di luar jendela; dijalankan hanya saat peta besar agar memori tidak membengkak. Menghapus entri saat iterasi `Map` aman di JavaScript.
   function sweep(cutoff: number) {
-    for (const [user, times] of hits) {
-      if (times[times.length - 1] <= cutoff) hits.delete(user)
+    for (const [user, times] of hits) {  // telusuri tiap pengguna
+      if (times[times.length - 1] <= cutoff) hits.delete(user)  // percobaan terakhir sudah di luar jendela: hapus
     }
   }
 
-  return {
-    tryConsume(userId: string): AttemptVerdict {
-      const t = now()
-      const cutoff = t - windowMs
-      const recent = (hits.get(userId) ?? []).filter((x) => x > cutoff)
-      if (recent.length >= max) {
-        hits.set(userId, recent)
-        const retryAfterSec = Math.max(1, Math.ceil((recent[0] + windowMs - t) / 1000))
-        return { ok: false, retryAfterSec }
+  return {  // objek pembatas
+    tryConsume(userId: string): AttemptVerdict {  // pakai satu jatah bila ada
+      const t = now()  // waktu sekarang
+      const cutoff = t - windowMs  // batas awal jendela
+      const recent = (hits.get(userId) ?? []).filter((x) => x > cutoff)  // percobaan yang masih di dalam jendela
+      if (recent.length >= max) {  // jatah habis
+        hits.set(userId, recent)  // simpan daftar yang sudah disaring
+        const retryAfterSec = Math.max(1, Math.ceil((recent[0] + windowMs - t) / 1000))  // detik sampai percobaan tertua keluar dari jendela (minimal 1)
+        return { ok: false, retryAfterSec }  // tolak dengan waktu tunggu
       }
-      recent.push(t)
-      hits.set(userId, recent)
-      if (hits.size > 10_000) sweep(cutoff)
-      return { ok: true }
+      recent.push(t)  // catat percobaan ini
+      hits.set(userId, recent)  // simpan daftar
+      if (hits.size > 10_000) sweep(cutoff)  // peta besar (lebih dari 10.000 pengguna): bersihkan
+      return { ok: true }  // lolos
     },
   }
 }

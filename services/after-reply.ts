@@ -36,7 +36,7 @@
  */
 // Tipe `FastifyRequest` = tipe objek permintaan HTTP milik Fastify (setara `Illuminate\Http\Request` di Laravel).
 // `import type` artinya hanya dipakai untuk pengecekan tipe dan dihapus saat kompilasi (tidak ada kode runtime).
-import type { FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'  // tipe `FastifyRequest`: objek permintaan Fastify (hanya tipe, hilang saat kompilasi)
 
 /**
  * Pekerjaan sampingan (notifikasi) yang harus jalan SESUDAH balasan HTTP terkirim.
@@ -77,15 +77,15 @@ const KEY = '__applifyAfterReplyTasks'
  * Jika `??=` diganti `=`, tugas yang didaftarkan sebelumnya tertimpa dan hilang.
  */
 export function afterReplyFor(request: FastifyRequest): AfterReply {
-  return (task) => {
+  return (task) => {  // kembalikan fungsi pendaftar yang terikat ke satu request
     // Cast ganda lewat `unknown`: TypeScript tidak mengenal properti `__applifyAfterReplyTasks` di tipe FastifyRequest,
     // jadi request "dilihat" sebagai Record string => array tugas supaya boleh diakses dengan kunci dinamis `KEY`.
     const holder = request as unknown as Record<string, AfterReplyTask[] | undefined>
     // `??=` = isi dengan `[]` hanya bila nilainya belum ada (null/undefined), lalu `.push(task)` menambah tugas ke array itu.
     // Titik koma di awal baris (`;(`) sengaja ada: baris sebelumnya tidak diakhiri `;` dan baris ini diawali tanda `(`,
     // sehingga tanpa `;` JavaScript bisa salah menggabungkannya dengan baris atas sebagai pemanggilan fungsi.
-    ;(holder[KEY] ??= []).push(task)
-  }
+    ;(holder[KEY] ??= []).push(task)  // tambah tugas ke larik di request; `??=` membuat larik bila belum ada
+  }  // tugas hanya dicatat, belum dijalankan
 }
 
 /**
@@ -108,17 +108,17 @@ export function afterReplyFor(request: FastifyRequest): AfterReply {
 export async function runAfterReplyTasks(request: FastifyRequest): Promise<void> {
   // Sama seperti di `afterReplyFor`: cast ganda agar properti dinamis bisa dibaca.
   const holder = request as unknown as Record<string, AfterReplyTask[] | undefined>
-  const tasks = holder[KEY]
-  if (!tasks || tasks.length === 0) return
-  holder[KEY] = []
-  for (const task of tasks) {
-    try {
-      await task()
+  const tasks = holder[KEY]  // daftar tugas yang terkumpul pada request ini
+  if (!tasks || tasks.length === 0) return  // tak ada tugas: selesai
+  holder[KEY] = []  // kosongkan daftar supaya tugas tidak jalan dua kali
+  for (const task of tasks) {  // jalankan tugas satu per satu (berurutan)
+    try {  // galat satu tugas tidak boleh menghentikan yang lain
+      await task()  // tunggu tugas selesai
     // `catch` tanpa variabel (optional catch binding): galatnya memang tidak dipakai.
     } catch {
       // Best effort: aksi utamanya sudah selesai dan tercatat.
     }
-  }
+  }  // lanjut ke tugas berikutnya
 }
 
 /**
@@ -135,9 +135,9 @@ export async function runAfterReplyTasks(request: FastifyRequest): Promise<void>
  */
 /** Cadangan untuk pemanggil tanpa konteks permintaan: jalankan terlepas dari alur pemanggil, galat ditelan. */
 export const runDetached: AfterReply = (task) => {
-  setImmediate(() => {
-    Promise.resolve()
-      .then(task)
-      .catch(() => undefined)
+  setImmediate(() => {  // jadwalkan di giliran event loop berikutnya (sesudah kode saat ini selesai)
+    Promise.resolve()  // mulai rantai Promise kosong
+      .then(task)  // jalankan tugas
+      .catch(() => undefined)  // galat diabaikan (upaya terbaik)
   })
 }

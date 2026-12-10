@@ -41,14 +41,14 @@ import type { SanitizedExtControl } from './extension-planner.js'
 
 // HintControl: bentuk kontrol yang dibutuhkan fungsi di sini. `Pick<Tipe, 'a' | 'b'>` mengambil hanya properti tertentu dari `SanitizedExtControl`; `& { elementId?: string }` menambah properti opsional `elementId`.
 type HintControl = Pick<SanitizedExtControl, 'kind' | 'label' | 'groupLabel' | 'name' | 'placeholder' | 'options' | 'currentValue'> & {
-  elementId?: string
+  elementId?: string  // id elemen DOM (opsional)
 }
 
 // `\+\s?\d{1,4}\b`: tanda plus (di-escape `\+`), satu spasi opsional (`\s?`), 1 sampai 4 digit (`\d{1,4}`), batas kata. Cocok dengan "+62", "+ 1", "+1242" di dalam teks pilihan.
 const DIAL_OPTION_RE = /\+\s?\d{1,4}\b/
 // Label yang menyebut kode negara telepon: "kode negara/telepon/telp/area/panggilan", "country code", "dial code"/"dialing code", "calling code", "phone code/prefix/country". `(?:...)` = grup tanpa penangkapan, `\s+` = spasi, flag `i` = tidak peduli huruf besar/kecil.
 const COUNTRY_CODE_LABEL_RE =
-  /\b(?:kode\s+(?:negara|telepon|telp|area|panggilan)|country\s+code|dial(?:ing)?\s+code|calling\s+code|phone\s+(?:code|prefix|country))\b/i
+  /\b(?:kode\s+(?:negara|telepon|telp|area|panggilan)|country\s+code|dial(?:ing)?\s+code|calling\s+code|phone\s+(?:code|prefix|country))\b/i  // pola label yang menyebut kode negara telepon
 // BARE_INDONESIA_CODE_RE: seluruh label hanya "+62", "IDN", atau "INA" (boleh diikuti "(opsional)"). `^...$` = harus cocok dari awal sampai akhir. Dealls menampilkan kode negara terpilih sebagai label kolom.
 /** Label yang hanya berisi kode: "+62", "IDN", "INA". Dealls menampilkan kode negara terpilih sebagai label kolomnya. */
 const BARE_INDONESIA_CODE_RE = /^\s*(?:\+\s?62|IDN|INA)\s*(?:\(\s*opsional\s*\))?\s*$/i
@@ -79,20 +79,20 @@ const PLUS_62_RE = /\+\s?62(?!\d)/
 // Kalau diubah: bila ambang 0,6 diturunkan, dropdown biasa yang kebetulan memuat angka bisa dikira pemilih kode telepon dan tidak ditanyakan ke pengguna.
 /** Pemilih kode negara telepon: pilihannya (paling sedikit tiga) sebagian besar memuat kode telepon, atau labelnya menyebut kode negara. */
 export function isCountryCodeSelect(c: HintControl): boolean {
-  if (c.kind !== 'select') return false
-  const options = Array.isArray(c.options) ? c.options : []
-  const dialOptions = options.filter((o) => DIAL_OPTION_RE.test(o)).length
-  if (options.length >= 3 && dialOptions / options.length >= 0.6) return true
+  if (c.kind !== 'select') return false  // bukan dropdown: false
+  const options = Array.isArray(c.options) ? c.options : []  // daftar pilihan (kosong bila bukan larik)
+  const dialOptions = options.filter((o) => DIAL_OPTION_RE.test(o)).length  // jumlah pilihan yang berbentuk kode telepon (+62 dan sejenisnya)
+  if (options.length >= 3 && dialOptions / options.length >= 0.6) return true  // minimal 3 pilihan dan 60% berupa kode telepon: pemilih kode telepon
   // `[...].join(' ')` menggabungkan semua teks kontrol jadi satu string untuk dicocokkan sekali. `c.elementId ?? ''` memakai string kosong bila tidak ada.
   const own = [c.label, c.groupLabel, c.name, c.placeholder, c.elementId ?? ''].join(' ')
-  if (COUNTRY_CODE_LABEL_RE.test(own)) return true
+  if (COUNTRY_CODE_LABEL_RE.test(own)) return true  // label menyebut kode negara: ya
   // Teks yang tampak pengguna: label dan nilai saat ini; `String(v ?? '')` mencegah null, `trim`, dan `filter(Boolean)` membuang yang kosong.
   const shown = [c.label, c.currentValue].map((v) => String(v ?? '').trim()).filter(Boolean)
-  if (shown.some((v) => BARE_INDONESIA_CODE_RE.test(v) || COUNTRY_WITH_DIAL_RE.test(v))) return true
+  if (shown.some((v) => BARE_INDONESIA_CODE_RE.test(v) || COUNTRY_WITH_DIAL_RE.test(v))) return true  // label atau nilai berupa kode Indonesia atau "negara + kode"
   // Label berupa kode negara lain ("SGP", "+65") hanya dihitung bila pilihannya memang daftar negara atau kode telepon.
   return (
-    shown.some((v) => BARE_ANY_CODE_RE.test(v)) &&
-    options.some((o) => DIAL_OPTION_RE.test(o) || INDONESIA_NAME_RE.test(o))
+    shown.some((v) => BARE_ANY_CODE_RE.test(v)) &&  // label hanya berupa kode negara lain
+    options.some((o) => DIAL_OPTION_RE.test(o) || INDONESIA_NAME_RE.test(o))  // dan pilihannya berupa daftar kode telepon atau nama Indonesia
   )
 }
 
@@ -100,23 +100,23 @@ export function isCountryCodeSelect(c: HintControl): boolean {
 // Prioritas (operator `??` mengambil yang pertama tidak null): (1) opsi yang menyebut Indonesia DAN +62; (2) opsi dengan +62; (3) opsi berisi IDN atau INA; (4) opsi yang menyebut Indonesia; (5) null. Fungsi dalam `find` adalah pembantu pencari opsi pertama yang cocok regex.
 /** Pilihan Indonesia (+62) dari daftar kode negara, atau null bila daftarnya kosong atau tidak memuat Indonesia. */
 export function indonesiaDialOption(options: readonly string[]): string | null {
-  const list = options.filter((o) => typeof o === 'string' && o.trim())
-  const find = (re: RegExp) => list.find((o) => re.test(o)) ?? null
-  return (
-    list.find((o) => INDONESIA_NAME_RE.test(o) && PLUS_62_RE.test(o)) ??
-    find(PLUS_62_RE) ??
-    find(/\b(?:IDN|INA)\b/) ??
-    find(INDONESIA_NAME_RE) ??
-    null
+  const list = options.filter((o) => typeof o === 'string' && o.trim())  // buang pilihan kosong atau bukan teks
+  const find = (re: RegExp) => list.find((o) => re.test(o)) ?? null  // pembantu: pilihan pertama yang cocok dengan pola
+  return (  // prioritas pilihan Indonesia
+    list.find((o) => INDONESIA_NAME_RE.test(o) && PLUS_62_RE.test(o)) ??  // (1) menyebut Indonesia dan +62
+    find(PLUS_62_RE) ??  // (2) berisi +62
+    find(/\b(?:IDN|INA)\b/) ??  // (3) berisi IDN atau INA
+    find(INDONESIA_NAME_RE) ??  // (4) menyebut Indonesia
+    null  // tidak ada: null
   )
 }
 
 // showsIndonesiaCode: true bila label atau nilai saat ini sudah menunjukkan Indonesia (+62); dipakai agar kolom yang sudah benar tidak diisi ulang. `Pick<HintControl, 'label' | 'currentValue'>` = hanya dua properti itu yang dibutuhkan.
 /** Nilai terpilih sekarang sudah Indonesia (+62): label kolom atau nilainya menyebutnya. */
 export function showsIndonesiaCode(c: Pick<HintControl, 'label' | 'currentValue'>): boolean {
-  return [c.label, c.currentValue].some((v) => {
-    const text = String(v ?? '').trim()
-    return BARE_INDONESIA_CODE_RE.test(text) || PLUS_62_RE.test(text) || INDONESIA_NAME_RE.test(text)
+  return [c.label, c.currentValue].some((v) => {  // periksa label dan nilai saat ini
+    const text = String(v ?? '').trim()  // teks bersih
+    return BARE_INDONESIA_CODE_RE.test(text) || PLUS_62_RE.test(text) || INDONESIA_NAME_RE.test(text)  // kode Indonesia polos, +62, atau kata Indonesia
   })
 }
 
@@ -135,9 +135,9 @@ const FILE_OPTION_RE = /\b(?:file|berkas|pdf|docx?|unggah|upload|lampiran|lampir
  * dengan KTP atau Paspor) bukan unggahan.
  */
 export function isFileLikeSelect(c: HintControl): boolean {
-  if (c.kind !== 'select') return false
-  const own = [c.label, c.groupLabel, c.name, c.placeholder, c.elementId ?? ''].join(' ')
-  const options = Array.isArray(c.options) ? c.options : []
-  if (options.length === 0) return FILE_LABEL_RE.test(own)
-  return options.every((o) => FILE_OPTION_RE.test(o)) && (FILE_LABEL_RE.test(own) || options.every((o) => FILE_LABEL_RE.test(o)))
+  if (c.kind !== 'select') return false  // bukan dropdown: false
+  const own = [c.label, c.groupLabel, c.name, c.placeholder, c.elementId ?? ''].join(' ')  // teks identitas kolom (label, grup, nama, placeholder, id)
+  const options = Array.isArray(c.options) ? c.options : []  // daftar pilihan
+  if (options.length === 0) return FILE_LABEL_RE.test(own)  // tanpa pilihan: andalkan label
+  return options.every((o) => FILE_OPTION_RE.test(o)) && (FILE_LABEL_RE.test(own) || options.every((o) => FILE_LABEL_RE.test(o)))  // semua pilihan bernuansa unggah, dan (label atau semua pilihan) menyebut berkas
 }

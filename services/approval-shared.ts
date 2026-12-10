@@ -31,7 +31,7 @@
  * 2. Apakah ini UUID versi 5 yang sebenarnya? Bukan. UUID v5 sejati memakai SHA-1 dan namespace; di sini memakai SHA-256 lalu hanya MENIRU bentuk (bit versi dan varian), jadi tetap tampak sebagai UUID valid di kolom bertipe uuid.
  * 3. Kenapa file ini tidak mengimpor apa-apa dari proyek? Untuk menghindari impor melingkar, seperti tertulis di komentar lama.
  */
-import crypto from 'crypto'
+import crypto from 'crypto'  // modul `crypto` bawaan Node.js; dipakai membuat hash SHA-256 untuk id persetujuan baru
 
 /**
  * Nilai yang dipakai bersama oleh rute persetujuan, pemulihan klaim, dan penjaga kirim manual. Berkas ini sengaja
@@ -84,8 +84,8 @@ export const CONFIRMED_BY_USER = 'user'
 export function freshApprovalId(oldApprovalId: string): string {
   // `.digest()` tanpa argumen menghasilkan `Buffer` (data biner); `.subarray(0, 16)` mengambil 16 byte pertama sebagai tampilan (tanpa menyalin).
   const bytes = crypto.createHash('sha256').update(`applify:fresh-approval:${oldApprovalId.toLowerCase()}`).digest().subarray(0, 16)
-  bytes[6] = (bytes[6] & 0x0f) | 0x50
-  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  bytes[6] = (bytes[6] & 0x0f) | 0x50  // byte ke-7: nibble tinggi diatur ke 5 (versi UUID 5)
+  bytes[8] = (bytes[8] & 0x3f) | 0x80  // byte ke-9: dua bit teratas diatur ke 10 (varian RFC 4122)
   // `Buffer.from(bytes)` menyalin ke Buffer baru agar `.toString('hex')` tersedia; hasilnya 32 karakter heksadesimal.
   const hex = Buffer.from(bytes).toString('hex')
   // `slice(a, b)` memotong teks dari indeks a sampai sebelum b: 8, 4, 4, 4, 12 karakter, dipisah tanda hubung membentuk format UUID.

@@ -41,19 +41,19 @@ import type { SanitizedExtControl } from './extension-planner.js'
 
 // GuardControl: bagian kontrol yang dipakai penjaga: `Pick<SanitizedExtControl, 'kind' | 'label' | ...>` ditambah `elementId` dan `inputMode` opsional.
 type GuardControl = Pick<SanitizedExtControl, 'kind' | 'label' | 'groupLabel' | 'name' | 'placeholder' | 'inputType'> & {
-  elementId?: string
-  inputMode?: string
+  elementId?: string  // id elemen DOM (opsional)
+  inputMode?: string  // mode input HTML (opsional)
 }
 
 // normalize: menormalkan teks label: NFKD (pisahkan huruf beraksen), buang tanda aksen (blok Unicode U+0300 sampai U+036F), huruf kecil, ganti pemisah `_ - . / [ ] : *` dengan spasi, rapatkan spasi, `trim`.
 const normalize = (text: string): string =>
-  String(text ?? '')
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[_\-./[\]:*]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  String(text ?? '')  // ubah teks menjadi string (null aman)
+    .normalize('NFKD')  // pisahkan huruf beraksen (NFKD)
+    .replace(/[̀-ͯ]/g, '')  // buang tanda aksen
+    .toLowerCase()  // huruf kecil
+    .replace(/[_\-./[\]:*]+/g, ' ')  // pemisah menjadi spasi
+    .replace(/\s+/g, ' ')  // rapatkan spasi
+    .trim()  // buang spasi di pinggir
 
 // KNOWN_PROFILE_HOSTS: daftar nama situs profil dipisah `|` untuk disisipkan ke regex (linkedin, github, gitlab, bitbucket, behance, dribbble, twitter, facebook, instagram, medium, kaggle, stackoverflow).
 /** Situs yang dikenal sebagai alamat profil, boleh tanpa skema ("github.com/budi"). */
@@ -71,11 +71,11 @@ const KNOWN_PROFILE_HOSTS = 'linkedin|github|gitlab|bitbucket|behance|dribbble|t
  * Teks panjang yang hanya memuat tautan di dalam kalimat (surat lamaran, esai) bukan URL. Nama seperti "Node.js" juga bukan.
  */
 export function isUrlValue(value: unknown): boolean {
-  if (typeof value !== 'string') return false
-  const text = value.trim()
-  if (!text || /\s/.test(text)) return false
-  if (/^https?:\/\/\S+$/i.test(text) || /^www\.\S+\.\S+$/i.test(text)) return true
-  return new RegExp(`^(?:[a-z0-9-]+\\.)*(?:${KNOWN_PROFILE_HOSTS})\\.(?:com|net|io|co|org|me|dev)(?:\\/\\S*)?$`, 'i').test(text)
+  if (typeof value !== 'string') return false  // bukan string: false
+  const text = value.trim()  // buang spasi di pinggir
+  if (!text || /\s/.test(text)) return false  // kosong atau mengandung spasi: bukan satu URL
+  if (/^https?:\/\/\S+$/i.test(text) || /^www\.\S+\.\S+$/i.test(text)) return true  // diawali http(s):// atau www.: URL
+  return new RegExp(`^(?:[a-z0-9-]+\\.)*(?:${KNOWN_PROFILE_HOSTS})\\.(?:com|net|io|co|org|me|dev)(?:\\/\\S*)?$`, 'i').test(text)  // nama situs profil dikenal tanpa skema, contoh "github.com/budi"
 }
 
 // URLISH_RE (di bawah penanda ini): kata penanda bahwa kolom MENANYAKAN URL: url/uri/link/tautan/website/web page/situs/laman/portfolio/portofolio/linkedin/github/gitlab/bitbucket/twitter/facebook/instagram/behance/dribbble/homepage/blog/social/sosmed/personal site/online profile/web profile/profile url.
@@ -86,7 +86,7 @@ export function isUrlValue(value: unknown): boolean {
  * tidak pernah menerima URL walau judul grup atau atribut `name`-nya menyebut LinkedIn.
  */
 const URLISH_RE =
-  /\b(?:urls?|uri|links?|tautan|website|web ?sites?|web ?pages?|situs|laman|portfolio|portofolio|linkedin|github|gitlab|bitbucket|twitter|facebook|instagram|behance|dribbble|homepage|home page|blog|social|sosmed|personal site|online profiles?|web profiles?|profile urls?)\b/
+  /\b(?:urls?|uri|links?|tautan|website|web ?sites?|web ?pages?|situs|laman|portfolio|portofolio|linkedin|github|gitlab|bitbucket|twitter|facebook|instagram|behance|dribbble|homepage|home page|blog|social|sosmed|personal site|online profiles?|web profiles?|profile urls?)\b/  // pola kata penanda kolom menanyakan URL
 
 // GENERIC_OWN_LABEL_RE: label polos seperti "Profile", "Account", "Username", "Other", "Additional", "Field", "Text" (seluruh teks, `^...$`). Label seperti ini maknanya ditentukan judul grupnya (mis. "Profile" di bawah grup "Links").
 /** Label polos yang artinya ditentukan judul grupnya ("Profile" di bawah grup "Links"). Label bermakna lain tidak ikut grup. */
@@ -94,12 +94,12 @@ const GENERIC_OWN_LABEL_RE = /^(?:profile|profil|account|akun|username|user name
 
 // INSTITUTION_NOUN_RE: kata benda institusi pendidikan: institution(s), institute(s), institusi, school(s), sekolah, sma, smk, universit(y/ies/as), college(s), kampus, perguruan tinggi, almamater/alma mater, academy, akademi, politeknik.
 const INSTITUTION_NOUN_RE =
-  /\b(?:institutions?|institutes?|institusi|schools?|sekolah|sma|smk|universit(?:y|ies|as)|colleges?|kampus|perguruan tinggi|almamater|alma mater|academy|akademi|politeknik)\b/
+  /\b(?:institutions?|institutes?|institusi|schools?|sekolah|sma|smk|universit(?:y|ies|as)|colleges?|kampus|perguruan tinggi|almamater|alma mater|academy|akademi|politeknik)\b/  // pola kata benda institusi pendidikan
 
 // EDUCATION_ATTRIBUTE_RE: kata yang menandakan label menanyakan ATRIBUT pendidikan (lokasi, tahun, nilai, jurusan, status, alamat, dll.), bukan nama institusi. `honou?rs` = ejaan honors/honours; `graduat\w*` = graduate/graduation.
 /** Atribut lain dari pendidikan (lokasi, tahun, nilai, jurusan): label seperti ini bukan nama institusi. */
 const EDUCATION_ATTRIBUTE_RE =
-  /\b(?:locations?|lokasi|city|kota|country|negara|state|province|provinsi|year|years|tahun|date|tanggal|start|end|gpa|ipk|grade|nilai|degrees?|majors?|minor|field|jurusan|program|study|studi|level|type|jenis|status|graduat\w*|lulus|descriptions?|deskripsi|address|alamat|email|phone|telepon|contact|kontak|zip|postal|id|number|nomor|honou?rs|activities|thesis|skripsi|credits|sks|semester|duration|durasi|month|bulan|website|url|link)\b/
+  /\b(?:locations?|lokasi|city|kota|country|negara|state|province|provinsi|year|years|tahun|date|tanggal|start|end|gpa|ipk|grade|nilai|degrees?|majors?|minor|field|jurusan|program|study|studi|level|type|jenis|status|graduat\w*|lulus|descriptions?|deskripsi|address|alamat|email|phone|telepon|contact|kontak|zip|postal|id|number|nomor|honou?rs|activities|thesis|skripsi|credits|sks|semester|duration|durasi|month|bulan|website|url|link)\b/  // pola atribut pendidikan (bukan nama institusi)
 
 // QUESTION_START_RE: kalimat tanya yang diawali kata tanya (do, did, have, is, which, what, apakah, pernah, dimana, kapan, dst.): "Did you attend a university?" bukan kolom nama institusi.
 /** Pertanyaan ("Did you attend a university?") dijawab model atau pengguna, bukan nama institusi. */
@@ -108,7 +108,7 @@ const QUESTION_START_RE = /^(?:do|did|does|have|has|are|is|will|would|can|could|
 // ownText: teks label kolom itu sendiri (bukan judul grup): memakai yang pertama tidak kosong dari label, placeholder, name, elementId (`||` memilih yang pertama bernilai benar), lalu dinormalkan.
 /** Teks label kolom itu sendiri (bukan judul grup): label, lalu placeholder, lalu atribut name atau id. */
 function ownText(c: GuardControl): string {
-  return normalize(c.label || c.placeholder || c.name || c.elementId || '')
+  return normalize(c.label || c.placeholder || c.name || c.elementId || '')  // teks label kolom itu sendiri, dinormalkan
 }
 
 /**
@@ -129,13 +129,13 @@ function ownText(c: GuardControl): string {
  * ("Profile", "Other") ikut judul grupnya. Kolom bernama institusi tidak pernah dianggap kolom URL oleh name, id, atau judul grupnya.
  */
 export function isUrlishControl(c: GuardControl): boolean {
-  if (String(c.inputType ?? '').toLowerCase() === 'url' || String(c.inputMode ?? '').toLowerCase() === 'url') return true
-  const own = ownText(c)
-  if (URLISH_RE.test(own)) return true
-  if (/^(?:https?:\/\/|www\.)/i.test(String(c.placeholder ?? '').trim())) return true
-  if (INSTITUTION_NOUN_RE.test(own)) return false
-  if (URLISH_RE.test(normalize(`${c.name} ${c.elementId ?? ''}`))) return true
-  return (!own || GENERIC_OWN_LABEL_RE.test(own)) && URLISH_RE.test(normalize(c.groupLabel))
+  if (String(c.inputType ?? '').toLowerCase() === 'url' || String(c.inputMode ?? '').toLowerCase() === 'url') return true  // tipe atau mode input url: pasti kolom URL
+  const own = ownText(c)  // teks label kolom
+  if (URLISH_RE.test(own)) return true  // label cocok pola URL
+  if (/^(?:https?:\/\/|www\.)/i.test(String(c.placeholder ?? '').trim())) return true  // placeholder diawali http:// atau www.: kolom URL
+  if (INSTITUTION_NOUN_RE.test(own)) return false  // label menyebut kata benda institusi: bukan kolom URL
+  if (URLISH_RE.test(normalize(`${c.name} ${c.elementId ?? ''}`))) return true  // nama atau id elemen menyebut URL
+  return (!own || GENERIC_OWN_LABEL_RE.test(own)) && URLISH_RE.test(normalize(c.groupLabel))  // label kosong atau generik: ikuti judul grup
 }
 
 /**
@@ -150,25 +150,25 @@ export function isUrlishControl(c: GuardControl): boolean {
  * Hanya kolom teks atau pilihan.
  */
 export function isInstitutionControl(c: GuardControl): boolean {
-  if (c.kind !== 'text' && c.kind !== 'select') return false
-  const raw = String(c.label || c.placeholder || c.name || c.elementId || '')
-  if (raw.includes('?')) return false
-  const own = normalize(raw)
-  if (!own || QUESTION_START_RE.test(own)) return false
-  return INSTITUTION_NOUN_RE.test(own) && !EDUCATION_ATTRIBUTE_RE.test(own)
+  if (c.kind !== 'text' && c.kind !== 'select') return false  // hanya kolom teks atau pilihan
+  const raw = String(c.label || c.placeholder || c.name || c.elementId || '')  // teks label mentah (label, placeholder, nama, id)
+  if (raw.includes('?')) return false  // mengandung tanda tanya: pertanyaan, bukan nama institusi
+  const own = normalize(raw)  // label dinormalkan
+  if (!own || QUESTION_START_RE.test(own)) return false  // kosong atau diawali kata tanya: bukan nama institusi
+  return INSTITUTION_NOUN_RE.test(own) && !EDUCATION_ATTRIBUTE_RE.test(own)  // menyebut kata benda institusi dan bukan atribut pendidikan
 }
 
 // isHighSchoolInstitutionControl: kolom institusi yang secara khusus setingkat SMA (high school, senior high, secondary school, sma, smk, sekolah menengah). Dasarnya `isInstitutionControl` ditambah pola pada teks label.
 /** Kolom nama institusi setingkat SMA ("High school", "SMA/SMK", "Secondary school"). */
 export function isHighSchoolInstitutionControl(c: GuardControl): boolean {
-  return isInstitutionControl(c) && /\b(?:high school|senior high|secondary school|sma|smk|sekolah menengah)\b/.test(ownText(c))
+  return isInstitutionControl(c) && /\b(?:high school|senior high|secondary school|sma|smk|sekolah menengah)\b/.test(ownText(c))  // kolom institusi yang menyebut SMA atau setara
 }
 
 // GuardAction: bentuk aksi isian minimal yang diperiksa: `controlId` dan `value` (apa saja).
 /** Aksi isian minimal yang diperiksa penjaga URL. */
 interface GuardAction {
-  controlId: string
-  value: unknown
+  controlId: string  // id kontrol
+  value: unknown  // nilai isian
 }
 
 /**
@@ -184,19 +184,19 @@ interface GuardAction {
  * kolom yang dibuang, supaya pemanggil menjadikannya pertanyaan "Perlu dicek". Aksi untuk id yang tidak dikenal dibiarkan.
  */
 export function dropMisplacedUrlActions<A extends GuardAction>(
-  actions: readonly A[],
-  controls: readonly (GuardControl & { controlId: string })[]
-): { actions: A[]; droppedControlIds: string[] } {
-  const byId = new Map(controls.map((c) => [c.controlId, c]))
-  const kept: A[] = []
-  const droppedControlIds: string[] = []
-  for (const action of actions) {
-    const control = byId.get(action.controlId)
-    if (control && isUrlValue(action.value) && !isUrlishControl(control)) {
-      droppedControlIds.push(action.controlId)
-      continue
+  actions: readonly A[],  // aksi isian dari rencana
+  controls: readonly (GuardControl & { controlId: string })[]  // kontrol yang dilihat ekstensi (dengan id kontrol)
+): { actions: A[]; droppedControlIds: string[] } {  // hasil: aksi yang dipertahankan dan id kontrol yang dibuang
+  const byId = new Map(controls.map((c) => [c.controlId, c]))  // peta id kontrol ke kontrol
+  const kept: A[] = []  // aksi yang dipertahankan
+  const droppedControlIds: string[] = []  // id kontrol yang dibuang
+  for (const action of actions) {  // periksa tiap aksi
+    const control = byId.get(action.controlId)  // kontrol untuk aksi ini
+    if (control && isUrlValue(action.value) && !isUrlishControl(control)) {  // nilai berupa URL, tetapi kolom bukan kolom URL
+      droppedControlIds.push(action.controlId)  // catat id yang dibuang
+      continue  // lewati aksi ini
     }
-    kept.push(action)
+    kept.push(action)  // aman: pertahankan
   }
-  return { actions: kept, droppedControlIds }
+  return { actions: kept, droppedControlIds }  // kembalikan hasil
 }

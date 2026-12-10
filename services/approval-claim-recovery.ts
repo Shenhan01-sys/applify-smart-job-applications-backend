@@ -27,18 +27,18 @@
  * 4. Bagaimana mencegah dua klik paralel membuat dua persetujuan? Id persetujuan baru diturunkan dari id lama (`freshApprovalId`), sehingga permintaan kedua bentrok di kunci utama (kode Postgres 23505) dan dijawab 409.
  */
 // Tipe `GuardDb` (services/queue-guard.ts): antarmuka klien database minimal; `import type` = hanya tipe.
-import type { GuardDb } from './queue-guard.js'
+import type { GuardDb } from './queue-guard.js'  // tipe `GuardDb`: bentuk minimal klien database (di tes diganti database tiruan)
 // `APPROVAL_CLAIM_TABLE` (services/extension-runner.ts): nama tabel klaim kirim, yaitu `approval_submit_claims`.
-import { APPROVAL_CLAIM_TABLE } from './extension-runner.js'
+import { APPROVAL_CLAIM_TABLE } from './extension-runner.js'  // nama tabel klaim kirim (`approval_submit_claims`)
 // Dari approval-shared.ts: `ABANDONED_REASON` (alasan log "klaim terkunci ditinggalkan"), `APPROVAL_TTL_MS` (masa berlaku persetujuan, 24 jam), `CONFIRMED_BY_USER` (penanda konfirmasi dari pengguna), `EXTENSION_CLAIM_STALE_MS` (2 menit), `USER_CLOSED_REASON` dan `USER_NOT_SENT_REASON` (alasan log dari pilihan pengguna), `freshApprovalId` (id turunan).
 import {
-  ABANDONED_REASON,
-  APPROVAL_TTL_MS,
-  CONFIRMED_BY_USER,
-  EXTENSION_CLAIM_STALE_MS,
-  USER_CLOSED_REASON,
-  USER_NOT_SENT_REASON,
-  freshApprovalId,
+  ABANDONED_REASON,  // alasan log "klaim terkunci ditinggalkan"
+  APPROVAL_TTL_MS,  // masa berlaku persetujuan baru: 24 jam
+  CONFIRMED_BY_USER,  // penanda konfirmasi dari pengguna ("user")
+  EXTENSION_CLAIM_STALE_MS,  // batas umur klaim ekstensi: 2 menit
+  USER_CLOSED_REASON,  // alasan log "pengguna menutup persetujuan"
+  USER_NOT_SENT_REASON,  // alasan log "pengguna menyatakan belum terkirim"
+  freshApprovalId,  // pembuat id persetujuan baru dari id lama (deterministik)
 } from './approval-shared.js'
 
 // Ekspor ulang dua konstanta supaya pemanggil cukup mengimpor dari file ini. `export { A, B }` mengekspor nama yang sudah diimpor di atas.
@@ -68,8 +68,8 @@ export { ABANDONED_REASON, EXTENSION_CLAIM_STALE_MS }
  */
 
 // Regex UUID: 8-4-4-4-12 karakter heksadesimal, dari awal sampai akhir, tidak peduli huruf besar/kecil. `MAX_CLAIM_STATUS_IDS` (baris di bawah) = 50 id per permintaan.
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-export const MAX_CLAIM_STATUS_IDS = 50
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i  // regex format UUID (8-4-4-4-12 heksadesimal), tak peka huruf besar/kecil
+export const MAX_CLAIM_STATUS_IDS = 50  // maksimal 50 id persetujuan per permintaan status
 
 /**
  * ClaimStatusKind: enam kemungkinan status klaim sebuah persetujuan. `none` = belum ada klaim; `in_progress` = sedang atau mungkin masih berjalan; `submitted` = ada bukti terkirim; `abandoned` = diganti persetujuan baru; `closed` = ditutup pengguna; `locked_stuck` = klaim macet, boleh dipulihkan pengguna.
@@ -85,12 +85,12 @@ export type ClaimStatusKind = 'none' | 'in_progress' | 'submitted' | 'abandoned'
  * ClaimStatusInfo: status satu persetujuan: id, `state`, `channel` ('worker' atau 'extension', null bila tidak ada klaim), waktu klaim, id tugas antrean, dan id run.
  */
 export interface ClaimStatusInfo {
-  approvalId: string
-  state: ClaimStatusKind
-  channel: 'worker' | 'extension' | null
-  claimedAt: string | null
-  queueJobId: string | null
-  runId: string | null
+  approvalId: string  // id persetujuan
+  state: ClaimStatusKind  // status klaim (salah satu dari enam)
+  channel: 'worker' | 'extension' | null  // kanal klaim; null bila tak ada klaim
+  claimedAt: string | null  // waktu klaim dibuat
+  queueJobId: string | null  // id tugas antrean terkait
+  runId: string | null  // id eksekusi (run) terkait
 }
 
 /**
@@ -102,12 +102,12 @@ export type ClaimResolution = 'mark_sent' | 'create_fresh_approval'
  * ClaimRecoveryError: galat bisnis dengan `statusCode` HTTP dan `code` (teks pendek untuk klien). Parameter konstruktor berawalan `readonly` otomatis menjadi properti kelas (singkatan TypeScript). Rute menangkapnya dan membalas dengan status dan kode itu.
  */
 export class ClaimRecoveryError extends Error {
-  constructor(
-    readonly statusCode: number,
-    readonly code: string,
+  constructor(  // status HTTP galat
+    readonly statusCode: number,  // kode galat untuk klien
+    readonly code: string,  // pesan galat
     message: string
   ) {
-    super(message)
+    super(message)  // panggil konstruktor `Error` dengan pesan
   }
 }
 
@@ -126,127 +126,127 @@ export class ClaimRecoveryError extends Error {
  * Efek samping: hanya membaca database.
  */
 export async function getClaimStatuses(
-  db: GuardDb,
-  userId: string,
-  rawIds: unknown,
-  now: Date = new Date()
-): Promise<Record<string, ClaimStatusInfo>> {
+  db: GuardDb,  // klien database
+  userId: string,  // id pengguna pemilik persetujuan
+  rawIds: unknown,  // daftar id mentah dari klien (belum tentu valid)
+  now: Date = new Date()  // waktu patokan (bawaan sekarang; bisa diatur di tes)
+): Promise<Record<string, ClaimStatusInfo>> {  // hasil: peta id persetujuan ke info status
   // `Array.isArray(rawIds) ? rawIds : []` menjaga bila masukan bukan larik; `filter((id): id is string => ...)` adalah penjaga tipe (type guard) yang menyaring ke string UUID; `.slice(0, 50)` memotong ke batas.
-  const ids = (Array.isArray(rawIds) ? rawIds : [])
-    .filter((id): id is string => typeof id === 'string' && UUID_RE.test(id))
-    .slice(0, MAX_CLAIM_STATUS_IDS)
+  const ids = (Array.isArray(rawIds) ? rawIds : [])  // buang elemen yang bukan UUID (penjaga tipe `id is string`), batasi 50
+    .filter((id): id is string => typeof id === 'string' && UUID_RE.test(id))  // hanya teks berformat UUID
+    .slice(0, MAX_CLAIM_STATUS_IDS)  // potong ke 50 id
 
-  const out: Record<string, ClaimStatusInfo> = {}
-  if (ids.length === 0) return out
+  const out: Record<string, ClaimStatusInfo> = {}  // hasil, mulai kosong
+  if (ids.length === 0) return out  // tanpa id sah: kembalikan kosong tanpa query
 
   // Tiga query paralel (`Promise.all`), hasilnya didestruktur menjadi tiga nilai.
-  const [claimsRes, logsRes, queueRes] = await Promise.all([
-    db.from(APPROVAL_CLAIM_TABLE).select('approval_request_id, channel, queue_job_id, run_id, created_at').eq('user_id', userId).in('approval_request_id', ids),
-    db.from('application_logs').select('status, details').eq('user_id', userId).in('status', ['success', 'submit_unverified', 'incomplete']).in('details->>approval_request_id', ids),
-    db.from('automation_queue').select('id, status, payload').eq('user_id', userId).in('job_type', ['apply', 'extension_apply']).in('status', ['pending', 'processing']).in('payload->>approval_request_id', ids),
-  ])
+  const [claimsRes, logsRes, queueRes] = await Promise.all([  // tiga query berjalan paralel
+    db.from(APPROVAL_CLAIM_TABLE).select('approval_request_id, channel, queue_job_id, run_id, created_at').eq('user_id', userId).in('approval_request_id', ids),  // SELECT approval_request_id, channel, queue_job_id, run_id, created_at FROM approval_submit_claims WHERE user_id = ? AND approval_request_id IN (...)
+    db.from('application_logs').select('status, details').eq('user_id', userId).in('status', ['success', 'submit_unverified', 'incomplete']).in('details->>approval_request_id', ids),  // SELECT status, details FROM application_logs WHERE user_id = ? AND status IN ('success','submit_unverified','incomplete') AND details->>'approval_request_id' IN (...)
+    db.from('automation_queue').select('id, status, payload').eq('user_id', userId).in('job_type', ['apply', 'extension_apply']).in('status', ['pending', 'processing']).in('payload->>approval_request_id', ids),  // SELECT id, status, payload FROM automation_queue WHERE user_id = ? AND job_type IN ('apply','extension_apply') AND status IN ('pending','processing') AND payload->>'approval_request_id' IN (...)
+  ])  // akhir query paralel
 
   // Galat membaca tabel klaim: tabel belum ada di database tertentu = kembalikan kosong; selain itu lempar 500.
-  if (claimsRes.error) {
+  if (claimsRes.error) {  // query klaim gagal
     // Jika tabel klaim belum dimigrasi di DB tertentu, laporkan kosong tanpa melempar error ke UI riwayat.
-    if (claimsRes.error.code === '42P01' || claimsRes.error.code === 'PGRST205') return out
-    throw new ClaimRecoveryError(500, 'claims_lookup_failed', 'Gagal memeriksa status klaim pengiriman')
+    if (claimsRes.error.code === '42P01' || claimsRes.error.code === 'PGRST205') return out  // tabel klaim belum ada di database ini (42P01 undefined_table atau PGRST205): kembalikan kosong
+    throw new ClaimRecoveryError(500, 'claims_lookup_failed', 'Gagal memeriksa status klaim pengiriman')  // galat lain: lempar 500
   }
 
   // `evidenceUnknown`: bila log atau antrean tidak terbaca, jangan menyatakan `locked_stuck` (aman: kirim mungkin sudah terjadi atau masih berjalan). `Boolean(x)` mengubah objek galat menjadi true/false.
   // Bukti tidak bisa dibaca (log atau antrean): jangan menyatakan `locked_stuck`, karena pengiriman mungkin sudah
   // terjadi atau masih berjalan. Status jatuh ke `in_progress` (tidak ada tombol pemulihan) sampai bukti terbaca.
-  const evidenceUnknown = Boolean(logsRes.error) || Boolean(queueRes.error)
+  const evidenceUnknown = Boolean(logsRes.error) || Boolean(queueRes.error)  // benar bila log atau antrean tak terbaca
 
   // Empat himpunan id persetujuan menurut log: sudah terkirim (`success`), kirim belum terkonfirmasi (`unverified`), ditinggalkan (`abandoned`), ditutup (`closed`). `Set` untuk pengecekan keanggotaan cepat.
-  const successIds = new Set<string>()
-  const unverifiedIds = new Set<string>()
-  const abandonedIds = new Set<string>()
-  const closedIds = new Set<string>()
-  for (const row of Array.isArray(logsRes.data) ? logsRes.data : []) {
-    const aid = row?.details?.approval_request_id
-    if (typeof aid !== 'string') continue
-    if (row.status === 'success') successIds.add(aid)
-    else if (row.status === 'submit_unverified') unverifiedIds.add(aid)
-    else if (row.status === 'incomplete') {
-      const reason = row.details?.reason
-      if (reason === ABANDONED_REASON || reason === USER_NOT_SENT_REASON) abandonedIds.add(aid)
-      else if (reason === USER_CLOSED_REASON) closedIds.add(aid)
-    }
-  }
+  const successIds = new Set<string>()  // id yang log-nya `success`
+  const unverifiedIds = new Set<string>()  // id yang `submit_unverified` (kirim belum terkonfirmasi)
+  const abandonedIds = new Set<string>()  // id yang ditinggalkan pengguna
+  const closedIds = new Set<string>()  // id yang ditutup pengguna
+  for (const row of Array.isArray(logsRes.data) ? logsRes.data : []) {  // baca tiap baris log
+    const aid = row?.details?.approval_request_id  // id persetujuan di rincian log
+    if (typeof aid !== 'string') continue  // lewati baris tanpa id teks
+    if (row.status === 'success') successIds.add(aid)  // status success: terkirim
+    else if (row.status === 'submit_unverified') unverifiedIds.add(aid)  // status submit_unverified: belum terkonfirmasi
+    else if (row.status === 'incomplete') {  // status incomplete: lihat alasannya
+      const reason = row.details?.reason  // alasan penyelesaian oleh pengguna
+      if (reason === ABANDONED_REASON || reason === USER_NOT_SENT_REASON) abandonedIds.add(aid)  // klaim ditinggalkan atau pengguna menyatakan belum terkirim
+      else if (reason === USER_CLOSED_REASON) closedIds.add(aid)  // pengguna menutup persetujuan
+    }  // akhir pemeriksaan alasan
+  }  // akhir pembacaan log
   // `submittedIds` dimulai dari `success`, lalu menambah `submit_unverified` hanya bila pengguna belum menyatakan "belum terkirim" atau "tutup".
   // Pernyataan pengguna ("Belum terkirim, ulangi" atau "Tutup") mengalahkan kirim yang belum terkonfirmasi, tetapi tidak
   // pernah mengalahkan log success: lamaran yang tercatat terkirim tidak bisa ditutup atau diganti.
-  const submittedIds = new Set<string>(successIds)
-  for (const aid of unverifiedIds) if (!abandonedIds.has(aid) && !closedIds.has(aid)) submittedIds.add(aid)
+  const submittedIds = new Set<string>(successIds)  // terkirim = success, ditambah unverified yang belum dibantah pengguna
+  for (const aid of unverifiedIds) if (!abandonedIds.has(aid) && !closedIds.has(aid)) submittedIds.add(aid)  // tambahkan unverified hanya bila tidak ditinggalkan atau ditutup
 
   // Persetujuan yang masih punya tugas antrean aktif (untuk menilai worker masih berjalan).
-  const activeQueueIds = new Set<string>()
-  for (const row of Array.isArray(queueRes.data) ? queueRes.data : []) {
-    const aid = row?.payload?.approval_request_id
-    if (typeof aid === 'string') activeQueueIds.add(aid)
+  const activeQueueIds = new Set<string>()  // id yang masih punya tugas antrean aktif
+  for (const row of Array.isArray(queueRes.data) ? queueRes.data : []) {  // baca tiap baris antrean
+    const aid = row?.payload?.approval_request_id  // id persetujuan di payload tugas
+    if (typeof aid === 'string') activeQueueIds.add(aid)  // catat id yang aktif
   }
 
   // `Map` id persetujuan ke baris klaim, untuk pencarian cepat saat menyusun hasil.
-  const claimByApproval = new Map<string, any>()
-  for (const c of Array.isArray(claimsRes.data) ? claimsRes.data : []) {
-    if (typeof c?.approval_request_id === 'string') claimByApproval.set(c.approval_request_id, c)
+  const claimByApproval = new Map<string, any>()  // peta id ke baris klaim
+  for (const c of Array.isArray(claimsRes.data) ? claimsRes.data : []) {  // baca tiap baris klaim
+    if (typeof c?.approval_request_id === 'string') claimByApproval.set(c.approval_request_id, c)  // simpan per id persetujuan
   }
 
   // Untuk tiap id, tentukan status. Urutan prioritas: tanpa klaim, lalu terkirim, lalu ditinggalkan atau ditutup, lalu hitung macet atau berjalan.
-  for (const id of ids) {
-    const claim = claimByApproval.get(id)
-    if (!claim) {
+  for (const id of ids) {  // tentukan status tiap id
+    const claim = claimByApproval.get(id)  // baris klaim id ini
+    if (!claim) {  // tanpa klaim:
       // Tanpa baris klaim, hanya penyelesaian oleh pengguna yang punya keadaan sendiri. Log success tetap dibaca layar
       // lewat daftar "terkirim", bukan lewat status klaim.
       // Operator ternary bersarang: log `success` tanpa baris klaim tidak membuat status (layar membacanya lewat daftar "terkirim"); selain itu `abandoned` atau `closed` bila ada, kalau tidak null.
-      const resolved = successIds.has(id) ? null : abandonedIds.has(id) ? 'abandoned' : closedIds.has(id) ? 'closed' : null
-      out[id] = { approvalId: id, state: resolved ?? 'none', channel: null, claimedAt: null, queueJobId: null, runId: null }
-      continue
-    }
+      const resolved = successIds.has(id) ? null : abandonedIds.has(id) ? 'abandoned' : closedIds.has(id) ? 'closed' : null  // success tanpa klaim: tidak ada status; ditinggalkan atau ditutup bila ada; selain itu tidak ada
+      out[id] = { approvalId: id, state: resolved ?? 'none', channel: null, claimedAt: null, queueJobId: null, runId: null }  // status 'none' (atau abandoned/closed), tanpa kanal dan tanpa id tugas
+      continue  // lanjut ke id berikutnya
+    }  // akhir cabang tanpa klaim
     // Kanal klaim: 'extension' hanya bila tercatat begitu; selain itu dianggap 'worker'.
-    const channel = claim.channel === 'extension' ? 'extension' : 'worker'
-    if (submittedIds.has(id)) {
-      out[id] = {
-        approvalId: id,
-        state: 'submitted',
-        channel,
-        claimedAt: claim.created_at ?? null,
-        queueJobId: claim.queue_job_id ?? null,
-        runId: claim.run_id ?? null,
+    const channel = claim.channel === 'extension' ? 'extension' : 'worker'  // 'extension' bila tercatat begitu; selain itu 'worker'
+    if (submittedIds.has(id)) {  // terkirim: status submitted
+      out[id] = {  // catat status terkirim
+        approvalId: id,  // id persetujuan
+        state: 'submitted',  // status 'submitted'
+        channel,  // kanal klaim
+        claimedAt: claim.created_at ?? null,  // waktu klaim
+        queueJobId: claim.queue_job_id ?? null,  // id tugas antrean
+        runId: claim.run_id ?? null,  // id run
       }
-      continue
-    }
+      continue  // id berikutnya
+    }  // akhir cabang terkirim
 
-    if (abandonedIds.has(id) || closedIds.has(id)) {
-      out[id] = {
-        approvalId: id,
-        state: abandonedIds.has(id) ? 'abandoned' : 'closed',
-        channel,
-        claimedAt: claim.created_at ?? null,
-        queueJobId: claim.queue_job_id ?? null,
-        runId: claim.run_id ?? null,
+    if (abandonedIds.has(id) || closedIds.has(id)) {  // ditinggalkan atau ditutup pengguna
+      out[id] = {  // catat status penyelesaian
+        approvalId: id,  // id persetujuan
+        state: abandonedIds.has(id) ? 'abandoned' : 'closed',  // 'abandoned' atau 'closed'
+        channel,  // kanal klaim
+        claimedAt: claim.created_at ?? null,  // waktu klaim
+        queueJobId: claim.queue_job_id ?? null,  // id tugas antrean
+        runId: claim.run_id ?? null,  // id run
       }
-      continue
-    }
+      continue  // id berikutnya
+    }  // akhir cabang diselesaikan pengguna
 
     // Waktu klaim dalam ms (0 bila tidak ada). Ekstensi dianggap macet bila waktunya tak terbaca atau sudah lewat `EXTENSION_CLAIM_STALE_MS` (2 menit). Worker dianggap macet bila tidak ada tugas antrean aktif. Macet hanya bila `evidenceUnknown` salah.
-    const claimedMs = claim.created_at ? new Date(claim.created_at).getTime() : 0
-    const staleExt = channel === 'extension' && (!Number.isFinite(claimedMs) || now.getTime() - claimedMs >= EXTENSION_CLAIM_STALE_MS)
-    const workerStillRunning = channel === 'worker' && activeQueueIds.has(id)
-    const isStuck = !evidenceUnknown && (channel === 'worker' ? !workerStillRunning : staleExt)
+    const claimedMs = claim.created_at ? new Date(claim.created_at).getTime() : 0  // waktu klaim dalam milidetik (0 bila tak ada)
+    const staleExt = channel === 'extension' && (!Number.isFinite(claimedMs) || now.getTime() - claimedMs >= EXTENSION_CLAIM_STALE_MS)  // klaim ekstensi macet bila waktunya tak terbaca atau umurnya >= 2 menit
+    const workerStillRunning = channel === 'worker' && activeQueueIds.has(id)  // klaim worker masih berjalan bila ada tugas antrean aktif
+    const isStuck = !evidenceUnknown && (channel === 'worker' ? !workerStillRunning : staleExt)  // macet bila bukti terbaca dan: worker tanpa tugas aktif, atau ekstensi basi
 
-    out[id] = {
-      approvalId: id,
-      state: isStuck ? 'locked_stuck' : 'in_progress',
-      channel,
-      claimedAt: claim.created_at ?? null,
-      queueJobId: claim.queue_job_id ?? null,
-      runId: claim.run_id ?? null,
-    }
+    out[id] = {  // catat status akhir
+      approvalId: id,  // id persetujuan
+      state: isStuck ? 'locked_stuck' : 'in_progress',  // 'locked_stuck' (macet) atau 'in_progress' (berjalan)
+      channel,  // kanal klaim
+      claimedAt: claim.created_at ?? null,  // waktu klaim
+      queueJobId: claim.queue_job_id ?? null,  // id tugas antrean
+      runId: claim.run_id ?? null,  // id run
+    }  // akhir pemeriksaan satu id
   }
 
-  return out
+  return out  // kembalikan peta status
 }
 
 /**
@@ -263,143 +263,143 @@ export async function getClaimStatuses(
  * Kalau diubah: melonggarkan syarat `locked_stuck` memungkinkan lamaran ganda; menghapus klaim lama membuka jalan pengiriman kedua.
  */
 export async function resolveLockedClaim(
-  db: GuardDb,
-  userId: string,
-  approvalId: string,
-  resolution: ClaimResolution,
-  now: Date = new Date()
-): Promise<{ ok: true; resolution: ClaimResolution; newApprovalId: string | null }> {
-  if (!UUID_RE.test(approvalId)) {
-    throw new ClaimRecoveryError(400, 'invalid_approval_id', 'ID persetujuan tidak valid')
+  db: GuardDb,  // klien database
+  userId: string,  // id pengguna pemilik
+  approvalId: string,  // id persetujuan yang dipulihkan
+  resolution: ClaimResolution,  // pilihan: 'mark_sent' atau 'create_fresh_approval'
+  now: Date = new Date()  // waktu patokan
+): Promise<{ ok: true; resolution: ClaimResolution; newApprovalId: string | null }> {  // hasil: sukses beserta id persetujuan baru (null untuk mark_sent)
+  if (!UUID_RE.test(approvalId)) {  // id bukan UUID
+    throw new ClaimRecoveryError(400, 'invalid_approval_id', 'ID persetujuan tidak valid')  // 400 id tidak valid
   }
-  if (resolution !== 'mark_sent' && resolution !== 'create_fresh_approval') {
-    throw new ClaimRecoveryError(400, 'invalid_resolution', 'Pilihan penyelesaian klaim tidak valid')
+  if (resolution !== 'mark_sent' && resolution !== 'create_fresh_approval') {  // pilihan di luar dua opsi sah
+    throw new ClaimRecoveryError(400, 'invalid_resolution', 'Pilihan penyelesaian klaim tidak valid')  // 400 pilihan tidak valid
   }
 
   // Query persetujuan: `.eq('user_id', userId)` memastikan hanya milik pengguna; `.maybeSingle()` = paling banyak satu baris tanpa galat bila kosong (data null).
   const { data: approval, error: appErr } = await db
-    .from('approval_requests')
-    .select('id, user_id, job_id, application_id, job_title, company, platform, cover_letter, answers, resume_url, status')
-    .eq('id', approvalId)
-    .eq('user_id', userId)
-    .maybeSingle()
+    .from('approval_requests')  // baca persetujuan: SELECT ... FROM approval_requests WHERE id = ? AND user_id = ? LIMIT 1
+    .select('id, user_id, job_id, application_id, job_title, company, platform, cover_letter, answers, resume_url, status')  // kolom yang diperlukan untuk menyalin persetujuan
+    .eq('id', approvalId)  // id persetujuan
+    .eq('user_id', userId)  // hanya milik pengguna ini (pagar antar-pengguna)
+    .maybeSingle()  // 0 atau 1 baris
 
-  if (appErr) throw new ClaimRecoveryError(500, 'approval_lookup_failed', 'Gagal membaca persetujuan')
-  if (!approval) throw new ClaimRecoveryError(404, 'approval_not_found', 'Persetujuan tidak ditemukan')
+  if (appErr) throw new ClaimRecoveryError(500, 'approval_lookup_failed', 'Gagal membaca persetujuan')  // galat database: 500
+  if (!approval) throw new ClaimRecoveryError(404, 'approval_not_found', 'Persetujuan tidak ditemukan')  // tidak ditemukan atau bukan milik pengguna: 404
 
   // Status dihitung ulang di server (bukan dipercaya dari klien); hanya `locked_stuck` yang boleh dipulihkan.
   // Status klaim dihitung ulang di sini (bukan dipercaya dari klien): hanya `locked_stuck` yang boleh dipulihkan.
-  const statuses = await getClaimStatuses(db, userId, [approvalId], now)
-  const claim = statuses[approvalId]
-  if (!claim) throw new ClaimRecoveryError(503, 'claim_unavailable', 'Tabel klaim persetujuan belum tersedia')
-  if (claim.state !== 'locked_stuck') {
+  const statuses = await getClaimStatuses(db, userId, [approvalId], now)  // hitung ulang status klaim di server
+  const claim = statuses[approvalId]  // status persetujuan ini
+  if (!claim) throw new ClaimRecoveryError(503, 'claim_unavailable', 'Tabel klaim persetujuan belum tersedia')  // tabel klaim tak tersedia: 503
+  if (claim.state !== 'locked_stuck') {  // hanya klaim 'locked_stuck' yang boleh dipulihkan
     // Pesan 409 sesuai keadaan: `in_progress` (masih berjalan atau belum pasti), `submitted` (sudah ada catatan terkirim), `abandoned` atau `closed` (sudah diselesaikan), selain itu (`none`) klaim tidak ditemukan.
-    switch (claim.state) {
-      case 'in_progress':
-        throw new ClaimRecoveryError(409, 'claim_in_progress', 'Pengiriman untuk persetujuan ini masih berjalan atau statusnya belum bisa dipastikan. Coba lagi nanti.')
-      case 'submitted':
-        throw new ClaimRecoveryError(409, 'already_logged', 'Persetujuan ini sudah memiliki catatan pengiriman.')
-      case 'abandoned':
-      case 'closed':
-        throw new ClaimRecoveryError(409, 'already_resolved', 'Klaim ini sudah ditinggalkan atau ditutup, jadi tidak perlu dipulihkan lagi.')
-      default:
-        throw new ClaimRecoveryError(409, 'claim_not_found', 'Persetujuan ini tidak sedang terkunci oleh klaim aktif')
-    }
-  }
+    switch (claim.state) {  // pilih pesan 409 sesuai status
+      case 'in_progress':  // masih berjalan atau belum pasti
+        throw new ClaimRecoveryError(409, 'claim_in_progress', 'Pengiriman untuk persetujuan ini masih berjalan atau statusnya belum bisa dipastikan. Coba lagi nanti.')  // 409 klaim masih berjalan
+      case 'submitted':  // sudah ada catatan terkirim
+        throw new ClaimRecoveryError(409, 'already_logged', 'Persetujuan ini sudah memiliki catatan pengiriman.')  // 409 sudah tercatat
+      case 'abandoned':  // sudah ditinggalkan
+      case 'closed':  // atau sudah ditutup
+        throw new ClaimRecoveryError(409, 'already_resolved', 'Klaim ini sudah ditinggalkan atau ditutup, jadi tidak perlu dipulihkan lagi.')  // 409 sudah diselesaikan
+      default:  // status lain (tidak ada klaim)
+        throw new ClaimRecoveryError(409, 'claim_not_found', 'Persetujuan ini tidak sedang terkunci oleh klaim aktif')  // 409 klaim tidak ditemukan
+    }  // akhir switch
+  }  // akhir pemeriksaan status
 
   // Cabang pertama: pengguna menyatakan lamaran sudah terkirim. Log `success` ini dihitung terkirim oleh penjaga lamaran ganda. `manual: true` dan `confirmed_by` menandai bahwa ini pernyataan pengguna, bukan konfirmasi sistem.
-  if (resolution === 'mark_sent') {
-    const { error: logErr } = await db.from('application_logs').insert({
-      user_id: userId,
-      job_id: approval.job_id,
-      job_title: approval.job_title ?? null,
-      company: approval.company ?? null,
-      action: 'apply',
-      platform: String(approval.platform ?? 'web'),
-      status: 'success',
-      details: {
-        approval_request_id: approvalId,
-        channel: 'manual_recovery',
-        recovered_from_claim: true,
-        previous_channel: claim.channel,
+  if (resolution === 'mark_sent') {  // cabang 'mark_sent': pengguna menyatakan sudah terkirim
+    const { error: logErr } = await db.from('application_logs').insert({  // INSERT INTO application_logs (...) VALUES (...) status 'success'
+      user_id: userId,  // pemilik log
+      job_id: approval.job_id,  // id lowongan
+      job_title: approval.job_title ?? null,  // judul lowongan
+      company: approval.company ?? null,  // perusahaan
+      action: 'apply',  // aksi apply
+      platform: String(approval.platform ?? 'web'),  // platform (bawaan 'web')
+      status: 'success',  // status success
+      details: {  // rincian log
+        approval_request_id: approvalId,  // id persetujuan
+        channel: 'manual_recovery',  // kanal pemulihan manual
+        recovered_from_claim: true,  // penanda dipulihkan dari klaim
+        previous_channel: claim.channel,  // kanal klaim sebelumnya
         // Atas pernyataan pengguna sesudah memeriksa email atau portal, bukan konfirmasi sistem (data skripsi tetap jujur).
         manual: true,
-        confirmed_by: CONFIRMED_BY_USER,
-        confirmed_from: 'locked_claim',
-      },
-    })
-    if (logErr) throw new ClaimRecoveryError(500, 'log_insert_failed', 'Gagal menyimpan catatan terkirim manual')
+        confirmed_by: CONFIRMED_BY_USER,  // konfirmasi dari pengguna
+        confirmed_from: 'locked_claim',  // asal konfirmasi: klaim terkunci
+      },  // akhir rincian
+    })  // akhir insert log
+    if (logErr) throw new ClaimRecoveryError(500, 'log_insert_failed', 'Gagal menyimpan catatan terkirim manual')  // gagal menulis log: 500
 
     // `now.getTime() + 4 * 86400 * 1000`: 4 hari dalam milidetik (86.400 detik per hari). Hasil update `ai_applications` pada baris ini tidak diperiksa galatnya; kegagalannya tidak menggagalkan pemulihan.
-    if (approval.application_id) {
-      await db
-        .from('ai_applications')
-        .update({
-          status: 'submitted',
-          submitted_at: now.toISOString(),
-          follow_up_scheduled: new Date(now.getTime() + 4 * 86400 * 1000).toISOString(),
-        })
-        .eq('id', approval.application_id)
-        .eq('user_id', userId)
+    if (approval.application_id) {  // bila ada lamaran AI terkait
+      await db  // UPDATE ai_applications SET ...
+        .from('ai_applications')  // tabel lamaran AI
+        .update({  // ubah kolom berikut:
+          status: 'submitted',  // status terkirim
+          submitted_at: now.toISOString(),  // waktu kirim sekarang
+          follow_up_scheduled: new Date(now.getTime() + 4 * 86400 * 1000).toISOString(),  // jadwal tindak lanjut 4 hari lagi (4 x 86400 detik x 1000)
+        })  // akhir objek update
+        .eq('id', approval.application_id)  // untuk lamaran ini
+        .eq('user_id', userId)  // milik pengguna ini
     }
-    return { ok: true, resolution, newApprovalId: null }
-  }
+    return { ok: true, resolution, newApprovalId: null }  // sukses tanpa persetujuan baru
+  }  // akhir cabang mark_sent
 
   // Cabang kedua. Urutan sengaja: buat persetujuan baru dulu, baru tulis log pelepasan. Bila log gagal, klaim lama tetap `locked_stuck` dan banner tetap tampil.
   // `create_fresh_approval`: KLAIM LAMA TIDAK PERNAH DIHAPUS. Dibuat dulu permintaan persetujuan baru berstatus `pending`
   // (id turunan dari id lama: permintaan paralel kedua bentrok di kunci utama dan dijawab 409), baru log abandonment
   // eksplisit ditulis. Bila log gagal, klaim tetap `locked_stuck` (banner tetap ada) dan klik ulang dijawab 409.
   // `freshApprovalId` menurunkan id baru secara deterministik dari id lama, sehingga permintaan paralel kedua bentrok di kunci utama.
-  const newId = freshApprovalId(approvalId)
-  const { data: insertedRows, error: insErr } = await db
-    .from('approval_requests')
-    .insert({
-      id: newId,
-      user_id: userId,
-      job_id: approval.job_id,
-      application_id: approval.application_id ?? null,
-      job_title: approval.job_title,
-      company: approval.company,
-      platform: approval.platform,
-      cover_letter: approval.cover_letter ?? null,
-      answers: Array.isArray(approval.answers) ? approval.answers : [],
-      resume_url: approval.resume_url ?? null,
-      status: 'pending',
-      expires_at: new Date(now.getTime() + APPROVAL_TTL_MS).toISOString(),
-    })
-    .select('id')
+  const newId = freshApprovalId(approvalId)  // id persetujuan baru turunan dari id lama
+  const { data: insertedRows, error: insErr } = await db  // INSERT INTO approval_requests (...) VALUES (...) RETURNING id
+    .from('approval_requests')  // tabel persetujuan
+    .insert({  // sisipkan baris baru
+      id: newId,  // id baru
+      user_id: userId,  // pemilik
+      job_id: approval.job_id,  // id lowongan
+      application_id: approval.application_id ?? null,  // id lamaran AI (bila ada)
+      job_title: approval.job_title,  // judul lowongan
+      company: approval.company,  // perusahaan
+      platform: approval.platform,  // platform
+      cover_letter: approval.cover_letter ?? null,  // salin surat lamaran
+      answers: Array.isArray(approval.answers) ? approval.answers : [],  // salin jawaban (larik)
+      resume_url: approval.resume_url ?? null,  // salin URL CV
+      status: 'pending',  // status awal 'pending'
+      expires_at: new Date(now.getTime() + APPROVAL_TTL_MS).toISOString(),  // kedaluwarsa 24 jam dari sekarang
+    })  // akhir objek insert
+    .select('id')  // minta kembali id baris yang dibuat
 
   // Kode Postgres `23505` = pelanggaran kunci unik: persetujuan baru untuk klaim ini sudah dibuat oleh permintaan lain, dijawab 409.
-  if (insErr) {
-    if (insErr.code === '23505') {
-      throw new ClaimRecoveryError(409, 'already_resolved', 'Persetujuan baru untuk klaim ini sudah dibuat.')
-    }
-    throw new ClaimRecoveryError(500, 'fresh_approval_failed', 'Gagal membuat permintaan persetujuan baru')
-  }
+  if (insErr) {  // gagal membuat persetujuan baru
+    if (insErr.code === '23505') {  // kode 23505 = pelanggaran kunci unik (sudah dibuat permintaan lain)
+      throw new ClaimRecoveryError(409, 'already_resolved', 'Persetujuan baru untuk klaim ini sudah dibuat.')  // 409 sudah diselesaikan
+    }  // akhir cek duplikat
+    throw new ClaimRecoveryError(500, 'fresh_approval_failed', 'Gagal membuat permintaan persetujuan baru')  // galat lain: 500
+  }  // akhir penanganan galat
   // Hasil `.select('id')` berupa larik; ambil elemen pertama (atau nilainya langsung bila bukan larik).
-  const created = Array.isArray(insertedRows) ? insertedRows[0] : insertedRows
+  const created = Array.isArray(insertedRows) ? insertedRows[0] : insertedRows  // baris yang dibuat (elemen pertama bila larik)
 
   // Log eksplisit pelepasan klaim: status `incomplete`, alasan `abandoned_locked_claim`, menyimpan kanal, tugas antrean, run, dan id persetujuan pengganti. Log ini yang membuat klaim lama dihitung `abandoned` pada pembacaan berikutnya.
   const { error: abandonErr } = await db.from('application_logs').insert({
-    user_id: userId,
-    job_id: approval.job_id,
-    job_title: approval.job_title ?? null,
-    company: approval.company ?? null,
-    action: 'apply',
-    platform: String(approval.platform ?? 'web'),
-    status: 'incomplete',
-    details: {
-      approval_request_id: approvalId,
-      reason: ABANDONED_REASON,
-      previous_channel: claim.channel,
-      queue_job_id: claim.queueJobId ?? null,
-      run_id: claim.runId ?? null,
-      fresh_approval_id: String(created?.id ?? newId),
-    },
-  })
-  if (abandonErr) {
-    throw new ClaimRecoveryError(500, 'log_insert_failed', 'Persetujuan baru dibuat, tetapi catatan pelepasan klaim gagal disimpan')
-  }
+    user_id: userId,  // pemilik log
+    job_id: approval.job_id,  // id lowongan
+    job_title: approval.job_title ?? null,  // judul lowongan
+    company: approval.company ?? null,  // perusahaan
+    action: 'apply',  // aksi apply
+    platform: String(approval.platform ?? 'web'),  // platform (bawaan 'web')
+    status: 'incomplete',  // status 'incomplete' (belum selesai)
+    details: {  // rincian log
+      approval_request_id: approvalId,  // id persetujuan lama
+      reason: ABANDONED_REASON,  // alasan: klaim terkunci ditinggalkan
+      previous_channel: claim.channel,  // kanal klaim sebelumnya
+      queue_job_id: claim.queueJobId ?? null,  // id tugas antrean lama
+      run_id: claim.runId ?? null,  // id run lama
+      fresh_approval_id: String(created?.id ?? newId),  // id persetujuan pengganti
+    },  // akhir rincian
+  })  // akhir insert log
+  if (abandonErr) {  // gagal menulis log pelepasan
+    throw new ClaimRecoveryError(500, 'log_insert_failed', 'Persetujuan baru dibuat, tetapi catatan pelepasan klaim gagal disimpan')  // 500 (persetujuan baru sudah dibuat tetapi log gagal)
+  }  // akhir penanganan galat log
 
-  return { ok: true, resolution, newApprovalId: String(created?.id ?? newId) }
+  return { ok: true, resolution, newApprovalId: String(created?.id ?? newId) }  // sukses: kembalikan id persetujuan baru
 }

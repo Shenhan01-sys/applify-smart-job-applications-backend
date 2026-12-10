@@ -53,7 +53,7 @@ export const EXTENSION_PRESENCE_MISSING_COLUMN_BACKOFF_MS = 10 * 60_000
 
 // Antarmuka database yang disyaratkan: cukup punya `.from(tabel)`. Sengaja sempit agar mudah ditiru di tes.
 export interface PresenceDb {
-  from(table: string): any
+  from(table: string): any  // query tabel
 }
 
 // Peta di memori: `userId -> waktu percobaan tulis terakhir (ms)`. `Map` = kamus kunci-nilai. Hilang saat proses restart (tidak masalah).
@@ -64,14 +64,14 @@ const MAX_TRACKED_USERS = 5000
 // isMissingColumn: true bila galat database menandakan kolom `extension_last_seen_at` tidak ada. Kode `42703` = Postgres "undefined_column"; `PGRST204` = PostgREST "kolom tidak ditemukan di schema cache";
 // atau teks pesan galat menyebut nama kolom (`new RegExp(nama, 'i')`: regex dibuat dari nama kolom, tidak peduli huruf besar/kecil). `String(err.message ?? '')` mencegah galat bila pesan kosong.
 function isMissingColumn(err: any): boolean {
-  if (!err) return false
-  return err.code === '42703' || err.code === 'PGRST204' || new RegExp(EXTENSION_LAST_SEEN_COLUMN, 'i').test(String(err.message ?? ''))
+  if (!err) return false  // tanpa galat: false
+  return err.code === '42703' || err.code === 'PGRST204' || new RegExp(EXTENSION_LAST_SEEN_COLUMN, 'i').test(String(err.message ?? ''))  // kode Postgres 42703, PostgREST PGRST204, atau pesan menyebut nama kolom
 }
 
 // resetExtensionPresenceThrottle: mengosongkan peta `lastAttempt`. Hanya dipakai tes agar tiap tes mulai bersih.
 /** Hanya untuk tes: kosongkan batas frekuensi. */
 export function resetExtensionPresenceThrottle(): void {
-  lastAttempt.clear()
+  lastAttempt.clear()  // kosongkan peta
 }
 
 /**
@@ -95,40 +95,41 @@ export function resetExtensionPresenceThrottle(): void {
  * Tidak pernah melempar: kegagalan hanya menjadi peringatan atau diam (kolom belum ada).
  */
 export async function recordExtensionSeen(db: PresenceDb, userId: string, now: Date = new Date()): Promise<boolean> {
-  try {
-    const nowMs = now.getTime()
-    const prev = lastAttempt.get(userId)
-    if (prev !== undefined && nowMs - prev < EXTENSION_PRESENCE_MIN_WRITE_MS) return false
-    if (lastAttempt.size >= MAX_TRACKED_USERS) {
-      for (const [id, at] of lastAttempt) if (nowMs - at >= EXTENSION_PRESENCE_MIN_WRITE_MS) lastAttempt.delete(id)
+  try {  // galat apa pun ditelan: kehadiran tidak boleh menggagalkan permintaan
+    const nowMs = now.getTime()  // waktu sekarang (ms)
+    const prev = lastAttempt.get(userId)  // percobaan tulis terakhir pengguna ini
+    if (prev !== undefined && nowMs - prev < EXTENSION_PRESENCE_MIN_WRITE_MS) return false  // belum 30 detik: lewati penulisan
+    if (lastAttempt.size >= MAX_TRACKED_USERS) {  // peta terlalu besar
+      for (const [id, at] of lastAttempt) if (nowMs - at >= EXTENSION_PRESENCE_MIN_WRITE_MS) lastAttempt.delete(id)  // buang entri yang sudah lewat jeda
     }
-    lastAttempt.set(userId, nowMs)
-    const iso = now.toISOString()
+    lastAttempt.set(userId, nowMs)  // catat percobaan ini sebelum menulis
+    const iso = now.toISOString()  // waktu sekarang (ISO)
 
     // `.select('id')` sesudah `.update(...)` meminta baris yang diubah dikembalikan; panjang `data` dipakai untuk mengetahui apakah ada baris yang cocok. Kunci objek `[EXTENSION_LAST_SEEN_COLUMN]: iso` memakai nama kolom dari konstanta (computed property name).
+    // Padanan SQL: `UPDATE user_automation_settings SET extension_last_seen_at = ? WHERE user_id = ? RETURNING id`.
     const upd = await db.from(SETTINGS_TABLE).update({ [EXTENSION_LAST_SEEN_COLUMN]: iso }).eq('user_id', userId).select('id')
-    if (upd?.error) {
-      if (isMissingColumn(upd.error)) {
+    if (upd?.error) {  // ada galat
+      if (isMissingColumn(upd.error)) {  // kolom belum ada
         // Penjelasan perhitungan: `nowMs + BACKOFF - MIN_WRITE` dicatat sebagai "percobaan terakhir". Cek throttle berikutnya `now - prev < MIN_WRITE` baru salah setelah `now > nowMs + BACKOFF`, yaitu 10 menit.
         // Tahan percobaan berikutnya lebih lama: tanggal tulis ditaruh di masa depan sehingga jeda efektifnya BACKOFF.
         lastAttempt.set(userId, nowMs + EXTENSION_PRESENCE_MISSING_COLUMN_BACKOFF_MS - EXTENSION_PRESENCE_MIN_WRITE_MS)
-        return false
+        return false  // tidak menulis
       }
-      console.warn(`[extension-presence] update gagal: ${upd.error.message}`)
-      return false
+      console.warn(`[extension-presence] update gagal: ${upd.error.message}`)  // catat peringatan (tanpa data rahasia)
+      return false  // tidak menulis
     }
-    if (Array.isArray(upd?.data) && upd.data.length > 0) return true
+    if (Array.isArray(upd?.data) && upd.data.length > 0) return true  // ada baris yang diubah: berhasil
 
     // Padanan SQL: `INSERT INTO user_automation_settings (user_id, extension_last_seen_at) VALUES (?, ?) RETURNING id`.
     // Pengguna belum punya baris pengaturan otomasi: dibuat dengan default tabel (pola yang sama dengan saveExtensionAutoUse).
     const ins = await db.from(SETTINGS_TABLE).insert({ user_id: userId, [EXTENSION_LAST_SEEN_COLUMN]: iso }).select('id')
-    if (ins?.error) {
-      if (!isMissingColumn(ins.error) && ins.error.code !== '23505') console.warn(`[extension-presence] insert gagal: ${ins.error.message}`)
-      return false
+    if (ins?.error) {  // INSERT gagal
+      if (!isMissingColumn(ins.error) && ins.error.code !== '23505') console.warn(`[extension-presence] insert gagal: ${ins.error.message}`)  // catat, kecuali kolom belum ada atau bentrok balapan (kode 23505)
+      return false  // tidak menulis
     }
-    return true
-  } catch (err: any) {
-    console.warn(`[extension-presence] dilewati: ${String(err?.message ?? err)}`)
-    return false
+    return true  // berhasil
+  } catch (err: any) {  // galat tak terduga
+    console.warn(`[extension-presence] dilewati: ${String(err?.message ?? err)}`)  // catat peringatan
+    return false  // tidak menulis
   }
 }

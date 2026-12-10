@@ -52,8 +52,8 @@ import type { FastifyInstance } from 'fastify'
  * Permintaan dengan `Transfer-Encoding: chunked` tidak membawa `content-length`, jadi tidak dianggap kosong oleh fungsi ini.
  */
 export function isEmptyJsonRequest(headers: Record<string, string | string[] | undefined>): boolean {
-  const type = String(headers['content-type'] ?? '').toLowerCase()
-  return type.startsWith('application/json') && headers['content-length'] === '0'
+  const type = String(headers['content-type'] ?? '').toLowerCase()  // tipe konten dalam huruf kecil
+  return type.startsWith('application/json') && headers['content-length'] === '0'  // tipe JSON dan panjang isi tepat 0
 }
 
 /**
@@ -70,7 +70,7 @@ export function isEmptyJsonRequest(headers: Record<string, string | string[] | u
  * Kalau diubah: memindahkan hook ke fase lain (misalnya `preHandler`) terlalu terlambat, karena penolakan 400 terjadi saat badan diurai, sebelum `preHandler`.
  */
 export function installEmptyJsonBodyGuard(app: FastifyInstance): void {
-  app.addHook('onRequest', async (request) => {
+  app.addHook('onRequest', async (request) => {  // pasang hook `onRequest` yang mengubah header permintaan
     // Hook berjalan di awal siklus (`onRequest`), sebelum badan diurai. Menghapus header membuat Fastify melewati pengurai JSON untuk permintaan ini.
     if (isEmptyJsonRequest(request.headers)) delete request.headers['content-type']
   })

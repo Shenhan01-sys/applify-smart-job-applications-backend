@@ -113,7 +113,7 @@ import { APPLICATION_STATUSES, notifyApplicationStatus, type ApplicationStatus }
 // Dua objek layanan notifikasi (instance tunggal/singleton) yang diteruskan ke `notifyApplicationStatus` saat lamaran
 // dilaporkan terkirim. Pengirimannya ke WhatsApp/email/Telegram/notifikasi aplikasi dikerjakan di dalam layanan itu.
 import { notificationDispatcher } from './notification-dispatcher.service.js'
-import { notificationsService } from './notifications.service.js'
+import { notificationsService } from './notifications.service.js'  // layanan notifikasi (singleton)
 // Dari after-reply.ts: `runDetached` (menjalankan tugas terlepas dari alur pemanggil, dipakai sebagai nilai bawaan) dan
 // `AfterReply` (tipe fungsi pendaftar tugas "sesudah balasan HTTP terkirim").
 import { runDetached, type AfterReply } from './after-reply.js'
@@ -204,14 +204,14 @@ const MAX_REMAINING_REQUIRED = 20
  * - `cancelled`: pengguna membatalkan.
  */
 export type ExtensionRunOutcome =
-  | 'ready'
-  | 'incomplete'
-  | 'awaiting_login'
-  | 'submitted'
-  | 'submit_unverified'
-  | 'not_submitted'
-  | 'validation_error'
-  | 'cancelled'
+  | 'ready'  // formulir terisi, belum dikirim
+  | 'incomplete'  // belum lengkap
+  | 'awaiting_login'  // halaman login, menunggu pengguna
+  | 'submitted'  // terkirim dan terverifikasi
+  | 'submit_unverified'  // terkirim tetapi tidak terverifikasi
+  | 'not_submitted'  // tombol kirim tidak ditekan
+  | 'validation_error'  // ada galat validasi di formulir
+  | 'cancelled'  // dibatalkan
 
 /**
  * `ReadonlySet<...>` = himpunan yang tidak bisa diubah setelah dibuat (hanya baca). `new Set<ExtensionRunOutcome>([...])` membuat
@@ -231,24 +231,24 @@ export const SENT_OUTCOMES: ReadonlySet<ExtensionRunOutcome> = new Set<Extension
  * memakainya saat tombol Submit tidak ditemukan sesudah otorisasi (tidak ada yang diklik).
  */
 export const RELEASE_OUTCOMES: ReadonlySet<ExtensionRunOutcome> = new Set<ExtensionRunOutcome>([
-  'incomplete',
-  'not_submitted',
-  'validation_error',
-  'cancelled',
+  'incomplete',  // belum lengkap
+  'not_submitted',  // tidak dikirim
+  'validation_error',  // galat validasi
+  'cancelled',  // dibatalkan
 ])
 /**
  * Daftar hasil yang diterima dari klien. Bertipe `ReadonlySet<string>` (bukan `ReadonlySet<ExtensionRunOutcome>`) supaya `.has()`
  * boleh dipanggil dengan teks bebas dari JSON; nilai di luar daftar ditolak 400 `invalid_outcome`. Isinya harus sama dengan `ExtensionRunOutcome`.
  */
 const VALID_OUTCOMES: ReadonlySet<string> = new Set<ExtensionRunOutcome>([
-  'ready',
-  'incomplete',
-  'awaiting_login',
-  'submitted',
-  'submit_unverified',
-  'not_submitted',
-  'validation_error',
-  'cancelled',
+  'ready',  // siap
+  'incomplete',  // belum lengkap
+  'awaiting_login',  // menunggu login
+  'submitted',  // terkirim
+  'submit_unverified',  // terkirim tetapi tidak terverifikasi
+  'not_submitted',  // tidak dikirim
+  'validation_error',  // galat validasi
+  'cancelled',  // dibatalkan
 ])
 
 /**
@@ -261,12 +261,12 @@ const VALID_OUTCOMES: ReadonlySet<string> = new Set<ExtensionRunOutcome>([
  * boleh diganti sembarangan karena ekstensi dan frontend membacanya.
  */
 export class ExtensionRunnerError extends Error {
-  constructor(
-    readonly statusCode: number,
-    readonly code: string,
-    message: string
+  constructor(  // konstruktor menerima status, kode, dan pesan
+    readonly statusCode: number,  // kode status HTTP
+    readonly code: string,  // kode galat mesin
+    message: string  // pesan galat
   ) {
-    super(message)
+    super(message)  // teruskan pesan ke kelas induk `Error`
   }
 }
 
@@ -275,24 +275,24 @@ export class ExtensionRunnerError extends Error {
  * (gabungan data `approval_requests` dan `jobs` hasil klasifikasi kanal).
  */
 export interface ExtensionApprovalSummary {
-  approvalId: string
-  jobId: string
-  applicationId: string | null
-  title: string
-  company: string
-  platform: string
-  applyUrl: string | null
-  channel: string
+  approvalId: string  // id persetujuan
+  jobId: string  // id lowongan
+  applicationId: string | null  // id lamaran (null bila tidak terkait)
+  title: string  // judul lowongan
+  company: string  // perusahaan
+  platform: string  // platform
+  applyUrl: string | null  // alamat formulir lamaran
+  channel: string  // jalur pengiriman
   // `manualOnly` (LinkedIn) selalu false pada daftar ini karena yang manual disaring keluar; `extensionSupported` dan `reason`
   // berasal dari `classifyJobChannel` (apakah portal itu didukung ekstensi dan alasan klasifikasinya).
   manualOnly: boolean
-  extensionSupported: boolean
-  reason: string
-  coverLetter: string | null
-  expiresAt: string
+  extensionSupported: boolean  // portal didukung ekstensi
+  reason: string  // alasan klasifikasi
+  coverLetter: string | null  // surat lamaran
+  expiresAt: string  // waktu kedaluwarsa
   // Diisi hanya bila persetujuan ini sudah punya tugas `extension_apply` aktif (pending/processing). Tanda tanya (`?`) = properti boleh tidak ada.
   queueJobId?: string | null
-  queueStatus?: string | null
+  queueStatus?: string | null  // status tugas
 }
 
 /**
@@ -316,11 +316,11 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  */
 /** `runId` kiriman klien: kosong = server membuatkan; bentuk tidak sah = 400 (dipakai di path penyimpanan). */
 function parseRunId(raw: unknown): string | null {
-  if (raw == null || raw === '') return null
-  if (typeof raw !== 'string' || !RUN_ID_RE.test(raw)) {
-    throw new ExtensionRunnerError(400, 'invalid_run_id', 'runId harus 8-100 karakter huruf, angka, garis bawah, atau tanda hubung')
+  if (raw == null || raw === '') return null  // tidak ada runId: null
+  if (typeof raw !== 'string' || !RUN_ID_RE.test(raw)) {  // bukan string atau bentuk tidak sah
+    throw new ExtensionRunnerError(400, 'invalid_run_id', 'runId harus 8-100 karakter huruf, angka, garis bawah, atau tanda hubung')  // 400: runId tidak valid
   }
-  return raw
+  return raw  // runId sah
 }
 
 /**
@@ -328,8 +328,8 @@ function parseRunId(raw: unknown): string | null {
  * Dengan begitu pemanggil memeriksa `'code' in hasil` lalu TypeScript tahu cabang mana yang sedang dipegang.
  */
 type ApprovalLookup =
-  | { ok: true; row: Record<string, any> }
-  | { ok: false; statusCode: number; code: string; error: string }
+  | { ok: true; row: Record<string, any> }  // ditemukan: baris persetujuan
+  | { ok: false; statusCode: number; code: string; error: string }  // gagal: status HTTP, kode mesin, dan pesan
 
 /**
  * Mengambil satu persetujuan milik pengguna dari tabel `approval_requests`.
@@ -345,24 +345,26 @@ type ApprovalLookup =
  * Kalau diubah: menghapus `.eq('user_id', userId)` adalah celah keamanan serius (IDOR).
  */
 async function loadApprovalRow(db: GuardDb, userId: string, approvalId: string): Promise<ApprovalLookup> {
-  if (!isUuid(approvalId)) {
-    return { ok: false, statusCode: 400, code: 'invalid_approval_id', error: 'approvalId tidak valid' }
+  if (!isUuid(approvalId)) {  // id persetujuan bukan UUID
+    return { ok: false, statusCode: 400, code: 'invalid_approval_id', error: 'approvalId tidak valid' }  // 400
   }
   // `.maybeSingle()` di akhir = harapkan 0 atau 1 baris: hasil null (bukan galat) bila tidak ada.
+  // Padanan SQL: `SELECT id, user_id, job_id, application_id, status, expires_at, created_at, cover_letter, resume_url,
+  // job_title, company, answers FROM approval_requests WHERE id = ? AND user_id = ? LIMIT 1`.
   const { data: row, error } = await db
-    .from('approval_requests')
-    .select('id, user_id, job_id, application_id, status, expires_at, created_at, cover_letter, resume_url, job_title, company, answers')
-    .eq('id', approvalId)
-    .eq('user_id', userId)
-    .maybeSingle()
+    .from('approval_requests')  // tabel persetujuan
+    .select('id, user_id, job_id, application_id, status, expires_at, created_at, cover_letter, resume_url, job_title, company, answers')  // kolom yang dibutuhkan
+    .eq('id', approvalId)  // persetujuan ini
+    .eq('user_id', userId)  // milik pengguna ini
+    .maybeSingle()  // satu baris atau null
 
-  if (error) {
-    return { ok: false, statusCode: 500, code: 'approval_lookup_failed', error: 'Gagal memeriksa persetujuan' }
+  if (error) {  // galat database
+    return { ok: false, statusCode: 500, code: 'approval_lookup_failed', error: 'Gagal memeriksa persetujuan' }  // 500
   }
-  if (!row) {
-    return { ok: false, statusCode: 404, code: 'approval_not_found', error: 'Persetujuan tidak ditemukan' }
+  if (!row) {  // tidak ditemukan
+    return { ok: false, statusCode: 404, code: 'approval_not_found', error: 'Persetujuan tidak ditemukan' }  // 404
   }
-  return { ok: true, row }
+  return { ok: true, row }  // ditemukan
 }
 
 /**
@@ -370,8 +372,8 @@ async function loadApprovalRow(db: GuardDb, userId: string, approvalId: string):
  * masuk) dan `notApproved` (status persetujuan bukan `approved` lagi). Tidak menolak laporan; hanya dicatat di `details`.
  */
 export interface LateFlags {
-  expired: boolean
-  notApproved: boolean
+  expired: boolean  // masa berlaku sudah lewat
+  notApproved: boolean  // status bukan approved
 }
 
 /**
@@ -396,83 +398,85 @@ export interface LateFlags {
  * menolak laporan, hanya dikembalikan sebagai `late`.
  */
 export async function verifyExtensionApproval(
-  db: GuardDb,
-  args: { userId: string; approvalId: string; jobId?: string | null; now?: Date; afterSend?: boolean }
+  db: GuardDb,  // klien database
+  args: { userId: string; approvalId: string; jobId?: string | null; now?: Date; afterSend?: boolean }  // pengguna, persetujuan, lowongan, jam, dan penanda sesudah kirim
 ): Promise<
-  | { ok: true; row: Record<string, any>; late: LateFlags }
-  | { ok: false; statusCode: number; code: string; error: string }
-> {
-  const { userId, approvalId, jobId } = args
+  | { ok: true; row: Record<string, any>; late: LateFlags }  // sah: baris dan penanda terlambat
+  | { ok: false; statusCode: number; code: string; error: string }  // gagal: kode HTTP dan galat
+> {  // hasil verifikasi
+  const { userId, approvalId, jobId } = args  // pecah argumen
   // `args.now ?? new Date()`: pakai jam yang diberikan pemanggil (agar tes bisa memalsukan waktu), kalau tidak ada pakai jam sekarang.
   const now = args.now ?? new Date()
 
-  const found = await loadApprovalRow(db, userId, approvalId)
+  const found = await loadApprovalRow(db, userId, approvalId)  // baca persetujuan milik pengguna
   // Operator `in` memeriksa apakah objek punya properti `code` (hanya bentuk galat yang punya). Sekaligus menyempitkan tipe
   // TypeScript. Bentuk galat itu sama dengan tipe kembalian fungsi ini, jadi boleh langsung di-`return`.
   if ('code' in found) return found
-  const row = found.row
+  const row = found.row  // ambil baris
 
-  const late: LateFlags = { expired: false, notApproved: false }
-  if (row.status !== 'approved') {
-    if (!args.afterSend) {
-      return { ok: false, statusCode: 409, code: 'approval_not_approved', error: 'Persetujuan belum disetujui' }
+  const late: LateFlags = { expired: false, notApproved: false }  // penanda terlambat
+  if (row.status !== 'approved') {  // status bukan approved
+    if (!args.afterSend) {  // sebelum kirim: tolak
+      return { ok: false, statusCode: 409, code: 'approval_not_approved', error: 'Persetujuan belum disetujui' }  // 409
     }
-    late.notApproved = true
+    late.notApproved = true  // sesudah kirim: catat terlambat
   }
 
   // `new Date(teks).getTime()` = milidetik sejak 1970. Bila `expires_at` kosong hasilnya NaN. Kondisi di bawah menolak NaN
   // (`!Number.isFinite`) maupun waktu yang sudah lewat (`<= now`): tanggal tidak terbaca dianggap kedaluwarsa (gagal tertutup).
   const expiresMs = row.expires_at ? new Date(row.expires_at).getTime() : NaN
-  if (!Number.isFinite(expiresMs) || expiresMs <= now.getTime()) {
-    if (!args.afterSend) {
-      return { ok: false, statusCode: 410, code: 'approval_expired', error: 'Persetujuan sudah kedaluwarsa' }
+  if (!Number.isFinite(expiresMs) || expiresMs <= now.getTime()) {  // tanggal tidak terbaca atau sudah lewat
+    if (!args.afterSend) {  // sebelum kirim: tolak
+      return { ok: false, statusCode: 410, code: 'approval_expired', error: 'Persetujuan sudah kedaluwarsa' }  // 410
     }
-    late.expired = true
+    late.expired = true  // sesudah kirim: catat terlambat
   }
 
-  if (jobId && row.job_id !== jobId) {
-    return { ok: false, statusCode: 409, code: 'approval_job_mismatch', error: 'Persetujuan ini untuk lowongan lain' }
+  if (jobId && row.job_id !== jobId) {  // lowongan tidak sama dengan persetujuan
+    return { ok: false, statusCode: 409, code: 'approval_job_mismatch', error: 'Persetujuan ini untuk lowongan lain' }  // 409
   }
 
   // Apakah persetujuan ini pernah dipakai mengirim? Padanan SQL: SELECT id FROM application_logs WHERE user_id = :u
   // AND status IN ('success','submit_unverified') AND details @> '{"approval_request_id": ":approvalId"}' LIMIT 1.
   // `.contains('details', {...})` = operator JSONB `@>` ("berisi"): kolom JSON `details` memuat pasangan kunci-nilai itu.
   const { data: used, error: usedErr } = await db
-    .from('application_logs')
-    .select('id')
-    .eq('user_id', userId)
-    .in('status', ['success', 'submit_unverified'])
-    .contains('details', { approval_request_id: approvalId })
-    .limit(1)
+    .from('application_logs')  // tabel log
+    .select('id')  // hanya id
+    .eq('user_id', userId)  // milik pengguna ini
+    .in('status', ['success', 'submit_unverified'])  // status terkirim
+    .contains('details', { approval_request_id: approvalId })  // untuk persetujuan ini
+    .limit(1)  // satu baris cukup
 
-  if (usedErr) {
-    return { ok: false, statusCode: 500, code: 'approval_usage_lookup_failed', error: 'Gagal memeriksa riwayat pengiriman persetujuan' }
+  if (usedErr) {  // galat database
+    return { ok: false, statusCode: 500, code: 'approval_usage_lookup_failed', error: 'Gagal memeriksa riwayat pengiriman persetujuan' }  // 500
   }
-  if (Array.isArray(used) && used.length > 0) {
-    return { ok: false, statusCode: 409, code: 'approval_already_used', error: 'Persetujuan ini sudah pernah dipakai untuk mengirim lamaran.' }
+  if (Array.isArray(used) && used.length > 0) {  // sudah pernah dipakai mengirim
+    return { ok: false, statusCode: 409, code: 'approval_already_used', error: 'Persetujuan ini sudah pernah dipakai untuk mengirim lamaran.' }  // 409
   }
 
   // Pengguna sudah menutup persetujuan ini atau menggantinya dengan persetujuan baru ("Tutup" atau "Belum terkirim,
   // ulangi" di halaman Persetujuan). Persetujuan itu tidak boleh dipakai kirim lagi. Laporan kirim yang SUDAH terjadi
   // (afterSend) tetap diterima, supaya lamaran yang terlanjur terkirim tidak hilang dari catatan.
   if (!args.afterSend) {
-    const { data: resolved, error: resolvedErr } = await db
-      .from('application_logs')
-      .select('details')
-      .eq('user_id', userId)
-      .eq('status', 'incomplete')
-      .contains('details', { approval_request_id: approvalId })
-    if (resolvedErr) {
-      return { ok: false, statusCode: 500, code: 'approval_usage_lookup_failed', error: 'Gagal memeriksa riwayat pengiriman persetujuan' }
+    // Padanan SQL: `SELECT details FROM application_logs WHERE user_id = ? AND status = 'incomplete' AND details @>
+    // '{"approval_request_id": ...}'`.
+    const { data: resolved, error: resolvedErr } = await db  // log tidak lengkap untuk persetujuan ini
+      .from('application_logs')  // tabel log
+      .select('details')  // hanya `details`
+      .eq('user_id', userId)  // milik pengguna ini
+      .eq('status', 'incomplete')  // status tidak lengkap
+      .contains('details', { approval_request_id: approvalId })  // untuk persetujuan ini
+    if (resolvedErr) {  // galat database
+      return { ok: false, statusCode: 500, code: 'approval_usage_lookup_failed', error: 'Gagal memeriksa riwayat pengiriman persetujuan' }  // 500
     }
     // `.some(...)` = benar bila ADA satu log yang `details.reason`-nya termasuk kode "ditutup/diganti pengguna". Tanda tanya titik
     // (`r?.details?.reason`) menghindari galat bila ada log yang `details`-nya kosong.
     if (Array.isArray(resolved) && resolved.some((r: any) => typeof r?.details?.reason === 'string' && RESOLVED_UNSENT_REASONS.has(r.details.reason))) {
-      return { ok: false, statusCode: 409, code: 'approval_resolved', error: 'Persetujuan ini sudah ditutup atau diganti persetujuan baru. Ajukan lagi dari Applify.' }
+      return { ok: false, statusCode: 409, code: 'approval_resolved', error: 'Persetujuan ini sudah ditutup atau diganti persetujuan baru. Ajukan lagi dari Applify.' }  // 409: sudah ditutup atau diganti
     }
   }
 
-  return { ok: true, row, late }
+  return { ok: true, row, late }  // persetujuan sah
 }
 
 /**
@@ -492,33 +496,35 @@ export async function verifyExtensionApproval(
  */
 /** Fail-closed daily UTC quota check (matching `worker/src/lib/quota.ts`). */
 export async function checkExtensionDailyQuota(
-  db: GuardDb,
-  userId: string,
-  now: Date = new Date()
-): Promise<{ allowed: boolean; used: number; limit: number; tier: 'free' | 'pro' }> {
+  db: GuardDb,  // klien database
+  userId: string,  // id pengguna
+  now: Date = new Date()  // waktu sekarang
+): Promise<{ allowed: boolean; used: number; limit: number; tier: 'free' | 'pro' }> {  // hasil: diizinkan, terpakai, batas, paket
   // Padanan SQL: SELECT ai_model_tier FROM subscriptions WHERE user_id = :u LIMIT 1. Galat query di sini diabaikan (tidak
   // diperiksa `error`), akibatnya paket jatuh ke `free`, batas yang lebih ketat.
   const { data: sub } = await db.from('subscriptions').select('ai_model_tier').eq('user_id', userId).maybeSingle()
-  const tier: 'free' | 'pro' = sub?.ai_model_tier === 'pro' ? 'pro' : 'free'
-  const limit = DAILY_APPLY_LIMIT[tier]
-  const dayStart = startOfUtcDay(now)
+  const tier: 'free' | 'pro' = sub?.ai_model_tier === 'pro' ? 'pro' : 'free'  // paket pro bila `ai_model_tier` pro; selain itu free
+  const limit = DAILY_APPLY_LIMIT[tier]  // batas harian paket
+  const dayStart = startOfUtcDay(now)  // awal hari UTC
 
+  // Padanan SQL: `SELECT COUNT(*) FROM application_logs WHERE user_id = ? AND action IN ('apply', 'email_apply') AND
+  // status = 'success' AND created_at >= ?`.
   const { count, error } = await db
-    .from('application_logs')
-    .select('*', { count: 'exact', head: true })
-    .eq('user_id', userId)
+    .from('application_logs')  // tabel log
+    .select('*', { count: 'exact', head: true })  // hanya hitung (tanpa baris)
+    .eq('user_id', userId)  // milik pengguna ini
     // `[...COUNTED_ACTIONS]` = spread: menyalin isi tuple read-only menjadi array baru, karena `.in()` meminta array biasa.
-    .in('action', [...COUNTED_ACTIONS])
-    .eq('status', 'success')
-    .gte('created_at', dayStart.toISOString())
+    .in('action', [...COUNTED_ACTIONS])  // aksi yang dihitung
+    .eq('status', 'success')  // hanya yang sukses
+    .gte('created_at', dayStart.toISOString())  // sejak awal hari UTC
 
-  if (error) {
-    throw new ExtensionRunnerError(503, 'quota_check_failed', 'Gagal memeriksa kuota harian')
+  if (error) {  // galat
+    throw new ExtensionRunnerError(503, 'quota_check_failed', 'Gagal memeriksa kuota harian')  // 503
   }
 
   // `count` bisa null; `??` menggantinya 0.
   const used = count ?? 0
-  return { allowed: used < limit, used, limit, tier }
+  return { allowed: used < limit, used, limit, tier }  // diizinkan bila pemakaian di bawah batas
 }
 
 /**
@@ -545,142 +551,142 @@ export async function checkExtensionDailyQuota(
  * berstatus pending atau processing). Setiap pencarian pendukung gagal tertutup: galat = daftar tidak dikirim.
  */
 export async function listPendingExtensionApprovals(
-  db: GuardDb,
-  userId: string,
-  now: Date = new Date()
-): Promise<ExtensionApprovalSummary[]> {
+  db: GuardDb,  // klien database
+  userId: string,  // id pengguna
+  now: Date = new Date()  // waktu sekarang
+): Promise<ExtensionApprovalSummary[]> {  // hasil: ringkasan persetujuan yang boleh dikerjakan ekstensi
   // Padanan SQL: SELECT id, job_id, application_id, status, expires_at, cover_letter FROM approval_requests WHERE user_id = :u
   // AND status = 'approved' AND expires_at > :now ORDER BY reviewed_at DESC LIMIT 30. (`.gt` = greater than.)
   const { data: approvals, error } = await db
-    .from('approval_requests')
-    .select('id, job_id, application_id, status, expires_at, cover_letter')
-    .eq('user_id', userId)
-    .eq('status', 'approved')
-    .gt('expires_at', now.toISOString())
-    .order('reviewed_at', { ascending: false })
-    .limit(30)
+    .from('approval_requests')  // tabel persetujuan
+    .select('id, job_id, application_id, status, expires_at, cover_letter')  // kolom yang dibutuhkan
+    .eq('user_id', userId)  // milik pengguna ini
+    .eq('status', 'approved')  // hanya yang sudah disetujui
+    .gt('expires_at', now.toISOString())  // belum kedaluwarsa
+    .order('reviewed_at', { ascending: false })  // yang terbaru ditinjau dulu
+    .limit(30)  // paling banyak 30 baris
 
-  if (error) throw new ExtensionRunnerError(500, 'approvals_lookup_failed', error.message)
-  if (!Array.isArray(approvals) || approvals.length === 0) return []
+  if (error) throw new ExtensionRunnerError(500, 'approvals_lookup_failed', error.message)  // galat database: 500
+  if (!Array.isArray(approvals) || approvals.length === 0) return []  // tidak ada persetujuan: daftar kosong
 
   // `.filter(Boolean)` membuang nilai kosong (null/undefined/''), karena `Boolean(x)` bernilai false untuk nilai-nilai itu.
-  const approvalIds = approvals.map((a: any) => a.id).filter(Boolean)
+  const approvalIds = approvals.map((a: any) => a.id).filter(Boolean)  // id persetujuan
   // `new Set(...)` menghilangkan duplikat, lalu `[...set]` (spread) mengubahnya kembali menjadi array: satu lowongan mungkin
   // muncul di beberapa persetujuan, tetapi cukup dicari sekali.
-  const jobIds = [...new Set(approvals.map((a: any) => a.job_id).filter(Boolean))]
+  const jobIds = [...new Set(approvals.map((a: any) => a.job_id).filter(Boolean))]  // id lowongan unik
 
   // Lima query dijalankan paralel; hasilnya dibongkar (destructuring array) menjadi lima variabel menurut urutan di dalam `Promise.all`.
   // Query 1 (lowongan), padanan SQL: SELECT id, title, company, platform_source, external_url, description FROM jobs WHERE id IN (:jobIds).
   // Bila `jobIds` kosong dipakai `Promise.resolve({data: [], error: null})` supaya bentuk hasilnya sama tanpa memanggil database.
   const [jobsRes, sentRes, claimRes, queueRes, resolvedRes] = await Promise.all([
-    jobIds.length
-      ? db.from('jobs').select('id, title, company, platform_source, external_url, description').in('id', jobIds)
-      : Promise.resolve({ data: [], error: null }),
+    jobIds.length  // ada lowongan: baca; tidak ada: hasil kosong dengan bentuk yang sama
+      ? db.from('jobs').select('id, title, company, platform_source, external_url, description').in('id', jobIds)  // ambil lowongan untuk klasifikasi
+      : Promise.resolve({ data: [], error: null }),  // hasil kosong tanpa memanggil database
     // Query 2 (log kirim). Padanan SQL: SELECT details FROM application_logs WHERE user_id = :u AND status IN ('success','submit_unverified')
     // AND details->>'approval_request_id' IN (:approvalIds) ORDER BY created_at DESC LIMIT 200. Operator `->>` mengambil nilai teks dari field JSON.
     db
-      .from('application_logs')
-      .select('details')
-      .eq('user_id', userId)
-      .in('status', ['success', 'submit_unverified'])
-      .in('details->>approval_request_id', approvalIds)
-      .order('created_at', { ascending: false })
-      .limit(200),
+      .from('application_logs')  // tabel log
+      .select('details')  // hanya `details`
+      .eq('user_id', userId)  // milik pengguna ini
+      .in('status', ['success', 'submit_unverified'])  // status terkirim
+      .in('details->>approval_request_id', approvalIds)  // untuk persetujuan di daftar
+      .order('created_at', { ascending: false })  // terbaru dulu
+      .limit(200),  // paling banyak 200 baris
     // Query 3 (klaim kirim). Padanan SQL: SELECT approval_request_id FROM approval_submit_claims WHERE approval_request_id IN (:approvalIds).
     db.from(APPROVAL_CLAIM_TABLE).select('approval_request_id').in('approval_request_id', approvalIds),
     // Query 4 (antrean aktif, baik worker `apply` maupun ekstensi `extension_apply`). Padanan SQL: SELECT id, job_type, status, payload
     // FROM automation_queue WHERE user_id = :u AND job_type IN ('apply','extension_apply') AND status IN ('pending','processing')
     // AND payload->>'approval_request_id' IN (:approvalIds) LIMIT 100.
     db
-      .from('automation_queue')
-      .select('id, job_type, status, payload')
-      .eq('user_id', userId)
-      .in('job_type', ['apply', 'extension_apply'])
-      .in('status', ['pending', 'processing'])
-      .in('payload->>approval_request_id', approvalIds)
-      .limit(100),
+      .from('automation_queue')  // tabel antrean
+      .select('id, job_type, status, payload')  // kolom yang dibutuhkan
+      .eq('user_id', userId)  // milik pengguna ini
+      .in('job_type', ['apply', 'extension_apply'])  // tugas worker atau ekstensi
+      .in('status', ['pending', 'processing'])  // yang masih aktif
+      .in('payload->>approval_request_id', approvalIds)  // untuk persetujuan di daftar
+      .limit(100),  // paling banyak 100 baris
     // Query 5 (log "ditutup/diganti pengguna"). Padanan SQL: SELECT details FROM application_logs WHERE user_id = :u AND status = 'incomplete'
     // AND details->>'approval_request_id' IN (:approvalIds) LIMIT 200. Hasilnya disaring lagi di kode: hanya yang `details.reason`-nya termasuk
     // `RESOLVED_UNSENT_REASONS` yang memblokir persetujuan.
     // Persetujuan yang ditutup atau diganti pengguna dari halaman Persetujuan tidak boleh muncul di ekstensi lagi.
     db
-      .from('application_logs')
-      .select('details')
-      .eq('user_id', userId)
-      .eq('status', 'incomplete')
-      .in('details->>approval_request_id', approvalIds)
-      .limit(200),
-  ])
+      .from('application_logs')  // tabel log
+      .select('details')  // hanya `details`
+      .eq('user_id', userId)  // milik pengguna ini
+      .eq('status', 'incomplete')  // status tidak lengkap
+      .in('details->>approval_request_id', approvalIds)  // untuk persetujuan di daftar
+      .limit(200),  // paling banyak 200 baris
+  ])  // akhir lima query paralel
 
   // Pemeriksaan galat satu per satu; masing-masing memakai kode galat yang berbeda agar mudah dilacak. Galat klaim memakai 503
   // (`claim_unavailable`) karena tabelnya bisa saja belum dimigrasi.
   if (jobsRes.error) throw new ExtensionRunnerError(500, 'jobs_lookup_failed', 'Gagal membaca data lowongan')
-  if (sentRes.error) throw new ExtensionRunnerError(500, 'approval_usage_lookup_failed', 'Gagal memeriksa riwayat pengiriman persetujuan')
-  if (claimRes.error) throw new ExtensionRunnerError(503, 'claim_unavailable', 'Penyimpanan klaim kirim belum siap')
-  if (queueRes.error) throw new ExtensionRunnerError(500, 'queue_lookup_failed', 'Gagal memeriksa antrian worker')
-  if (resolvedRes.error) throw new ExtensionRunnerError(500, 'approval_usage_lookup_failed', 'Gagal memeriksa riwayat pengiriman persetujuan')
+  if (sentRes.error) throw new ExtensionRunnerError(500, 'approval_usage_lookup_failed', 'Gagal memeriksa riwayat pengiriman persetujuan')  // galat log kirim: 500
+  if (claimRes.error) throw new ExtensionRunnerError(503, 'claim_unavailable', 'Penyimpanan klaim kirim belum siap')  // galat klaim: 503
+  if (queueRes.error) throw new ExtensionRunnerError(500, 'queue_lookup_failed', 'Gagal memeriksa antrian worker')  // galat antrean: 500
+  if (resolvedRes.error) throw new ExtensionRunnerError(500, 'approval_usage_lookup_failed', 'Gagal memeriksa riwayat pengiriman persetujuan')  // galat log ditutup: 500
 
   // Himpunan id persetujuan yang tidak boleh ditawarkan ke ekstensi. Dibangun dari empat sumber di bawah.
   // Pola `Array.isArray(x.data) ? x.data : []` dipakai berulang agar tidak error bila `data` null.
   const blockedApprovalIds = new Set<string>()
-  for (const l of Array.isArray(resolvedRes.data) ? resolvedRes.data : []) {
-    const id = l?.details?.approval_request_id
-    if (typeof id === 'string' && typeof l?.details?.reason === 'string' && RESOLVED_UNSENT_REASONS.has(l.details.reason)) {
-      blockedApprovalIds.add(id)
+  for (const l of Array.isArray(resolvedRes.data) ? resolvedRes.data : []) {  // log persetujuan yang sudah ditutup
+    const id = l?.details?.approval_request_id  // id persetujuan di log
+    if (typeof id === 'string' && typeof l?.details?.reason === 'string' && RESOLVED_UNSENT_REASONS.has(l.details.reason)) {  // alasan termasuk ditutup atau diganti pengguna
+      blockedApprovalIds.add(id)  // blokir persetujuan ini
     }
   }
   // `Map<id persetujuan, info tugas>`: tugas ekstensi aktif per persetujuan (hanya diambil yang pertama bila ada beberapa).
   const extQueueByApproval = new Map<string, { id: string; status: string }>()
-  for (const l of Array.isArray(sentRes.data) ? sentRes.data : []) {
-    const id = l?.details?.approval_request_id
-    if (typeof id === 'string') blockedApprovalIds.add(id)
+  for (const l of Array.isArray(sentRes.data) ? sentRes.data : []) {  // log terkirim
+    const id = l?.details?.approval_request_id  // id persetujuan di log
+    if (typeof id === 'string') blockedApprovalIds.add(id)  // sudah pernah mengirim: blokir
   }
-  for (const c of Array.isArray(claimRes.data) ? claimRes.data : []) {
-    if (typeof c?.approval_request_id === 'string') blockedApprovalIds.add(c.approval_request_id)
+  for (const c of Array.isArray(claimRes.data) ? claimRes.data : []) {  // klaim kirim
+    if (typeof c?.approval_request_id === 'string') blockedApprovalIds.add(c.approval_request_id)  // sudah diklaim: blokir
   }
   // Tugas worker `apply` aktif -> persetujuan diblokir (worker sedang mengerjakan). Tugas `extension_apply` aktif -> tidak diblokir,
   // hanya dicatat supaya ekstensi tahu tugasnya sudah ada.
   for (const q of Array.isArray(queueRes.data) ? queueRes.data : []) {
-    const id = q?.payload?.approval_request_id
-    if (typeof id !== 'string') continue
-    if (q?.job_type === 'apply') {
-      blockedApprovalIds.add(id)
-    } else if (q?.job_type === 'extension_apply' && !extQueueByApproval.has(id)) {
-      extQueueByApproval.set(id, { id: String(q.id), status: String(q.status ?? 'pending') })
+    const id = q?.payload?.approval_request_id  // id persetujuan di payload
+    if (typeof id !== 'string') continue  // bukan teks: lewati
+    if (q?.job_type === 'apply') {  // tugas worker aktif
+      blockedApprovalIds.add(id)  // blokir
+    } else if (q?.job_type === 'extension_apply' && !extQueueByApproval.has(id)) {  // tugas ekstensi aktif pertama
+      extQueueByApproval.set(id, { id: String(q.id), status: String(q.status ?? 'pending') })  // catat id dan status tugas
     }
   }
 
   // `new Map(array of [kunci, nilai])` = peta id lowongan -> data lowongan, agar pencarian per persetujuan cepat (tanpa loop bersarang).
   const jobById = new Map<string, any>((Array.isArray(jobsRes.data) ? jobsRes.data : []).map((j: any) => [j.id, j]))
-  const results: ExtensionApprovalSummary[] = []
+  const results: ExtensionApprovalSummary[] = []  // hasil ringkasan
 
-  for (const a of approvals) {
-    if (blockedApprovalIds.has(a.id)) continue
+  for (const a of approvals) {  // tiap persetujuan
+    if (blockedApprovalIds.has(a.id)) continue  // diblokir: lewati
     // `?? {}`: bila lowongan tidak ditemukan, pakai objek kosong; `classifyJobChannel({})` tetap aman dan memberi nilai bawaan.
     const job = jobById.get(a.job_id) ?? {}
-    const classified = classifyJobChannel(job)
-    if (classified.manualOnly) continue
-    const qInfo = extQueueByApproval.get(a.id)
-    results.push({
-      approvalId: a.id,
-      jobId: a.job_id,
-      applicationId: a.application_id ?? null,
-      title: String(job.title ?? 'Lowongan'),
-      company: String(job.company ?? 'Perusahaan'),
-      platform: classified.platform,
-      applyUrl: classified.applyUrl,
-      channel: classified.channel,
-      manualOnly: classified.manualOnly,
-      extensionSupported: classified.extensionSupported,
-      reason: classified.reason,
-      coverLetter: typeof a.cover_letter === 'string' ? a.cover_letter : null,
-      expiresAt: a.expires_at,
+    const classified = classifyJobChannel(job)  // klasifikasi lowongan
+    if (classified.manualOnly) continue  // hanya manual (LinkedIn): lewati
+    const qInfo = extQueueByApproval.get(a.id)  // info tugas ekstensi aktif
+    results.push({  // tambahkan ringkasan
+      approvalId: a.id,  // id persetujuan
+      jobId: a.job_id,  // id lowongan
+      applicationId: a.application_id ?? null,  // id lamaran
+      title: String(job.title ?? 'Lowongan'),  // judul
+      company: String(job.company ?? 'Perusahaan'),  // perusahaan
+      platform: classified.platform,  // platform
+      applyUrl: classified.applyUrl,  // alamat formulir
+      channel: classified.channel,  // jalur pengiriman
+      manualOnly: classified.manualOnly,  // hanya manual
+      extensionSupported: classified.extensionSupported,  // didukung ekstensi
+      reason: classified.reason,  // alasan klasifikasi
+      coverLetter: typeof a.cover_letter === 'string' ? a.cover_letter : null,  // surat lamaran
+      expiresAt: a.expires_at,  // kedaluwarsa
       // Spread bersyarat: bila ada info tugas, tambahkan dua properti `queueJobId` dan `queueStatus`; bila tidak, tambahkan objek kosong (tidak ada apa-apa).
       ...(qInfo ? { queueJobId: qInfo.id, queueStatus: qInfo.status } : {}),
     })
   }
 
-  return results
+  return results  // kembalikan ringkasan
 }
 
 /**
@@ -704,34 +710,36 @@ export async function listPendingExtensionApprovals(
  * `already_claimed`. Semua galat lain (termasuk tabel belum dimigrasi: 42P01 / PGRST205) menolak kirim, 503.
  */
 export async function claimApprovalForSubmit(
-  db: GuardDb,
-  args: { approvalId: string; userId: string; runId: string }
-): Promise<void> {
+  db: GuardDb,  // klien database
+  args: { approvalId: string; userId: string; runId: string }  // id persetujuan, pengguna, dan run
+): Promise<void> {  // tidak mengembalikan nilai; melempar galat bila gagal
   // Tipe `{ code?: string; message?: string } | null` = objek galat dengan dua properti opsional, atau null bila tidak ada galat.
-  let error: { code?: string; message?: string } | null = null
+  let error: { code?: string; message?: string } | null = null  // galat dari insert, atau null
   // `try/catch` ikut menangkap pengecualian yang dilempar klien database (bukan hanya `res.error`), dan mengubahnya menjadi galat berkode `exception`.
   try {
-    const res = await db.from(APPROVAL_CLAIM_TABLE).insert({
-      approval_request_id: args.approvalId,
-      user_id: args.userId,
-      channel: 'extension',
-      run_id: args.runId,
+    // Padanan SQL: `INSERT INTO approval_submit_claims (approval_request_id, user_id, channel, run_id) VALUES (?, ?,
+    // 'extension', ?)`. `approval_request_id` adalah kunci utama, sehingga insert kedua gagal (kode 23505).
+    const res = await db.from(APPROVAL_CLAIM_TABLE).insert({  // coba buat klaim
+      approval_request_id: args.approvalId,  // persetujuan yang diklaim (kunci utama)
+      user_id: args.userId,  // pemilik klaim
+      channel: 'extension',  // kanal: ekstensi
+      run_id: args.runId,  // id run
     })
     // `res?.error ?? null`: aman bila `res` kosong; galat atau null.
     error = res?.error ?? null
-  } catch (err: any) {
-    error = { code: 'exception', message: String(err?.message ?? err) }
+  } catch (err: any) {  // pengecualian dari klien database
+    error = { code: 'exception', message: String(err?.message ?? err) }  // ubah menjadi galat berkode `exception`
   }
-  if (!error) return
+  if (!error) return  // klaim berhasil
   // Kode 23505 = unique_violation Postgres: baris dengan kunci utama yang sama sudah ada, artinya persetujuan ini sudah diklaim.
   if (error.code === '23505') {
-    throw new ExtensionRunnerError(
-      409,
-      'already_claimed',
-      'Persetujuan ini sedang dipakai atau sudah dipakai untuk mengirim lamaran (tab lain atau worker).'
+    throw new ExtensionRunnerError(  // kode 23505: sudah diklaim
+      409,  // status HTTP
+      'already_claimed',  // kode galat mesin
+      'Persetujuan ini sedang dipakai atau sudah dipakai untuk mengirim lamaran (tab lain atau worker).'  // pesan untuk pengguna
     )
   }
-  throw new ExtensionRunnerError(503, 'claim_unavailable', 'Klaim kirim tidak dapat dibuat. Pengiriman ditolak demi keamanan.')
+  throw new ExtensionRunnerError(503, 'claim_unavailable', 'Klaim kirim tidak dapat dibuat. Pengiriman ditolak demi keamanan.')  // galat lain: gagal tertutup, pengiriman ditolak
 }
 
 /**
@@ -749,29 +757,33 @@ export async function claimApprovalForSubmit(
  */
 /** Lepas klaim milik run ini setelah hasil "tidak terkirim". Tidak pernah melepas bila ada log kirim, atau klaim jalur lain. */
 async function releaseApprovalClaim(db: GuardDb, userId: string, approvalId: string, runId: string): Promise<boolean> {
-  try {
-    const { data: used, error: usedErr } = await db
-      .from('application_logs')
-      .select('id')
-      .eq('user_id', userId)
-      .in('status', ['success', 'submit_unverified'])
-      .contains('details', { approval_request_id: approvalId })
-      .limit(1)
+  try {  // semua galat dianggap klaim tidak dilepas
+    // Padanan SQL: `SELECT id FROM application_logs WHERE user_id = ? AND status IN ('success', 'submit_unverified') AND
+    // details @> '{"approval_request_id": ...}' LIMIT 1`.
+    const { data: used, error: usedErr } = await db  // cek apakah persetujuan sudah pernah terkirim
+      .from('application_logs')  // tabel log
+      .select('id')  // hanya id
+      .eq('user_id', userId)  // milik pengguna ini
+      .in('status', ['success', 'submit_unverified'])  // status terkirim
+      .contains('details', { approval_request_id: approvalId })  // untuk persetujuan ini
+      .limit(1)  // satu baris cukup
     // Dua alasan berhenti: pemeriksaan gagal (tidak tahu apakah sudah terkirim, jadi dianggap sudah) atau memang sudah ada log kirim.
     if (usedErr || (Array.isArray(used) && used.length > 0)) return false
 
-    const { data, error } = await db
-      .from(APPROVAL_CLAIM_TABLE)
-      .delete()
-      .eq('approval_request_id', approvalId)
-      .eq('user_id', userId)
-      .eq('channel', 'extension')
-      .eq('run_id', runId)
-      .select('approval_request_id')
+    // Padanan SQL: `DELETE FROM approval_submit_claims WHERE approval_request_id = ? AND user_id = ? AND channel =
+    // 'extension' AND run_id = ? RETURNING approval_request_id`.
+    const { data, error } = await db  // hapus klaim milik run ini
+      .from(APPROVAL_CLAIM_TABLE)  // tabel klaim
+      .delete()  // operasi hapus
+      .eq('approval_request_id', approvalId)  // persetujuan ini
+      .eq('user_id', userId)  // milik pengguna ini
+      .eq('channel', 'extension')  // hanya klaim ekstensi
+      .eq('run_id', runId)  // hanya klaim run ini
+      .select('approval_request_id')  // minta baris yang terhapus
     // Sukses hanya bila tidak ada galat DAN setidaknya satu baris terhapus (`select` sesudah `delete` mengembalikan baris yang dihapus).
     return !error && Array.isArray(data) && data.length > 0
-  } catch {
-    return false
+  } catch {  // galat tak terduga
+    return false  // klaim tidak dilepas
   }
 }
 
@@ -797,11 +809,11 @@ async function releaseApprovalClaim(db: GuardDb, userId: string, approvalId: str
  * tanpa `page_mismatch`, ekstensi bisa menekan Submit di situs yang salah).
  */
 export async function authorizeExtensionSubmit(
-  db: GuardDb,
-  userId: string,
-  input: { approvalId: string; jobId: string; pageUrl: string; missingRequiredCount?: number; runId?: string | null },
-  now: Date = new Date()
-): Promise<{
+  db: GuardDb,  // klien database
+  userId: string,  // id pengguna
+  input: { approvalId: string; jobId: string; pageUrl: string; missingRequiredCount?: number; runId?: string | null },  // masukan: persetujuan, lowongan, URL halaman, jumlah kolom wajib kosong, runId
+  now: Date = new Date()  // waktu sekarang
+): Promise<{  // hasil: izin kirim beserta runId dan kuota
   authorized: true
   approvalId: string
   jobId: string
@@ -810,23 +822,23 @@ export async function authorizeExtensionSubmit(
 }> {
   // `sanitizeHttpUrl` mengembalikan teks URL baku atau null; null berarti URL rusak atau bukan http/https (misalnya `javascript:`).
   const pageUrl = sanitizeHttpUrl(input.pageUrl)
-  if (!pageUrl) {
-    throw new ExtensionRunnerError(400, 'invalid_url', 'URL tab aktif tidak valid')
+  if (!pageUrl) {  // URL halaman aktif tidak sah
+    throw new ExtensionRunnerError(400, 'invalid_url', 'URL tab aktif tidak valid')  // 400
   }
-  if (isLinkedInUrl(pageUrl)) {
-    throw new ExtensionRunnerError(403, 'linkedin_manual_only', 'Lowongan LinkedIn wajib dikirim manual (bukan via ekstensi).')
+  if (isLinkedInUrl(pageUrl)) {  // halaman LinkedIn
+    throw new ExtensionRunnerError(403, 'linkedin_manual_only', 'Lowongan LinkedIn wajib dikirim manual (bukan via ekstensi).')  // 403: LinkedIn wajib manual
   }
   // `?? 0`: bila angka tidak dikirim dianggap 0 (tidak ada kolom wajib yang tertinggal).
   if ((input.missingRequiredCount ?? 0) > 0) {
-    throw new ExtensionRunnerError(409, 'missing_required_fields', 'Masih ada kolom wajib yang belum terisi sebelum mengirim.')
+    throw new ExtensionRunnerError(409, 'missing_required_fields', 'Masih ada kolom wajib yang belum terisi sebelum mengirim.')  // 409: masih ada kolom wajib yang kosong
   }
   // `parseRunId(...) ?? crypto.randomUUID()`: pakai `runId` dari klien bila ada dan sah, kalau tidak buat UUID acak.
   const runId = parseRunId(input.runId) ?? crypto.randomUUID()
 
   // Hasil `check` berbentuk union; `'code' in check` di bawah membedakan galat dan sukses.
   const check = await verifyExtensionApproval(db, { userId, approvalId: input.approvalId, jobId: input.jobId, now })
-  if ('code' in check) {
-    throw new ExtensionRunnerError(check.statusCode, check.code, check.error)
+  if ('code' in check) {  // persetujuan tidak sah
+    throw new ExtensionRunnerError(check.statusCode, check.code, check.error)  // teruskan galat verifikasi
   }
 
   // Padanan SQL: SELECT id, platform_source, title, company, external_url, description FROM jobs WHERE id = :jobId LIMIT 1.
@@ -834,24 +846,24 @@ export async function authorizeExtensionSubmit(
   // bentuknya sama supaya baris sesudahnya bisa tetap membaca `data` dan `error`.
   // Halaman harus milik lowongan persetujuan ini (host sama, atau host ATS yang dikenal). Gagal baca = tolak.
   const { data: job, error: jobErr } = check.row.job_id
-    ? await db
-        .from('jobs')
-        .select('id, platform_source, title, company, external_url, description')
-        .eq('id', check.row.job_id)
-        .maybeSingle()
-    : { data: null, error: null }
-  if (jobErr) throw new ExtensionRunnerError(500, 'jobs_lookup_failed', 'Gagal membaca data lowongan')
-  if (job && classifyJobChannel(job).manualOnly) {
-    throw new ExtensionRunnerError(403, 'linkedin_manual_only', 'Lowongan LinkedIn wajib dikirim manual (bukan via ekstensi).')
+    ? await db  // ada lowongan: baca dari database
+        .from('jobs')  // tabel lowongan
+        .select('id, platform_source, title, company, external_url, description')  // kolom yang dibutuhkan
+        .eq('id', check.row.job_id)  // lowongan ini
+        .maybeSingle()  // satu baris atau null
+    : { data: null, error: null }  // tanpa lowongan: data kosong
+  if (jobErr) throw new ExtensionRunnerError(500, 'jobs_lookup_failed', 'Gagal membaca data lowongan')  // galat: 500
+  if (job && classifyJobChannel(job).manualOnly) {  // lowongan LinkedIn
+    throw new ExtensionRunnerError(403, 'linkedin_manual_only', 'Lowongan LinkedIn wajib dikirim manual (bukan via ekstensi).')  // 403
   }
   // Dua kondisi digabung dengan `||`: halaman ditolak bila host-nya tidak cocok dengan lowongan ATAU berupa beranda portal.
   // STATUS UAT-045: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-handoff-uat045.test.ts) | E2E BELUM
   // Beranda portal (host sama, path `/`) juga ditolak: 3 Des 2026 tombol kirim ditekan di beranda Dealls.
   if (!pageMatchesJob(pageUrl, job).ok || isPortalHomeInsteadOfJob(pageUrl, job)) {
-    throw new ExtensionRunnerError(
-      409,
-      'page_mismatch',
-      'Halaman aktif bukan halaman lamaran lowongan ini. Buka halaman lamaran lowongan yang disetujui, lalu coba lagi.'
+    throw new ExtensionRunnerError(  // halaman tidak cocok dengan lowongan
+      409,  // status 409
+      'page_mismatch',  // kode galat mesin
+      'Halaman aktif bukan halaman lamaran lowongan ini. Buka halaman lamaran lowongan yang disetujui, lalu coba lagi.'  // pesan untuk pengguna
     )
   }
 
@@ -862,32 +874,32 @@ export async function authorizeExtensionSubmit(
   // Lamaran ganda: pengguna sudah mengirim ke lowongan/posisi yang sama. Posisi berbeda di perusahaan sama diizinkan.
   // `String(a ?? b ?? '').trim() || null`: ambil data lowongan dulu, cadangannya data persetujuan; bila kosong hasilnya null.
   const displayCompany = String(job?.company ?? check.row.company ?? '').trim() || null
-  const displayTitle = String(job?.title ?? check.row.job_title ?? '').trim() || null
-  let duplicate: Awaited<ReturnType<typeof findSubmittedDuplicate>>
-  try {
-    duplicate = await findSubmittedDuplicate(db, userId, {
-      jobId: check.row.job_id ?? input.jobId,
-      company: displayCompany,
-      jobTitle: displayTitle,
-      excludeApplicationId: check.row.application_id ?? null,
+  const displayTitle = String(job?.title ?? check.row.job_title ?? '').trim() || null  // judul untuk pesan
+  let duplicate: Awaited<ReturnType<typeof findSubmittedDuplicate>>  // hasil pencarian duplikat
+  try {  // coba cek lamaran ganda
+    duplicate = await findSubmittedDuplicate(db, userId, {  // cek lamaran terkirim yang sama
+      jobId: check.row.job_id ?? input.jobId,  // id lowongan
+      company: displayCompany,  // perusahaan
+      jobTitle: displayTitle,  // judul
+      excludeApplicationId: check.row.application_id ?? null,  // lamaran milik persetujuan ini tidak dihitung
     })
-  } catch (err) {
-    if (err instanceof DuplicateCheckError) {
-      throw new ExtensionRunnerError(500, 'duplicate_check_failed', 'Gagal memeriksa lamaran sebelumnya. Pengiriman ditolak demi keamanan.')
+  } catch (err) {  // galat
+    if (err instanceof DuplicateCheckError) {  // pemeriksaan database gagal
+      throw new ExtensionRunnerError(500, 'duplicate_check_failed', 'Gagal memeriksa lamaran sebelumnya. Pengiriman ditolak demi keamanan.')  // 500: gagal tertutup
     }
-    throw err
+    throw err  // galat lain dilempar
   }
-  if (duplicate) {
-    throw new ExtensionRunnerError(409, ALREADY_APPLIED_CODE, duplicateApplicationMessage(duplicate, displayCompany))
+  if (duplicate) {  // ada duplikat
+    throw new ExtensionRunnerError(409, ALREADY_APPLIED_CODE, duplicateApplicationMessage(duplicate, displayCompany))  // 409: sudah pernah dilamar
   }
 
   // Kuota diperiksa SESUDAH cek halaman dan lamaran ganda, supaya penolakan yang lebih spesifik muncul lebih dulu.
   const quota = await checkExtensionDailyQuota(db, userId, now)
-  if (!quota.allowed) {
-    throw new ExtensionRunnerError(
-      429,
-      'daily_quota_exceeded',
-      `Batas kiriman harian (${quota.used}/${quota.limit}) sudah penuh untuk paket ${quota.tier}.`
+  if (!quota.allowed) {  // kuota harian habis
+    throw new ExtensionRunnerError(  // 429
+      429,  // status HTTP
+      'daily_quota_exceeded',  // kode galat mesin
+      `Batas kiriman harian (${quota.used}/${quota.limit}) sudah penuh untuk paket ${quota.tier}.`  // pesan dengan pemakaian dan paket
     )
   }
 
@@ -895,28 +907,28 @@ export async function authorizeExtensionSubmit(
   // AND payload->>'approval_request_id' = :approvalId LIMIT 1. Bila ada, worker sedang mengerjakan persetujuan ini (ekstensi mundur).
   // Pastikan tidak ada tugas worker `apply` yang sedang berjalan untuk persetujuan ini sebelum klaim.
   const { data: activeWorker, error: workerQueueErr } = await db
-    .from('automation_queue')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('job_type', 'apply')
-    .in('status', ['pending', 'processing'])
-    .eq('payload->>approval_request_id', input.approvalId)
-    .limit(1)
-  if (workerQueueErr) throw new ExtensionRunnerError(500, 'queue_lookup_failed', 'Gagal memeriksa antrian worker')
-  if (Array.isArray(activeWorker) && activeWorker.length > 0) {
-    throw new ExtensionRunnerError(409, 'agent_working', 'Agen worker sedang mengerjakan persetujuan ini.')
+    .from('automation_queue')  // tabel antrean
+    .select('id')  // hanya id
+    .eq('user_id', userId)  // milik pengguna ini
+    .eq('job_type', 'apply')  // tugas worker
+    .in('status', ['pending', 'processing'])  // yang masih aktif
+    .eq('payload->>approval_request_id', input.approvalId)  // untuk persetujuan ini
+    .limit(1)  // satu baris cukup
+  if (workerQueueErr) throw new ExtensionRunnerError(500, 'queue_lookup_failed', 'Gagal memeriksa antrian worker')  // galat: 500
+  if (Array.isArray(activeWorker) && activeWorker.length > 0) {  // ada tugas worker aktif
+    throw new ExtensionRunnerError(409, 'agent_working', 'Agen worker sedang mengerjakan persetujuan ini.')  // 409: agen worker sedang bekerja
   }
 
   // Klaim atomik: titik tidak bisa kembali. Setelah baris ini sukses, persetujuan terkunci untuk run ini.
   // Terakhir, setelah semua pemeriksaan lain: klaim atomik. Hanya satu pemanggil yang boleh menekan Submit.
   await claimApprovalForSubmit(db, { approvalId: input.approvalId, userId, runId })
 
-  return {
-    authorized: true,
-    approvalId: input.approvalId,
-    jobId: input.jobId,
-    runId,
-    quota: { used: quota.used, limit: quota.limit },
+  return {  // lolos semua gerbang
+    authorized: true,  // diizinkan
+    approvalId: input.approvalId,  // persetujuan
+    jobId: input.jobId,  // lowongan
+    runId,  // id run
+    quota: { used: quota.used, limit: quota.limit },  // sisa kuota
   }
 }
 
@@ -936,20 +948,20 @@ export async function authorizeExtensionSubmit(
  * Efek samping: tidak ada. Kalau diubah: bila pengecekan magic bytes dibuang, berkas apa pun (misalnya HTML) bisa tersimpan di bucket bukti.
  */
 export function decodePngBase64(raw: unknown): Buffer | null {
-  if (raw == null || raw === '') return null
-  if (typeof raw !== 'string') throw new ExtensionRunnerError(400, 'invalid_screenshot', 'Format tangkapan layar tidak valid')
-  const stripped = raw.startsWith('data:image/png;base64,') ? raw.slice('data:image/png;base64,'.length) : raw
-  if (stripped.length > MAX_SCREENSHOT_BYTES * 1.4) {
-    throw new ExtensionRunnerError(400, 'screenshot_too_large', 'Ukuran tangkapan layar terlalu besar')
+  if (raw == null || raw === '') return null  // tidak ada tangkapan: null
+  if (typeof raw !== 'string') throw new ExtensionRunnerError(400, 'invalid_screenshot', 'Format tangkapan layar tidak valid')  // bukan string: 400
+  const stripped = raw.startsWith('data:image/png;base64,') ? raw.slice('data:image/png;base64,'.length) : raw  // buang awalan data URL
+  if (stripped.length > MAX_SCREENSHOT_BYTES * 1.4) {  // terlalu panjang untuk batas (base64 sekitar 1,4 kali ukuran asli)
+    throw new ExtensionRunnerError(400, 'screenshot_too_large', 'Ukuran tangkapan layar terlalu besar')  // 400
   }
-  const buf = Buffer.from(stripped, 'base64')
-  if (buf.length < PNG_MAGIC.length || !buf.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)) {
-    throw new ExtensionRunnerError(400, 'invalid_screenshot_png', 'Bukti gambar harus berupa PNG asli')
+  const buf = Buffer.from(stripped, 'base64')  // dekode base64
+  if (buf.length < PNG_MAGIC.length || !buf.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)) {  // bukan PNG asli (tanda tangan 8 byte)
+    throw new ExtensionRunnerError(400, 'invalid_screenshot_png', 'Bukti gambar harus berupa PNG asli')  // 400
   }
-  if (buf.length > MAX_SCREENSHOT_BYTES) {
-    throw new ExtensionRunnerError(400, 'screenshot_too_large', 'Ukuran gambar melebihi batas 2.5 MB')
+  if (buf.length > MAX_SCREENSHOT_BYTES) {  // melebihi batas ukuran
+    throw new ExtensionRunnerError(400, 'screenshot_too_large', 'Ukuran gambar melebihi batas 2.5 MB')  // 400
   }
-  return buf
+  return buf  // kembalikan byte PNG
 }
 
 /**
@@ -957,8 +969,8 @@ export function decodePngBase64(raw: unknown): Buffer | null {
  */
 /** Bentuk yang sama dengan `EvidenceRef` worker (`details.screenshots.filled|after`): jalur objek + tautan bertanda tangan. */
 export interface EvidenceRef {
-  path: string
-  url: string | null
+  path: string  // lokasi objek di bucket
+  url: string | null  // tautan bertanda tangan atau null
 }
 
 /**
@@ -975,21 +987,21 @@ export interface EvidenceRef {
  * Efek samping: menulis berkas di Storage. Kalau diubah: path TIDAK boleh memuat input klien mentah (hanya `runId` yang sudah divalidasi).
  */
 async function uploadEvidencePng(
-  db: GuardDb & { storage?: any },
-  userId: string,
-  runId: string,
-  name: 'filled' | 'after',
-  buf: Buffer | null
-): Promise<EvidenceRef | null> {
-  if (!buf || !db.storage || typeof db.storage.from !== 'function') return null
-  const objectPath = `${userId}/ext-${runId}/${name}.png`
-  try {
-    const bucket = db.storage.from(SCREENSHOT_BUCKET)
-    const { error } = await bucket.upload(objectPath, buf, { contentType: 'image/png', upsert: true })
-    if (error) return null
-    let url: string | null = null
-    try {
-      const signed = typeof bucket.createSignedUrl === 'function' ? await bucket.createSignedUrl(objectPath, SIGNED_URL_TTL_SECONDS) : null
+  db: GuardDb & { storage?: any },  // klien database dan Storage
+  userId: string,  // id pengguna
+  runId: string,  // id run
+  name: 'filled' | 'after',  // nama berkas: terisi atau sesudah
+  buf: Buffer | null  // byte PNG atau null
+): Promise<EvidenceRef | null> {  // hasil: rujukan bukti atau null
+  if (!buf || !db.storage || typeof db.storage.from !== 'function') return null  // tanpa byte atau tanpa Storage: null
+  const objectPath = `${userId}/ext-${runId}/${name}.png`  // path objek `<userId>/ext-<runId>/<nama>.png`
+  try {  // coba unggah
+    const bucket = db.storage.from(SCREENSHOT_BUCKET)  // bucket privat
+    const { error } = await bucket.upload(objectPath, buf, { contentType: 'image/png', upsert: true })  // unggah, timpa bila ada
+    if (error) return null  // gagal unggah: null
+    let url: string | null = null  // tautan bertanda tangan
+    try {  // coba buat tautan
+      const signed = typeof bucket.createSignedUrl === 'function' ? await bucket.createSignedUrl(objectPath, SIGNED_URL_TTL_SECONDS) : null  // tautan 7 hari bila fungsinya tersedia
       url = !signed?.error && typeof signed?.data?.signedUrl === 'string' ? signed.data.signedUrl : null
     } catch {
       url = null
@@ -1084,34 +1096,34 @@ const cleanMultiline = (raw: string, max: number): string =>
 export function sanitizeFilledFields(raw: unknown): FilledField[] {
   // Masukan bukan array: hasil kosong, bukan galat (data dari klien tidak dipercaya).
   if (!Array.isArray(raw)) return []
-  const out: FilledField[] = []
-  for (const item of raw) {
+  const out: FilledField[] = []  // hasil bersih
+  for (const item of raw) {  // tiap kiriman
     // Berhenti begitu penuh (40 entri); sisanya dibuang. `break` keluar dari loop.
     if (out.length >= MAX_FILLED_FIELDS) break
-    if (!isRecord(item)) continue
-    const label = cleanLine(item.label, MAX_FILLED_LABEL) || '(tanpa label)'
+    if (!isRecord(item)) continue  // bukan objek: lewati
+    const label = cleanLine(item.label, MAX_FILLED_LABEL) || '(tanpa label)'  // label bersih, bawaan "(tanpa label)"
     // `(cond ? item.kind : 'text') as FilledFieldKind` = penegasan tipe: TypeScript tidak bisa membuktikan bahwa teks itu salah satu
     // dari empat nilai, jadi kita yang menegaskannya setelah memeriksa `FILLED_KINDS.has(...)`.
-    const kind = (typeof item.kind === 'string' && FILLED_KINDS.has(item.kind) ? item.kind : 'text') as FilledFieldKind
-    const entry: FilledField = { label, kind }
+    const kind = (typeof item.kind === 'string' && FILLED_KINDS.has(item.kind) ? item.kind : 'text') as FilledFieldKind  // jenis valid, atau bawaan text
+    const entry: FilledField = { label, kind }  // entri tanpa nilai
     // Angka berhingga (misalnya gaji 5000000) diubah menjadi teks; selain itu dipakai apa adanya.
-    const rawValue = typeof item.value === 'number' && Number.isFinite(item.value) ? String(item.value) : item.value
+    const rawValue = typeof item.value === 'number' && Number.isFinite(item.value) ? String(item.value) : item.value  // angka terbatas menjadi teks
     // Nilai disimpan hanya bila: bukan kotak centang, bertipe teks, dan labelnya TIDAK dikenali rahasia oleh dua pemeriksa (regex worker dan `isSecretLabel`).
     if (kind !== 'check' && typeof rawValue === 'string' && !WORKER_SECRET_LABEL.test(label) && !isSecretLabel(label)) {
-      const v = kind === 'upload' ? cleanLine(fileNameOnly(rawValue), 4000) : cleanMultiline(rawValue, 4000)
+      const v = kind === 'upload' ? cleanLine(fileNameOnly(rawValue), 4000) : cleanMultiline(rawValue, 4000)  // nilai upload: hanya nama berkas; lainnya: dibersihkan
       // Bila lebih dari 1500: ambil 1499 karakter pertama, buang spasi akhir, tambahkan "…" (karakter elipsis). Bila kosong tidak disimpan.
       if (v) entry.value = v.length > MAX_FILLED_VALUE ? `${v.slice(0, MAX_FILLED_VALUE - 1).trimEnd()}…` : v
     }
-    out.push(entry)
+    out.push(entry)  // simpan entri
   }
-  return out
+  return out  // kembalikan hasil
 }
 
 // Satu persetujuan pemrosesan data pribadi yang dicentang otomatis oleh ekstensi (fitur REQ-065). Hanya label dan jenis yang disimpan.
 // STATUS REQ-065: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (SmartRecruiters Cermati.com Software Engineer In Test Automation Testing, persetujuan fe7a8dd2 terkirim, bukti vault 51) | BEKU: jangan ubah
 export interface AutoConsentRecord {
-  label: string
-  kind: 'data_processing'
+  label: string  // label persetujuan
+  kind: 'data_processing'  // jenis persetujuan: pemrosesan data pribadi
 }
 // Paling banyak 20 persetujuan otomatis per laporan.
 const MAX_AUTO_CONSENTS = 20
@@ -1129,15 +1141,15 @@ const MAX_AUTO_CONSENTS = 20
  * Kartu Persetujuan menampilkannya sebagai "dicentang otomatis: persetujuan pemrosesan data".
  */
 export function sanitizeAutoConsents(raw: unknown): AutoConsentRecord[] {
-  if (!Array.isArray(raw)) return []
-  const out: AutoConsentRecord[] = []
-  for (const item of raw) {
-    if (out.length >= MAX_AUTO_CONSENTS) break
-    if (!isRecord(item) || item.kind !== 'data_processing') continue
-    const label = cleanLine(item.label, 300)
-    if (label && !out.some((o) => o.label === label)) out.push({ label, kind: 'data_processing' })
+  if (!Array.isArray(raw)) return []  // bukan larik: kosong
+  const out: AutoConsentRecord[] = []  // hasil bersih
+  for (const item of raw) {  // tiap kiriman
+    if (out.length >= MAX_AUTO_CONSENTS) break  // batas 20 tercapai: berhenti
+    if (!isRecord(item) || item.kind !== 'data_processing') continue  // bukan objek atau bukan jenis pemrosesan data: lewati
+    const label = cleanLine(item.label, 300)  // label bersih
+    if (label && !out.some((o) => o.label === label)) out.push({ label, kind: 'data_processing' })  // simpan bila tidak kembar
   }
-  return out
+  return out  // kembalikan hasil
 }
 
 /**
@@ -1145,9 +1157,9 @@ export function sanitizeAutoConsents(raw: unknown): AutoConsentRecord[] {
  * `Record<FilledFieldKind, number>` = objek yang wajib punya empat kunci itu, bernilai angka. `counts[f.kind] += 1` menambah penghitung jenis yang sesuai.
  */
 function fieldsByKind(fields: FilledField[]): Record<FilledFieldKind, number> {
-  const counts: Record<FilledFieldKind, number> = { text: 0, select: 0, check: 0, upload: 0 }
-  for (const f of fields) counts[f.kind] += 1
-  return counts
+  const counts: Record<FilledFieldKind, number> = { text: 0, select: 0, check: 0, upload: 0 }  // penghitung awal per jenis
+  for (const f of fields) counts[f.kind] += 1  // tambah per isian
+  return counts  // kembalikan penghitung
 }
 
 /**
@@ -1160,19 +1172,19 @@ function fieldsByKind(fields: FilledField[]): Record<FilledFieldKind, number> {
  */
 /** `filesAttached` kiriman ekstensi -> `details.documents_attached`: hanya empat jenis dikenal, nilainya boolean (nama berkas tidak disimpan). */
 export function sanitizeFilesAttached(raw: unknown): Record<ExtFileKind, boolean> | null {
-  const out: Record<ExtFileKind, boolean> = { resume: false, cover_letter: false, transcript: false, portfolio: false }
-  if (Array.isArray(raw)) {
+  const out: Record<ExtFileKind, boolean> = { resume: false, cover_letter: false, transcript: false, portfolio: false }  // semua jenis berkas dianggap belum terpasang
+  if (Array.isArray(raw)) {  // bentuk larik: daftar jenis yang terpasang
     // `(EXT_FILE_KINDS as readonly string[]).includes(k)`: penegasan tipe agar `.includes` menerima `string` biasa (tipenya aslinya daftar literal). Satu baris `for ... if`
     // tanpa kurung kurawal: `if` dijalankan di tiap putaran.
     for (const k of raw) if (typeof k === 'string' && (EXT_FILE_KINDS as readonly string[]).includes(k)) out[k as ExtFileKind] = true
-    return out
+    return out  // kembalikan peta
   }
-  if (!isRecord(raw)) return null
-  for (const kind of EXT_FILE_KINDS) {
-    const v = raw[kind]
-    out[kind] = v === true || (typeof v === 'string' && v.trim() !== '')
+  if (!isRecord(raw)) return null  // bukan larik dan bukan objek: null
+  for (const kind of EXT_FILE_KINDS) {  // bentuk peta: tiap jenis berkas
+    const v = raw[kind]  // nilai jenis ini
+    out[kind] = v === true || (typeof v === 'string' && v.trim() !== '')  // true, atau teks tak kosong (nama berkas)
   }
-  return out
+  return out  // kembalikan peta
 }
 
 /**
@@ -1180,20 +1192,20 @@ export function sanitizeFilesAttached(raw: unknown): Record<ExtFileKind, boolean
  * Sengaja TIDAK memuat nilai isian atau teks halaman.
  */
 export interface ActionLogEntry {
-  step: number
-  ref: string
-  kind: string
-  action: string
-  result: string
+  step: number  // nomor langkah
+  ref: string  // referensi elemen
+  kind: string  // jenis elemen
+  action: string  // aksi
+  result: string  // hasil aksi
   reason?: string
 }
 
 // Daftar putih nilai yang boleh muncul pada catatan audit: aksi, hasil, jenis elemen, dan bentuk kode alasan
 // (`^[a-z0-9_]{1,40}$` = 1-40 karakter huruf kecil, angka, atau garis bawah, seluruhnya).
 const ACTION_LOG_ACTIONS = new Set(['set', 'select', 'check', 'click', 'attach', 'skip', 'peek'])
-const ACTION_LOG_RESULTS = new Set(['verified', 'retried', 'unverified', 'missing', 'skipped'])
-const ACTION_LOG_KINDS = new Set(['text', 'textarea', 'select', 'checkbox', 'radio', 'file', 'button'])
-const ACTION_LOG_REASON = /^[a-z0-9_]{1,40}$/
+const ACTION_LOG_RESULTS = new Set(['verified', 'retried', 'unverified', 'missing', 'skipped'])  // hasil yang diizinkan
+const ACTION_LOG_KINDS = new Set(['text', 'textarea', 'select', 'checkbox', 'radio', 'file', 'button'])  // jenis elemen yang diizinkan
+const ACTION_LOG_REASON = /^[a-z0-9_]{1,40}$/  // bentuk kode alasan
 
 /**
  * Membersihkan `actionLog` kiriman ekstensi menjadi catatan audit aman (`details.action_log`).
@@ -1210,30 +1222,30 @@ const ACTION_LOG_REASON = /^[a-z0-9_]{1,40}$/
  * (nilai isian, label, teks halaman) tidak pernah disalin, sekalipun ekstensi mengirimnya.
  */
 export function sanitizeActionLog(raw: unknown): ActionLogEntry[] {
-  if (!Array.isArray(raw)) return []
-  const out: ActionLogEntry[] = []
-  for (const item of raw) {
-    if (out.length >= MAX_ACTION_LOG) break
-    if (!isRecord(item)) continue
-    const action = typeof item.action === 'string' && ACTION_LOG_ACTIONS.has(item.action) ? item.action : null
-    const result = typeof item.result === 'string' && ACTION_LOG_RESULTS.has(item.result) ? item.result : null
-    if (!action || !result) continue
+  if (!Array.isArray(raw)) return []  // bukan larik: kosong
+  const out: ActionLogEntry[] = []  // hasil bersih
+  for (const item of raw) {  // tiap kiriman
+    if (out.length >= MAX_ACTION_LOG) break  // batas jumlah catatan: berhenti
+    if (!isRecord(item)) continue  // bukan objek: lewati
+    const action = typeof item.action === 'string' && ACTION_LOG_ACTIONS.has(item.action) ? item.action : null  // aksi harus dari daftar putih
+    const result = typeof item.result === 'string' && ACTION_LOG_RESULTS.has(item.result) ? item.result : null  // hasil harus dari daftar putih
+    if (!action || !result) continue  // tanpa aksi atau hasil sah: lewati
     // `Math.floor` membulatkan ke bawah; angka bukan-berhingga (NaN, Infinity) diganti 1.
     const stepRaw = typeof item.step === 'number' && Number.isFinite(item.step) ? Math.floor(item.step) : 1
-    const entry: ActionLogEntry = {
+    const entry: ActionLogEntry = {  // susun entri bersih
       // Menjepit (clamp) nilai ke rentang 1..20: `max(1, x)` menjamin tidak di bawah 1, `min(20, ...)` tidak di atas 20.
       step: Math.min(20, Math.max(1, stepRaw)),
       // Regex `[^A-Za-z0-9_-]` = karakter APA SAJA yang bukan huruf, angka, garis bawah, atau hubung; semuanya dihapus. Lalu dipotong 64
       // karakter; bila hasilnya kosong dipakai 'unknown' (operator `||` jatuh ke nilai kanan untuk string kosong).
       ref: String(item.ref ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) || 'unknown',
-      kind: typeof item.kind === 'string' && ACTION_LOG_KINDS.has(item.kind) ? item.kind : 'other',
-      action,
-      result,
+      kind: typeof item.kind === 'string' && ACTION_LOG_KINDS.has(item.kind) ? item.kind : 'other',  // jenis dari daftar putih, selain itu other
+      action,  // aksi
+      result,  // hasil
     }
-    if (typeof item.reason === 'string' && ACTION_LOG_REASON.test(item.reason)) entry.reason = item.reason
-    out.push(entry)
+    if (typeof item.reason === 'string' && ACTION_LOG_REASON.test(item.reason)) entry.reason = item.reason  // kode alasan bila sesuai bentuk
+    out.push(entry)  // simpan entri
   }
-  return out
+  return out  // kembalikan hasil
 }
 
 /**
@@ -1241,9 +1253,9 @@ export function sanitizeActionLog(raw: unknown): ActionLogEntry[] {
  * berkas, jawab pertanyaan, atau masuk akun.
  */
 export type NextStepKind = 'subform_save' | 'next_page' | 'upload_file' | 'answer_required' | 'login'
-export interface NextStep {
-  kind: NextStepKind
-  label: string
+export interface NextStep {  // langkah berikutnya untuk pengguna
+  kind: NextStepKind  // jenis langkah
+  label: string  // label langkah
 }
 // Himpunan jenis yang sah (untuk pengecekan runtime; tipe `NextStepKind` di atas hanya ada saat kompilasi).
 const NEXT_STEP_KINDS = new Set<string>(['subform_save', 'next_page', 'upload_file', 'answer_required', 'login'])
@@ -1251,7 +1263,7 @@ const NEXT_STEP_KINDS = new Set<string>(['subform_save', 'next_page', 'upload_fi
  * Paling banyak 6 langkah berikutnya per laporan; label masing-masing dipotong 120 karakter (`MAX_NEXT_STEP_LABEL`).
  */
 export const MAX_NEXT_STEPS = 6
-const MAX_NEXT_STEP_LABEL = 120
+const MAX_NEXT_STEP_LABEL = 120  // batas panjang label 120
 
 /**
  * Membersihkan `nextSteps` kiriman ekstensi (`details.next_steps`).
@@ -1267,17 +1279,17 @@ const MAX_NEXT_STEP_LABEL = 120
  * lain tidak pernah disalin.
  */
 export function sanitizeNextSteps(raw: unknown): NextStep[] {
-  if (!Array.isArray(raw)) return []
-  const out: NextStep[] = []
-  for (const item of raw) {
-    if (out.length >= MAX_NEXT_STEPS) break
-    if (!isRecord(item) || typeof item.kind !== 'string' || !NEXT_STEP_KINDS.has(item.kind)) continue
-    const label = cleanLine(item.label, MAX_NEXT_STEP_LABEL)
-    if (!label || isSecretLabel(label)) continue
-    if (out.some((s) => s.kind === item.kind && s.label === label)) continue
-    out.push({ kind: item.kind as NextStepKind, label })
+  if (!Array.isArray(raw)) return []  // bukan larik: kosong
+  const out: NextStep[] = []  // hasil bersih
+  for (const item of raw) {  // tiap kiriman
+    if (out.length >= MAX_NEXT_STEPS) break  // batas 6 langkah: berhenti
+    if (!isRecord(item) || typeof item.kind !== 'string' || !NEXT_STEP_KINDS.has(item.kind)) continue  // bukan objek atau jenis tidak dikenal: lewati
+    const label = cleanLine(item.label, MAX_NEXT_STEP_LABEL)  // label bersih
+    if (!label || isSecretLabel(label)) continue  // kosong atau label rahasia: lewati
+    if (out.some((s) => s.kind === item.kind && s.label === label)) continue  // sudah ada yang sama: lewati
+    out.push({ kind: item.kind as NextStepKind, label })  // simpan langkah
   }
-  return out
+  return out  // kembalikan hasil
 }
 
 /**
@@ -1290,18 +1302,18 @@ export function sanitizeNextSteps(raw: unknown): NextStep[] {
  */
 /** `remainingRequired`: daftar label (bentuk worker). Angka (kiriman lama) diganti label pertanyaan WAJIB yang diketahui. */
 function sanitizeRemainingRequired(raw: unknown, questionLabels: string[]): string[] {
-  const labels: string[] = []
+  const labels: string[] = []  // label yang terkumpul
   // Fungsi dalam (closure) yang memakai `labels` dari luar; dibuat sebagai fungsi kecil agar dua cabang di bawah memakai aturan yang sama.
   const push = (v: unknown) => {
-    const label = cleanLine(v, 200)
-    if (label && !labels.includes(label) && labels.length < MAX_REMAINING_REQUIRED) labels.push(label)
+    const label = cleanLine(v, 200)  // label bersih
+    if (label && !labels.includes(label) && labels.length < MAX_REMAINING_REQUIRED) labels.push(label)  // simpan bila belum ada dan di bawah batas 20
   }
-  if (Array.isArray(raw)) {
-    for (const item of raw) push(item)
-  } else if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
-    for (const label of questionLabels.slice(0, Math.floor(raw))) push(label)
+  if (Array.isArray(raw)) {  // bentuk larik label
+    for (const item of raw) push(item)  // tiap label
+  } else if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {  // bentuk angka (jumlah)
+    for (const label of questionLabels.slice(0, Math.floor(raw))) push(label)  // ambil sebanyak jumlah dari label pertanyaan
   }
-  return labels
+  return labels  // kembalikan label
 }
 
 /**
@@ -1309,9 +1321,9 @@ function sanitizeRemainingRequired(raw: unknown, questionLabels: string[]): stri
  * Hasil lain tidak punya putusan (`buildSubmitCheck` mengembalikan null). `Partial<Record<K, V>>` = objek yang tidak wajib punya semua kunci K.
  */
 const SUBMIT_VERDICT: Partial<Record<ExtensionRunOutcome, 'confirmed' | 'validation_error' | 'uncertain'>> = {
-  submitted: 'confirmed',
-  submit_unverified: 'uncertain',
-  validation_error: 'validation_error',
+  submitted: 'confirmed',  // terkirim: terkonfirmasi
+  submit_unverified: 'uncertain',  // terkirim tetapi tidak terverifikasi: tidak pasti
+  validation_error: 'validation_error',  // galat validasi di formulir
 }
 
 /**
@@ -1319,15 +1331,15 @@ const SUBMIT_VERDICT: Partial<Record<ExtensionRunOutcome, 'confirmed' | 'validat
  * `/jobs/apply`) atau null bila URL tidak sah. Alasan: query dan fragment URL bisa memuat token atau data pribadi, jadi tidak disimpan.
  */
 const pathOnly = (u: unknown): string | null => {
-  const safe = sanitizeHttpUrl(u)
-  return safe ? new URL(safe).pathname : null
+  const safe = sanitizeHttpUrl(u)  // URL lolos pemeriksaan skema http/https, atau null
+  return safe ? new URL(safe).pathname : null  // ambil path saja (tanpa query dan fragment); URL tak sah: null
 }
 
 /** Lapis penentu hasil kirim di ekstensi (urutan: jaringan + DOM, URL, kata kunci, AI sebagai lapis terakhir). */
 const SUBMIT_DECIDED_BY = new Set(['keyword', 'url', 'network_dom', 'ai'])
 // Daftar putih sinyal jaringan sesudah klik ('accepted' = server menerima, 'rejected' = ditolak, 'none' = tak ada sinyal) dan putusan AI.
 const SUBMIT_NETWORK_SIGNALS = new Set(['accepted', 'rejected', 'none'])
-const SUBMIT_AI_VERDICTS = new Set(['submitted', 'not_submitted', 'unknown'])
+const SUBMIT_AI_VERDICTS = new Set(['submitted', 'not_submitted', 'unknown'])  // putusan AI yang diterima
 // Regex nama host. Setiap label dimulai dan diakhiri huruf/angka (`[a-z0-9]`), di tengahnya boleh ada tanda hubung (`[a-z0-9-]*`).
 // Label dipisah titik: `(\.label)*`. Contoh cocok: "example.com", "jobs.lever.co", "localhost". Huruf besar tidak cocok karena sudah di-lowercase sebelumnya.
 const HOSTNAME_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/
@@ -1339,16 +1351,16 @@ const HOSTNAME_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9
  */
 /** Hanya nama host (bukan URL penuh, tanpa path atau query yang bisa memuat token). Tidak sah atau lebih dari 100 karakter: null. */
 function hostOnly(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null
-  const value = raw.trim().toLowerCase()
-  if (!value) return null
-  let host = value
-  if (value.includes('://')) {
-    const safe = sanitizeHttpUrl(value)
-    if (!safe) return null
-    host = new URL(safe).hostname.toLowerCase()
+  if (typeof raw !== 'string') return null  // bukan teks: null
+  const value = raw.trim().toLowerCase()  // rapikan: buang spasi tepi, huruf kecil
+  if (!value) return null  // kosong: null
+  let host = value  // anggap masukan sudah berupa host
+  if (value.includes('://')) {  // masukan berupa URL penuh: ambil host-nya
+    const safe = sanitizeHttpUrl(value)  // URL tak sah: null
+    if (!safe) return null  // URL tak lolos pemeriksaan: null
+    host = new URL(safe).hostname.toLowerCase()  // ambil nama host dari URL
   }
-  return host.length <= 100 && HOSTNAME_RE.test(host) ? host : null
+  return host.length <= 100 && HOSTNAME_RE.test(host) ? host : null  // host maksimal 100 karakter dan sesuai pola; selain itu null
 }
 
 /**
@@ -1357,9 +1369,9 @@ function hostOnly(raw: unknown): string | null {
  */
 /** `submitCheck.network`: sinyal jaringan sesudah klik. Sinyal tidak dikenal = seluruh objek null. */
 function sanitizeSubmitNetwork(raw: unknown): { signal: string; status: number | null; host: string | null } | null {
-  if (!isRecord(raw) || typeof raw.signal !== 'string' || !SUBMIT_NETWORK_SIGNALS.has(raw.signal)) return null
-  const status = typeof raw.status === 'number' && Number.isInteger(raw.status) && raw.status >= 100 && raw.status <= 599 ? raw.status : null
-  return { signal: raw.signal, status, host: hostOnly(raw.host) }
+  if (!isRecord(raw) || typeof raw.signal !== 'string' || !SUBMIT_NETWORK_SIGNALS.has(raw.signal)) return null  // harus objek dengan sinyal yang ada di daftar putih
+  const status = typeof raw.status === 'number' && Number.isInteger(raw.status) && raw.status >= 100 && raw.status <= 599 ? raw.status : null  // kode status HTTP hanya bila bilangan bulat 100-599
+  return { signal: raw.signal, status, host: hostOnly(raw.host) }  // sinyal, status, dan host yang sudah dibersihkan
 }
 
 /**
@@ -1368,12 +1380,12 @@ function sanitizeSubmitNetwork(raw: unknown): { signal: string; status: number |
  */
 /** `submitCheck.ai`: putusan AI lapis terakhir, dicatat terpisah dari lapis lain. Putusan tidak dikenal atau keyakinan bukan angka = null. */
 function sanitizeSubmitAi(raw: unknown): { verdict: string; confidence: number; model: string | null } | null {
-  if (!isRecord(raw) || typeof raw.verdict !== 'string' || !SUBMIT_AI_VERDICTS.has(raw.verdict)) return null
-  if (typeof raw.confidence !== 'number' || !Number.isFinite(raw.confidence)) return null
-  return {
-    verdict: raw.verdict,
-    confidence: Math.round(Math.max(0, Math.min(1, raw.confidence)) * 100) / 100,
-    model: cleanLine(raw.model, 80) || null,
+  if (!isRecord(raw) || typeof raw.verdict !== 'string' || !SUBMIT_AI_VERDICTS.has(raw.verdict)) return null  // harus objek dengan putusan di daftar putih
+  if (typeof raw.confidence !== 'number' || !Number.isFinite(raw.confidence)) return null  // keyakinan harus angka berhingga
+  return {  // susun hasil bersih
+    verdict: raw.verdict,  // putusan AI
+    confidence: Math.round(Math.max(0, Math.min(1, raw.confidence)) * 100) / 100,  // keyakinan dijepit 0..1 lalu dibulatkan dua desimal
+    model: cleanLine(raw.model, 80) || null,  // nama model dipotong 80 karakter, kosong menjadi null
   }
 }
 
@@ -1397,29 +1409,29 @@ function sanitizeSubmitAi(raw: unknown): { verdict: string; confidence: number; 
  * halaman). Kunci kiriman boleh camelCase (`decidedBy`, `statusText`) atau snake_case.
  */
 export function buildSubmitCheck(raw: unknown, outcome: ExtensionRunOutcome, pageUrl: string): Record<string, unknown> | null {
-  const verdict = SUBMIT_VERDICT[outcome]
-  if (!verdict) return null
+  const verdict = SUBMIT_VERDICT[outcome]  // putusan dari hasil eksekusi
+  if (!verdict) return null  // hasil tanpa putusan kirim: tidak ada bukti
   // `isRecord(raw) ? raw : {}`: bila `raw` bukan objek, pakai objek kosong supaya pembacaan properti di bawah tidak error.
   const rec = isRecord(raw) ? raw : {}
-  const phrase = cleanLine(rec.confirmationPhrase, 160)
+  const phrase = cleanLine(rec.confirmationPhrase, 160)  // frasa konfirmasi dari halaman, maksimal 160 karakter
   // Jumlah pesan validasi: harus angka berhingga; `Math.floor` membulatkan ke bawah; `Math.max(0, Math.min(999, x))` menjepit ke 0..999; bila bukan angka, 0.
   const messages = typeof rec.validationMessages === 'number' && Number.isFinite(rec.validationMessages) ? Math.max(0, Math.min(999, Math.floor(rec.validationMessages))) : 0
   // Menerima dua gaya penamaan kunci dari klien: `decidedBy` (camelCase) atau `decided_by` (snake_case); `??` mengambil yang pertama yang ada.
   const decidedBy = rec.decidedBy ?? rec.decided_by
   // Setiap nilai hanya diterima bila tipenya tepat (misalnya `typeof x === 'boolean'`), jika tidak diganti nilai bawaan aman (null atau false).
   return {
-    verdict,
-    confirmation_phrase: phrase || null,
-    validation_messages: messages,
-    control_present: typeof rec.controlPresent === 'boolean' ? rec.controlPresent : null,
-    url_changed: typeof rec.urlChanged === 'boolean' ? rec.urlChanged : false,
-    form_gone: typeof rec.formGone === 'boolean' ? rec.formGone : null,
-    before_path: pathOnly(rec.beforeUrl),
-    after_path: pathOnly(rec.afterUrl) ?? pathOnly(pageUrl),
-    decided_by: typeof decidedBy === 'string' && SUBMIT_DECIDED_BY.has(decidedBy) ? decidedBy : null,
-    network: sanitizeSubmitNetwork(rec.network),
-    ai: sanitizeSubmitAi(rec.ai),
-    status_text: cleanLine(rec.statusText ?? rec.status_text, 160) || null,
+    verdict,  // putusan
+    confirmation_phrase: phrase || null,  // frasa konfirmasi, kosong menjadi null
+    validation_messages: messages,  // jumlah pesan validasi
+    control_present: typeof rec.controlPresent === 'boolean' ? rec.controlPresent : null,  // apakah tombol kirim terdeteksi (boolean, atau null bila tak diketahui)
+    url_changed: typeof rec.urlChanged === 'boolean' ? rec.urlChanged : false,  // apakah URL berubah sesudah klik
+    form_gone: typeof rec.formGone === 'boolean' ? rec.formGone : null,  // apakah formulir hilang sesudah klik
+    before_path: pathOnly(rec.beforeUrl),  // path sebelum klik (tanpa host dan query)
+    after_path: pathOnly(rec.afterUrl) ?? pathOnly(pageUrl),  // path sesudah klik; bila kosong, pakai path halaman laporan
+    decided_by: typeof decidedBy === 'string' && SUBMIT_DECIDED_BY.has(decidedBy) ? decidedBy : null,  // lapis penentu hasil, hanya dari daftar putih
+    network: sanitizeSubmitNetwork(rec.network),  // bukti jaringan yang sudah dibersihkan
+    ai: sanitizeSubmitAi(rec.ai),  // putusan AI yang sudah dibersihkan
+    status_text: cleanLine(rec.statusText ?? rec.status_text, 160) || null,  // teks status halaman, maksimal 160 karakter
   }
 }
 
@@ -1433,21 +1445,21 @@ export function buildSubmitCheck(raw: unknown, outcome: ExtensionRunOutcome, pag
  * Alasan klien hanya diterima bila cocok `^[a-z0-9_]{1,40}$` (huruf kecil, angka, garis bawah, 1-40 karakter), supaya tidak bisa menyuntik teks bebas.
  */
 function reasonFor(outcome: ExtensionRunOutcome, clientReason: unknown, filledCount: number): string | null {
-  const given = typeof clientReason === 'string' && /^[a-z0-9_]{1,40}$/.test(clientReason) ? clientReason : null
+  const given = typeof clientReason === 'string' && /^[a-z0-9_]{1,40}$/.test(clientReason) ? clientReason : null  // alasan dari klien dipakai hanya bila berupa kode pendek (huruf kecil, angka, garis bawah, maksimal 40)
   // `switch` memilih cabang menurut nilai `outcome`; `default` menangani semua hasil lain. Tiap `case` langsung `return`, jadi tidak perlu `break`.
   switch (outcome) {
-    case 'awaiting_login':
-      return 'awaiting_login'
-    case 'validation_error':
-      return 'validation_failed'
-    case 'cancelled':
-      return 'cancelled'
-    case 'not_submitted':
-      return given ?? 'not_submitted'
-    case 'incomplete':
-      return given ?? (filledCount === 0 ? 'no_fields_filled' : 'partly_filled')
-    default:
-      return null
+    case 'awaiting_login':  // menunggu login pengguna
+      return 'awaiting_login'  // alasan: awaiting_login
+    case 'validation_error':  // galat validasi formulir
+      return 'validation_failed'  // alasan: validation_failed
+    case 'cancelled':  // dibatalkan pengguna
+      return 'cancelled'  // alasan: cancelled
+    case 'not_submitted':  // tidak terkirim
+      return given ?? 'not_submitted'  // pakai alasan klien, bila tak ada: not_submitted
+    case 'incomplete':  // belum lengkap
+      return given ?? (filledCount === 0 ? 'no_fields_filled' : 'partly_filled')  // pakai alasan klien; tanpa isian terisi: no_fields_filled; selain itu partly_filled
+    default:  // hasil lain tidak butuh alasan
+      return null  // null
   }
 }
 
@@ -1464,17 +1476,17 @@ export const EXTENSION_AWAITING_LOGIN_MAX_MS = 15 * 60 * 1000
 export interface ReportRunInput {
   // Identitas: persetujuan, lowongan, URL tab aktif, dan hasil eksekusi (`outcome`).
   approvalId: string
-  jobId: string
-  pageUrl: string
-  outcome: ExtensionRunOutcome
+  jobId: string  // id lowongan
+  pageUrl: string  // URL halaman aktif
+  outcome: ExtensionRunOutcome  // hasil eksekusi
   // `runId` = id satu eksekusi ekstensi (dari authorize-submit); `queueJobId` = id baris antrean ekstensi (bila berjalan lewat antrean).
   runId?: string | null
-  queueJobId?: string | null
+  queueJobId?: string | null  // id baris antrean
   /** `lease_id` dari klaim antrean: baris hanya disentuh bila masih milik lease ini (extension-lease.ts). */
   leaseId?: unknown
   // Dipakai hanya pada `awaiting_login`: sampai kapan menunggu (dijepit 15 menit) dan URL halaman login untuk tombol di kartu Persetujuan.
   awaitingUntil?: string | null
-  loginUrl?: string | null
+  loginUrl?: string | null  // URL halaman login
   /**
    * Langkah yang diserahkan ke pengguna saat ekstensi berhenti di tembok akun portal: `signup` (buat password akun),
    * `login` (masuk), atau `profile` (lengkapi profil portal). Disimpan ke `details.handoff_kind` untuk teks kartu.
@@ -1482,8 +1494,8 @@ export interface ReportRunInput {
   handoffKind?: unknown
   // `reason` alasan dari klien, `filledCount` jumlah isian terisi, `filledFields` daftar isian.
   reason?: string | null
-  filledCount?: number
-  filledFields?: unknown
+  filledCount?: number  // jumlah isian terisi
+  filledFields?: unknown  // daftar isian mentah dari klien
   /** REQ-065: persetujuan pemrosesan data yang dicentang otomatis, dari `autoConsents` hasil rencana. Disimpan ke `details.auto_consents`. */
   autoConsents?: unknown
   /** Berkas yang terpasang: `{ resume, cover_letter, transcript, portfolio }` (boolean), disimpan ke `details.documents_attached`. */
@@ -1497,10 +1509,10 @@ export interface ReportRunInput {
   // `questions` pertanyaan yang belum terjawab ekstensi; `stepsCount` jumlah langkah wizard; `submitCheck` bukti penentuan hasil kirim;
   // `filledScreenshot` dan `afterScreenshot` = PNG base64 (sesudah diisi, sesudah klik Submit).
   questions?: unknown[]
-  stepsCount?: unknown
-  submitCheck?: unknown
-  filledScreenshot?: unknown
-  afterScreenshot?: unknown
+  stepsCount?: unknown  // jumlah langkah wizard
+  submitCheck?: unknown  // bukti penentuan hasil kirim
+  filledScreenshot?: unknown  // tangkapan layar sesudah diisi (PNG base64)
+  afterScreenshot?: unknown  // tangkapan layar sesudah klik kirim (PNG base64)
 }
 
 /**
@@ -1509,16 +1521,16 @@ export interface ReportRunInput {
  * `lateQuotaExceeded` / `lateExpired` = penanda terlambat pada laporan kirim.
  */
 export interface ReportRunResult {
-  ok: true
-  runId: string
-  logStatus: 'success' | 'submit_unverified' | 'ready' | 'incomplete' | 'awaiting_login'
-  applicationStatus: ApplicationStatus | null
-  screenshots: { filledPath: string | null; afterPath: string | null }
+  ok: true  // selalu true bila tidak melempar galat
+  runId: string  // id eksekusi
+  logStatus: 'success' | 'submit_unverified' | 'ready' | 'incomplete' | 'awaiting_login'  // status baris log yang ditulis
+  applicationStatus: ApplicationStatus | null  // status kartu lamaran sesudah laporan, atau null bila tak berubah
+  screenshots: { filledPath: string | null; afterPath: string | null }  // path tangkapan layar yang tersimpan
   /** true bila klaim `approval_submit_claims` milik run ini dihapus (hanya pada hasil "tidak terkirim" dengan `runId` yang cocok). */
   claimReleased: boolean
   /** Hanya bermakna pada `submitted` / `submit_unverified`: kuota atau masa berlaku sudah lewat saat laporan masuk. */
   lateQuotaExceeded: boolean
-  lateExpired: boolean
+  lateExpired: boolean  // true bila persetujuan sudah kedaluwarsa saat laporan masuk
 }
 
 /**
@@ -1555,23 +1567,23 @@ export interface ReportRunResult {
  * jalan terlepas dari alur ini (`runDetached`). Notifikasi tidak pernah ditunggu sebelum membalas.
  */
 export async function reportExtensionRun(
-  db: GuardDb & { storage?: any },
-  userId: string,
-  input: ReportRunInput,
-  now: Date = new Date(),
-  afterReply: AfterReply = runDetached
-): Promise<ReportRunResult> {
+  db: GuardDb & { storage?: any },  // klien Supabase (service role) plus Storage
+  userId: string,  // pemilik token ekstensi
+  input: ReportRunInput,  // data laporan dari ekstensi
+  now: Date = new Date(),  // jam acuan (bisa diganti saat tes)
+  afterReply: AfterReply = runDetached  // penjadwal tugas susulan setelah balasan terkirim
+): Promise<ReportRunResult> {  // mengembalikan ringkasan hasil pencatatan
   // `outcome` dari klien bisa berupa apa saja; `has()` memeriksa keanggotaan himpunan (cepat, tepat).
   if (!VALID_OUTCOMES.has(input.outcome)) {
-    throw new ExtensionRunnerError(400, 'invalid_outcome', 'Status hasil eksekusi ekstensi tidak valid')
+    throw new ExtensionRunnerError(400, 'invalid_outcome', 'Status hasil eksekusi ekstensi tidak valid')  // hasil eksekusi tak dikenal: tolak 400
   }
-  const outcome = input.outcome
-  const pageUrl = sanitizeHttpUrl(input.pageUrl)
-  if (!pageUrl) throw new ExtensionRunnerError(400, 'invalid_url', 'URL tab aktif tidak valid')
-  if (isLinkedInUrl(pageUrl)) {
-    throw new ExtensionRunnerError(403, 'linkedin_manual_only', 'Ekstensi tidak diperbolehkan melapor aksi pada domain LinkedIn.')
+  const outcome = input.outcome  // hasil yang sudah lolos daftar putih
+  const pageUrl = sanitizeHttpUrl(input.pageUrl)  // URL tab aktif yang sudah dibersihkan
+  if (!pageUrl) throw new ExtensionRunnerError(400, 'invalid_url', 'URL tab aktif tidak valid')  // URL tak sah: tolak 400
+  if (isLinkedInUrl(pageUrl)) {  // domain LinkedIn: tolak 403 (LinkedIn hanya jalur manual)
+    throw new ExtensionRunnerError(403, 'linkedin_manual_only', 'Ekstensi tidak diperbolehkan melapor aksi pada domain LinkedIn.')  // pesan penolakan LinkedIn
   }
-  const runId = parseRunId(input.runId) ?? crypto.randomUUID()
+  const runId = parseRunId(input.runId) ?? crypto.randomUUID()  // id eksekusi dari klien bila UUID sah, jika tidak dibuat baru
   // `sent` = true bila hasilnya kirim (submitted atau submit_unverified). Banyak cabang di bawah memakai ini: pada hasil kirim aturan dilonggarkan
   // (catat apa pun yang terjadi), pada hasil lain aturan ketat (galat dilempar).
   const sent = SENT_OUTCOMES.has(outcome)
@@ -1581,31 +1593,31 @@ export async function reportExtensionRun(
   // 1. Persetujuan. Setelah pengiriman terjadi, hanya yang mustahil dicatat yang menolak (tidak ada baris, lowongan lain,
   //    sudah ada log kirim). Kuota, masa berlaku, dan status hanya ditandai.
   let approvalRow: Record<string, any>
-  let late: LateFlags = { expired: false, notApproved: false }
-  if (sent) {
+  let late: LateFlags = { expired: false, notApproved: false }  // penanda terlambat, bawaan tidak terlambat
+  if (sent) {  // cabang hasil kirim
     // `afterSend: true`: klik Submit sudah terjadi, jadi status/masa berlaku yang tidak lolos tidak menolak laporan, hanya ditandai di `late`.
     // Yang tetap menolak: persetujuan tidak ada, lowongan berbeda, atau sudah ada log kirim (mencegah catatan ganda).
     const check = await verifyExtensionApproval(db, { userId, approvalId: input.approvalId, jobId: input.jobId, now, afterSend: true })
-    if ('code' in check) throw new ExtensionRunnerError(check.statusCode, check.code, check.error)
-    approvalRow = check.row
-    late = check.late
-  } else {
+    if ('code' in check) throw new ExtensionRunnerError(check.statusCode, check.code, check.error)  // ditolak: lempar galat sesuai kode pemeriksaan
+    approvalRow = check.row  // baris persetujuan
+    late = check.late  // penanda terlambat dari pemeriksaan
+  } else {  // cabang hasil bukan-kirim
     // Bukan hasil kirim: cukup pastikan persetujuan ada dan milik pengguna, serta `jobId` (bila dikirim) cocok. Status dan masa berlaku tidak diperiksa
     // karena laporan seperti `ready`/`incomplete` memang boleh terjadi pada persetujuan yang sebentar lagi kedaluwarsa.
     const found = await loadApprovalRow(db, userId, input.approvalId)
-    if ('code' in found) throw new ExtensionRunnerError(found.statusCode, found.code, found.error)
-    if (input.jobId && found.row.job_id !== input.jobId) {
-      throw new ExtensionRunnerError(409, 'approval_job_mismatch', 'Persetujuan ini untuk lowongan lain')
+    if ('code' in found) throw new ExtensionRunnerError(found.statusCode, found.code, found.error)  // persetujuan tak ada atau bukan milik pengguna: lempar galat
+    if (input.jobId && found.row.job_id !== input.jobId) {  // lowongan di laporan beda dengan persetujuan
+      throw new ExtensionRunnerError(409, 'approval_job_mismatch', 'Persetujuan ini untuk lowongan lain')  // tolak 409: persetujuan untuk lowongan lain
     }
-    approvalRow = found.row
+    approvalRow = found.row  // baris persetujuan
   }
 
   // Hanya untuk hasil kirim: tandai bila kuota sudah penuh saat laporan masuk. Galat baca kuota ditelan (`catch` kosong) karena pencatatan tidak boleh gagal karenanya.
-  let lateQuotaExceeded = false
-  if (sent) {
-    try {
-      lateQuotaExceeded = !(await checkExtensionDailyQuota(db, userId, now)).allowed
-    } catch {
+  let lateQuotaExceeded = false  // bawaan: kuota belum penuh
+  if (sent) {  // hanya untuk hasil kirim
+    try {  // coba baca kuota harian
+      lateQuotaExceeded = !(await checkExtensionDailyQuota(db, userId, now)).allowed  // terlambat bila kuota harian sudah tidak mengizinkan
+    } catch {  // galat baca kuota
       // Kegagalan membaca kuota tidak boleh menghalangi pencatatan pengiriman yang sudah terjadi.
     }
   }
@@ -1613,32 +1625,32 @@ export async function reportExtensionRun(
   // `decoded` = tempat dua buffer PNG hasil dekode; `Record<'filled' | 'after', Buffer | null>` = objek dengan dua kunci itu, nilainya `Buffer` atau null.
   // 2. Bukti. Pada hasil kirim, bukti yang tidak sah dibuang (ditandai), tidak pernah menggagalkan pencatatan.
   const decoded: Record<'filled' | 'after', Buffer | null> = { filled: null, after: null }
-  let screenshotRejected: string | null = null
+  let screenshotRejected: string | null = null  // kode alasan bukti ditolak, bila ada
   // `[[nama, nilai], [nama, nilai]] as const` = array pasangan yang dikunci sebagai tuple read-only (`as const`), sehingga `name` bertipe 'filled' | 'after' (bukan sekadar string).
   // Destructuring `[name, raw]` mengambil dua unsur tiap pasangan. Pada hasil kirim, galat dekode (`ExtensionRunnerError`) ditelan dan kodenya dicatat di
   // `screenshotRejected`; pada hasil lain galat dilempar. Galat jenis lain selalu dilempar ulang.
   for (const [name, raw] of [['filled', input.filledScreenshot], ['after', input.afterScreenshot]] as const) {
-    try {
-      decoded[name] = decodePngBase64(raw)
-    } catch (err) {
-      if (!sent || !(err instanceof ExtensionRunnerError)) throw err
-      screenshotRejected = err.code
+    try {  // coba dekode PNG base64
+      decoded[name] = decodePngBase64(raw)  // simpan buffer hasil dekode
+    } catch (err) {  // gagal dekode
+      if (!sent || !(err instanceof ExtensionRunnerError)) throw err  // hasil bukan-kirim atau galat lain: lempar ulang
+      screenshotRejected = err.code  // hasil kirim: catat kode penolakan saja
     }
   }
   // Dua unggahan dijalankan paralel (`Promise.all`). Keduanya tidak melempar galat (mengembalikan null bila gagal).
   const [filledRef, afterRef] = await Promise.all([
-    uploadEvidencePng(db, userId, runId, 'filled', decoded.filled),
-    uploadEvidencePng(db, userId, runId, 'after', decoded.after),
+    uploadEvidencePng(db, userId, runId, 'filled', decoded.filled),  // unggah tangkapan layar sesudah diisi
+    uploadEvidencePng(db, userId, runId, 'after', decoded.after),  // unggah tangkapan layar sesudah klik kirim
   ])
 
   // Padanan SQL: SELECT id, title, company, platform_source FROM jobs WHERE id = :approvalRow.job_id LIMIT 1. Gagal baca -> `job` null
   // (judul dan perusahaan nanti memakai cadangan dari persetujuan).
   let job: Record<string, any> | null = null
-  try {
-    const res = await db.from('jobs').select('id, title, company, platform_source').eq('id', approvalRow.job_id).maybeSingle()
-    job = res?.data ?? null
-  } catch {
-    job = null
+  try {  // coba baca lowongan
+    const res = await db.from('jobs').select('id, title, company, platform_source').eq('id', approvalRow.job_id).maybeSingle()  // ambil judul, perusahaan, dan sumber portal lowongan
+    job = res?.data ?? null  // tidak ketemu: null
+  } catch {  // galat baca
+    job = null  // pakai null; judul dan perusahaan memakai cadangan
   }
 
   // Pemetaan hasil -> status log (rantai ternary): submitted -> 'success'; submit_unverified -> 'submit_unverified'; ready -> 'ready';
@@ -1646,15 +1658,15 @@ export async function reportExtensionRun(
   // Tipe `ReportRunResult['logStatus']` mengambil tipe properti `logStatus` dari interface (indexed access type).
   // 3. Baris log dengan kunci `details` worker.
   const logStatus: ReportRunResult['logStatus'] =
-    outcome === 'submitted'
-      ? 'success'
-      : outcome === 'submit_unverified'
-        ? 'submit_unverified'
-        : outcome === 'ready'
-          ? 'ready'
-          : outcome === 'awaiting_login'
-            ? 'awaiting_login'
-            : 'incomplete'
+    outcome === 'submitted'  // terkirim terkonfirmasi
+      ? 'success'  // log: success
+      : outcome === 'submit_unverified'  // terkirim tetapi tak terverifikasi
+        ? 'submit_unverified'  // log: submit_unverified
+        : outcome === 'ready'  // siap dikirim manual
+          ? 'ready'  // log: ready
+          : outcome === 'awaiting_login'  // menunggu login
+            ? 'awaiting_login'  // log: awaiting_login
+            : 'incomplete'  // selain itu: incomplete
 
   // `awaitingLogin` mematikan banyak isian di bawah (tidak ada isian/pertanyaan yang dicatat saat berhenti di tembok login).
   const awaitingLogin = outcome === 'awaiting_login'
@@ -1663,110 +1675,110 @@ export async function reportExtensionRun(
   // Fungsi segera-jalan (IIFE: `(() => {...})()`) agar bisa memakai beberapa pernyataan dalam satu ekspresi `const`. Hasilnya: untuk `awaiting_login`
   // waktu batas menunggu = nilai klien bila di masa depan, dijepit maksimal sekarang + 15 menit; kalau tidak sah, sekarang + 15 menit. Selain itu null.
   const awaitingUntilIso = (() => {
-    if (!awaitingLogin) return null
-    const maxAt = now.getTime() + EXTENSION_AWAITING_LOGIN_MAX_MS
-    const raw = typeof input.awaitingUntil === 'string' ? Date.parse(input.awaitingUntil) : NaN
-    const clamped = Number.isFinite(raw) && raw > now.getTime() ? Math.min(raw, maxAt) : maxAt
-    return new Date(clamped).toISOString()
+    if (!awaitingLogin) return null  // bukan menunggu login: null
+    const maxAt = now.getTime() + EXTENSION_AWAITING_LOGIN_MAX_MS  // batas atas: sekarang + 15 menit
+    const raw = typeof input.awaitingUntil === 'string' ? Date.parse(input.awaitingUntil) : NaN  // waktu dari klien bila teks, selain itu bukan angka
+    const clamped = Number.isFinite(raw) && raw > now.getTime() ? Math.min(raw, maxAt) : maxAt  // pakai nilai klien bila di masa depan (maksimal batas atas), selain itu batas atas
+    return new Date(clamped).toISOString()  // ubah ke format ISO
   })()
   // IIFE yang menghasilkan URL halaman login bersih (hanya `origin` + `pathname`, query dibuang). Dipakai pada `awaiting_login`; ditolak bila LinkedIn atau tidak sah.
   const cleanLoginUrl = (() => {
-    if (!awaitingLogin) return null
-    const safe = sanitizeHttpUrl(input.loginUrl ?? pageUrl)
-    if (!safe || isLinkedInUrl(safe)) return null
-    const u = new URL(safe)
-    return `${u.origin}${u.pathname}`
+    if (!awaitingLogin) return null  // bukan menunggu login: null
+    const safe = sanitizeHttpUrl(input.loginUrl ?? pageUrl)  // URL login dari klien, bawaan URL halaman
+    if (!safe || isLinkedInUrl(safe)) return null  // tak sah atau LinkedIn: null
+    const u = new URL(safe)  // urai URL
+    return `${u.origin}${u.pathname}`  // origin + path saja
   })()
 
   // Mulai di sini: tiap bagian laporan dibersihkan. Pada `awaiting_login` isian dikosongkan; pada hasil kirim pertanyaan dikosongkan (sudah tidak relevan).
   const filledFields = awaitingLogin ? [] : sanitizeFilledFields(input.filledFields)
-  const autoConsents = awaitingLogin ? [] : sanitizeAutoConsents(input.autoConsents)
+  const autoConsents = awaitingLogin ? [] : sanitizeAutoConsents(input.autoConsents)  // persetujuan otomatis
   const questions = sent || awaitingLogin ? [] : sanitizePendingQuestions(input.questions)
   // Kontrol rahasia (kata sandi dan sejenisnya) dicatat terpisah, hanya labelnya; `details.questions` hanya berisi pertanyaan yang bisa dijawab di Applify.
   // Kontrol rahasia dicatat terpisah (label saja): `details.questions` hanya berisi yang bisa dijawab di Applify.
   const secretSkipped = sent || awaitingLogin ? [] : sanitizeSecretSkips(input.questions)
-  const documentsAttached = awaitingLogin ? null : sanitizeFilesAttached(input.filesAttached)
-  const actionLog = sanitizeActionLog(input.actionLog)
-  const nextSteps = sent ? [] : sanitizeNextSteps(input.nextSteps)
+  const documentsAttached = awaitingLogin ? null : sanitizeFilesAttached(input.filesAttached)  // berkas terpasang
+  const actionLog = sanitizeActionLog(input.actionLog)  // catatan audit aksi
+  const nextSteps = sent ? [] : sanitizeNextSteps(input.nextSteps)  // langkah berikutnya bagi pengguna
   // `filledCount` = angka dari klien (dibulatkan, tidak negatif) atau, bila lebih kecil, jumlah isian yang benar-benar tercatat (nilai terbesar menang).
   // `Number(x ?? 0) || 0` mengubah NaN menjadi 0.
   const rawCount = awaitingLogin ? 0 : Math.max(0, Math.floor(Number(input.filledCount ?? 0) || 0))
-  const filledCount = Math.max(rawCount, filledFields.length)
+  const filledCount = Math.max(rawCount, filledFields.length)  // ambil yang lebih besar: angka klien atau jumlah isian tercatat
   // Jumlah langkah wizard: angka berhingga >= 1, dibulatkan ke bawah dan dijepit maksimal 20; selain itu null.
   const stepsCount =
-    typeof input.stepsCount === 'number' && Number.isFinite(input.stepsCount) && input.stepsCount >= 1
-      ? Math.min(20, Math.floor(input.stepsCount))
-      : null
+    typeof input.stepsCount === 'number' && Number.isFinite(input.stepsCount) && input.stepsCount >= 1  // angka berhingga >= 1
+      ? Math.min(20, Math.floor(input.stepsCount))  // dibulatkan ke bawah, maksimal 20
+      : null  // selain itu null
   // Kolom wajib yang masih kosong. Label cadangan diambil dari pertanyaan WAJIB (`q.required`) yang dikenal, gabungan pertanyaan biasa dan yang rahasia.
   const remaining = awaitingLogin
-    ? []
-    : sanitizeRemainingRequired(
-        input.remainingRequired,
-        [...questions, ...secretSkipped].filter((q) => q.required).map((q) => q.label)
-      )
+    ? []  // menunggu login: kosong
+    : sanitizeRemainingRequired(  // selain itu bersihkan daftar kolom wajib
+        input.remainingRequired,  // daftar dari klien
+        [...questions, ...secretSkipped].filter((q) => q.required).map((q) => q.label)  // label cadangan: pertanyaan wajib yang dikenal, termasuk yang rahasia
+      )  // tutup pemanggilan
   // Status kartu lamaran (`ai_applications.status`) yang dituju: null bila menunggu login; 'submitted' bila log 'success'; 'ready' bila log 'ready' atau
   // 'submit_unverified', atau ada isian terisi; selain itu null (tidak mengubah apa pun). Hasil kirim yang tidak pasti hanya sampai 'ready', bukan 'submitted'.
   const targetAppStatus: ApplicationStatus | null = awaitingLogin
-    ? null
-    : logStatus === 'success'
-      ? 'submitted'
-      : logStatus === 'ready' || logStatus === 'submit_unverified' || filledCount > 0
-        ? 'ready'
-        : null
+    ? null  // menunggu login: tidak ada status
+    : logStatus === 'success'  // terkirim terkonfirmasi
+      ? 'submitted'  // kartu: submitted
+      : logStatus === 'ready' || logStatus === 'submit_unverified' || filledCount > 0  // siap atau tak terverifikasi atau ada isian terisi
+        ? 'ready'  // kartu: ready
+        : null  // selain itu: tidak mengubah kartu
   // URL akhir tanpa query/fragment (hanya origin + path) agar token di query tidak masuk log.
   const finalUrlClean = (() => {
-    const u = new URL(pageUrl)
-    return `${u.origin}${u.pathname}`
+    const u = new URL(pageUrl)  // urai URL halaman
+    return `${u.origin}${u.pathname}`  // origin + path saja, tanpa query
   })()
 
   // Isi kolom JSON `application_logs.details`. Kuncinya memakai bentuk yang sama dengan worker agar UI memperlakukan hasil ekstensi dan worker sama.
   // Pola `...(kondisi ? { kunci: nilai } : {})` = menambahkan properti hanya bila kondisi benar (menyebarkan objek kosong bila salah).
   const details: Record<string, any> = {
-    channel: 'extension',
-    run_id: runId,
-    ...(queueJobId ? { queue_job_id: queueJobId } : {}),
-    reason: reasonFor(outcome, input.reason, filledCount),
-    application_status: targetAppStatus ?? 'unchanged',
-    approval_request_id: input.approvalId,
-    fields_filled: filledCount,
-    fields_by_kind: fieldsByKind(filledFields),
-    filled_fields: filledFields,
-    ...(autoConsents.length > 0 ? { auto_consents: autoConsents } : {}),
-    remaining_required: remaining,
-    ...(awaitingUntilIso ? { awaiting_until: awaitingUntilIso } : {}),
-    ...(cleanLoginUrl ? { login_url: cleanLoginUrl } : {}),
+    channel: 'extension',  // saluran: ekstensi
+    run_id: runId,  // id eksekusi
+    ...(queueJobId ? { queue_job_id: queueJobId } : {}),  // id antrean bila ada
+    reason: reasonFor(outcome, input.reason, filledCount),  // kode alasan
+    application_status: targetAppStatus ?? 'unchanged',  // status kartu, atau unchanged
+    approval_request_id: input.approvalId,  // id persetujuan
+    fields_filled: filledCount,  // jumlah isian terisi
+    fields_by_kind: fieldsByKind(filledFields),  // hitungan isian per jenis
+    filled_fields: filledFields,  // daftar isian bersih
+    ...(autoConsents.length > 0 ? { auto_consents: autoConsents } : {}),  // persetujuan otomatis bila ada
+    remaining_required: remaining,  // kolom wajib yang masih kosong
+    ...(awaitingUntilIso ? { awaiting_until: awaitingUntilIso } : {}),  // batas menunggu login bila ada
+    ...(cleanLoginUrl ? { login_url: cleanLoginUrl } : {}),  // URL login bila ada
     // `handoff_kind` (signup/login/profile) hanya dicatat pada hasil bukan-kirim, dan hanya bila nilainya salah satu jenis yang dikenal (`isExtHandoffKind`).
     // STATUS UAT-045: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-handoff-uat045.test.ts) | E2E BELUM
     ...(!sent && isExtHandoffKind(input.handoffKind) ? { handoff_kind: input.handoffKind } : {}),
-    ...(stepsCount !== null ? { steps_count: stepsCount } : {}),
-    ...(questions.length > 0 ? { questions, questions_pending: questions.length } : {}),
-    ...(secretSkipped.length > 0 ? { secret_skipped: secretSkipped.map((q) => ({ key: q.key, label: q.label, required: q.required })) } : {}),
-    ...(documentsAttached ? { documents_attached: documentsAttached } : {}),
-    ...(actionLog.length > 0 ? { action_log: actionLog } : {}),
-    ...(nextSteps.length > 0 ? { next_steps: nextSteps } : {}),
+    ...(stepsCount !== null ? { steps_count: stepsCount } : {}),  // jumlah langkah wizard bila ada
+    ...(questions.length > 0 ? { questions, questions_pending: questions.length } : {}),  // pertanyaan menunggu jawaban beserta jumlahnya
+    ...(secretSkipped.length > 0 ? { secret_skipped: secretSkipped.map((q) => ({ key: q.key, label: q.label, required: q.required })) } : {}),  // kontrol rahasia yang dilewati (label saja)
+    ...(documentsAttached ? { documents_attached: documentsAttached } : {}),  // berkas terpasang bila ada
+    ...(actionLog.length > 0 ? { action_log: actionLog } : {}),  // catatan audit bila ada
+    ...(nextSteps.length > 0 ? { next_steps: nextSteps } : {}),  // langkah berikutnya bila ada
     // `submit_clicked` true bila lamaran dikirim, atau formulir ditolak validasi (tombol memang sudah diklik).
     submit_clicked: sent || outcome === 'validation_error',
-    submit_check: buildSubmitCheck(input.submitCheck, outcome, pageUrl),
-    screenshots: { filled: filledRef, after: afterRef },
-    final_url: finalUrlClean,
+    submit_check: buildSubmitCheck(input.submitCheck, outcome, pageUrl),  // bukti penentuan hasil kirim (aman untuk disimpan)
+    screenshots: { filled: filledRef, after: afterRef },  // path tangkapan layar di Storage
+    final_url: finalUrlClean,  // URL akhir tanpa query
     // Penanda "terlambat" hanya untuk hasil kirim: `late_quota_exceeded`, `late_expired`, dan (bila perlu) `late_not_approved`.
     ...(sent
-      ? { late_quota_exceeded: lateQuotaExceeded, late_expired: late.expired, ...(late.notApproved ? { late_not_approved: true } : {}) }
-      : {}),
-    ...(screenshotRejected ? { screenshot_rejected: screenshotRejected } : {}),
+      ? { late_quota_exceeded: lateQuotaExceeded, late_expired: late.expired, ...(late.notApproved ? { late_not_approved: true } : {}) }  // pada hasil kirim: tandai terlambat kuota, terlambat kedaluwarsa, dan belum disetujui bila ada
+      : {}),  // hasil lain: tanpa penanda
+    ...(screenshotRejected ? { screenshot_rejected: screenshotRejected } : {}),  // bukti ditolak: simpan kodenya
   }
 
   // INSERT satu baris log. Padanan SQL: INSERT INTO application_logs (user_id, job_id, job_title, company, action, platform, status, details)
   // VALUES (...). Judul/perusahaan diutamakan dari tabel `jobs`, cadangannya dari persetujuan. `action = 'apply'` dipakai juga oleh worker.
   const { error: logErr } = await db.from('application_logs').insert({
-    user_id: userId,
-    job_id: String(approvalRow.job_id),
-    job_title: job?.title ?? approvalRow.job_title ?? null,
-    company: job?.company ?? approvalRow.company ?? null,
-    action: 'apply',
-    platform: String(job?.platform_source ?? 'web'),
-    status: logStatus,
-    details,
+    user_id: userId,  // pemilik log
+    job_id: String(approvalRow.job_id),  // lowongan
+    job_title: job?.title ?? approvalRow.job_title ?? null,  // judul dari tabel jobs, cadangan dari persetujuan
+    company: job?.company ?? approvalRow.company ?? null,  // perusahaan dari tabel jobs, cadangan dari persetujuan
+    action: 'apply',  // aksi: apply (sama dengan worker)
+    platform: String(job?.platform_source ?? 'web'),  // sumber portal, bawaan web
+    status: logStatus,  // status log
+    details,  // rincian JSON
   })
   // Kegagalan menulis log adalah satu-satunya yang menggagalkan laporan (500), karena tanpa log pengguna bisa menekan Kirim lagi.
   if (logErr) throw new ExtensionRunnerError(500, 'log_insert_failed', `Gagal mencatat log ekstensi: ${logErr.message}`)
@@ -1774,97 +1786,97 @@ export async function reportExtensionRun(
   // Mulai bagian "sesudah log tertulis": semua di bawah dibungkus `try/catch` agar tidak ada yang bisa melempar galat lagi.
   // 4. Sesudah log tertulis tidak ada lagi yang boleh melempar: pada hasil kirim, status kartu hanya pelengkap.
   let updatedAppStatus: ApplicationStatus | null = null
-  try {
-    if (targetAppStatus && approvalRow.application_id) {
+  try {  // pembaruan status kartu dibungkus try: galat ditelan
+    if (targetAppStatus && approvalRow.application_id) {  // hanya bila ada status tujuan dan persetujuan terhubung ke kartu
       // Padanan SQL: SELECT id, status, submitted_at, follow_up_scheduled FROM ai_applications WHERE id = :application_id AND user_id = :u LIMIT 1.
       const { data: appRow } = await db
-        .from('ai_applications')
-        .select('id, status, submitted_at, follow_up_scheduled')
-        .eq('id', approvalRow.application_id)
-        .eq('user_id', userId)
-        .maybeSingle()
+        .from('ai_applications')  // tabel lamaran
+        .select('id, status, submitted_at, follow_up_scheduled')  // kolom yang dibutuhkan
+        .eq('id', approvalRow.application_id)  // kartu milik persetujuan ini
+        .eq('user_id', userId)  // dan milik pengguna ini
+        .maybeSingle()  // satu baris atau tidak ada
 
-      if (appRow) {
+      if (appRow) {  // kartu ditemukan
         // Bandingkan urutan status lama dan baru memakai `STATUS_RANK`; status baru hanya diterapkan bila lebih tinggi (tidak pernah mundur).
         // `?? 0` untuk status yang tidak dikenal.
         const currRank = STATUS_RANK[String(appRow.status)] ?? 0
-        const nextRank = STATUS_RANK[targetAppStatus] ?? 0
-        if (nextRank > currRank) {
+        const nextRank = STATUS_RANK[targetAppStatus] ?? 0  // urutan status tujuan
+        if (nextRank > currRank) {  // naik tingkat: terapkan
           // Padanan SQL: UPDATE ai_applications SET status = :target [, submitted_at = COALESCE(submitted_at, :now), follow_up_scheduled =
           // COALESCE(follow_up_scheduled, :now + interval '4 days')] WHERE id = :id AND user_id = :u. Untuk 'submitted': tanggal kirim diisi bila belum ada,
           // dan jadwal tindak lanjut ditetapkan 4 hari kemudian (`4 * 86400 * 1000` milidetik).
           const patch: Record<string, any> = { status: targetAppStatus }
-          if (targetAppStatus === 'submitted') {
-            patch.submitted_at = appRow.submitted_at ?? now.toISOString()
-            patch.follow_up_scheduled = appRow.follow_up_scheduled ?? new Date(now.getTime() + 4 * 86400 * 1000).toISOString()
+          if (targetAppStatus === 'submitted') {  // khusus terkirim
+            patch.submitted_at = appRow.submitted_at ?? now.toISOString()  // tanggal kirim diisi bila belum ada
+            patch.follow_up_scheduled = appRow.follow_up_scheduled ?? new Date(now.getTime() + 4 * 86400 * 1000).toISOString()  // tindak lanjut 4 hari kemudian bila belum dijadwalkan
           }
-          await db.from('ai_applications').update(patch).eq('id', appRow.id).eq('user_id', userId)
-          updatedAppStatus = targetAppStatus
+          await db.from('ai_applications').update(patch).eq('id', appRow.id).eq('user_id', userId)  // simpan perubahan status
+          updatedAppStatus = targetAppStatus  // catat status baru
 
-          if (targetAppStatus === 'submitted') {
-            const applicationId = String(appRow.id)
+          if (targetAppStatus === 'submitted') {  // khusus terkirim: kirim notifikasi
+            const applicationId = String(appRow.id)  // id kartu sebagai teks
             // Notifikasi tidak ditunggu: dijadwalkan lewat `afterReply` (dijalankan sesudah balasan HTTP terkirim atau terlepas lewat `runDetached`).
             // `() => notifyApplicationStatus(...)` = fungsi anonim (arrow function) yang baru dipanggil nanti; `db as any` menyingkirkan ketidakcocokan tipe klien.
             afterReply(() =>
-              notifyApplicationStatus(db as any, notificationsService, { userId, applicationId }, { dispatcher: notificationDispatcher })
-            )
+              notifyApplicationStatus(db as any, notificationsService, { userId, applicationId }, { dispatcher: notificationDispatcher })  // kirim notifikasi perubahan status ke pengguna
+            )  // tutup pemanggilan
           }
-        } else {
+        } else {  // tidak naik tingkat
           // Status kartu sudah sama atau lebih maju: tidak diubah; nilai yang dilaporkan = status yang ada sekarang.
-          updatedAppStatus = appRow.status as ApplicationStatus
+          updatedAppStatus = appRow.status as ApplicationStatus  // laporkan status yang ada
         }
       }
     }
-  } catch {
+  } catch {  // galat pembaruan status
     // Segala galat pembaruan status ditelan; hasilnya `updatedAppStatus = null`. Log kirim sudah aman tersimpan di atas.
-    updatedAppStatus = null
+    updatedAppStatus = null  // status dilaporkan null
   }
 
   // Hanya hasil "tidak terkirim" yang melepas klaim; `releaseApprovalClaim` memastikan klaim milik run ini dan tidak ada log kirim.
-  const claimReleased = RELEASE_OUTCOMES.has(outcome) ? await releaseApprovalClaim(db, userId, input.approvalId, runId) : false
+  const claimReleased = RELEASE_OUTCOMES.has(outcome) ? await releaseApprovalClaim(db, userId, input.approvalId, runId) : false  // lepas klaim bila hasil tidak terkirim, selain itu false
 
   // Menyinkronkan baris antrean `extension_apply` (terbaik-upaya, galat ditelan).
   // Perbarui antrean `extension_apply` terkait secara best-effort (tidak pernah menggagalkan log). Hanya baris
   // aktif (pending/processing) milik persetujuan ini, dan milik lease ini bila lease_id dikirim (extension-lease.ts).
   try {
-    const iso = now.toISOString()
+    const iso = now.toISOString()  // waktu sekarang dalam format ISO
     // Patch dasar: `awaiting_login` -> baris tetap `processing` (ekstensi masih menunggu pengguna login) dan `processed_at` diperbarui; hasil lain ->
     // `completed` dengan `completed_at`, galat dikosongkan. `fullQueuePatch` menambah kolom lease: `heartbeat_at` diperbarui (menunggu login) atau
     // `heartbeat_at` dan `claimed_by` dikosongkan (selesai).
     const baseQueuePatch = awaitingLogin
-      ? { status: 'processing', processed_at: iso }
-      : { status: 'completed', completed_at: iso, error_message: null }
+      ? { status: 'processing', processed_at: iso }  // menunggu login: tetap processing, catat waktu proses
+      : { status: 'completed', completed_at: iso, error_message: null }  // selesai: completed, catat waktu selesai, kosongkan galat
     const fullQueuePatch = awaitingLogin
-      ? { ...baseQueuePatch, heartbeat_at: iso }
-      : { ...baseQueuePatch, heartbeat_at: null, claimed_by: null }
+      ? { ...baseQueuePatch, heartbeat_at: iso }  // menunggu login: perbarui detak jantung lease
+      : { ...baseQueuePatch, heartbeat_at: null, claimed_by: null }  // selesai: kosongkan detak jantung dan pemilik klaim
     // Lease dari klaim; bila tidak dikirim (ekstensi lama) hanya diberi peringatan di log.
     const lease = parseLeaseId(input.leaseId)
-    if (lease.kind === 'absent') warnMissingLease('report-run')
+    if (lease.kind === 'absent') warnMissingLease('report-run')  // ekstensi lama tanpa lease: beri peringatan di log
     // `settleExtensionQueueRow` hanya menyentuh baris aktif milik persetujuan ini dan milik lease ini. Alasan penolakan selain 'not_found' dicatat sebagai peringatan.
     const settled = await settleExtensionQueueRow(db, userId, {
-      approvalId: input.approvalId,
-      queueJobId,
-      lease,
-      fullPatch: fullQueuePatch,
-      basePatch: baseQueuePatch,
+      approvalId: input.approvalId,  // id persetujuan
+      queueJobId,  // id baris antrean (bila ada)
+      lease,  // lease dari klaim
+      fullPatch: fullQueuePatch,  // patch lengkap, dengan kolom lease
+      basePatch: baseQueuePatch,  // patch dasar, bila kolom lease belum ada
     })
-    if ('reason' in settled && settled.reason !== 'not_found') {
-      console.warn(`[extension-report] baris antrean tidak disentuh (${settled.reason}) untuk persetujuan ${input.approvalId}`)
+    if ('reason' in settled && settled.reason !== 'not_found') {  // alasan penolakan selain not_found: peringatan
+      console.warn(`[extension-report] baris antrean tidak disentuh (${settled.reason}) untuk persetujuan ${input.approvalId}`)  // catat peringatan ke log server
     }
-  } catch {
+  } catch {  // galat sinkronisasi antrean
     // Abaikan kegagalan sinkronisasi baris antrean sesudah log hasil tersimpan aman.
   }
 
   // Ringkasan hasil untuk ekstensi.
   return {
-    ok: true,
-    runId,
-    logStatus,
-    applicationStatus: updatedAppStatus,
-    screenshots: { filledPath: filledRef?.path ?? null, afterPath: afterRef?.path ?? null },
-    claimReleased,
-    lateQuotaExceeded,
-    lateExpired: late.expired,
+    ok: true,  // laporan diterima
+    runId,  // id eksekusi
+    logStatus,  // status log yang ditulis
+    applicationStatus: updatedAppStatus,  // status kartu sesudah laporan
+    screenshots: { filledPath: filledRef?.path ?? null, afterPath: afterRef?.path ?? null },  // path tangkapan layar
+    claimReleased,  // apakah klaim dilepas
+    lateQuotaExceeded,  // terlambat kuota
+    lateExpired: late.expired,  // terlambat kedaluwarsa
   }
 }
 
@@ -1888,14 +1900,14 @@ const MAX_AUTO_SUBMIT_MESSAGE = 300
 // log TERBARU; tanpa penyalinan, baris berhenti (yang terbaru) tidak memuat isian dan tangkapan layar sehingga kartu tampak kosong.
 /** Bukti dari log `ready` sebelumnya yang dibawa ke baris berhenti, supaya kartu Persetujuan tetap menampilkan isian dan tangkapan layar. */
 const CARRIED_READY_KEYS = [
-  'fields_filled',
-  'fields_by_kind',
-  'filled_fields',
-  'remaining_required',
-  'documents_attached',
-  'screenshots',
-  'steps_count',
-  'final_url',
+  'fields_filled',  // jumlah isian terisi
+  'fields_by_kind',  // hitungan isian per jenis
+  'filled_fields',  // daftar isian
+  'remaining_required',  // kolom wajib yang kosong
+  'documents_attached',  // berkas terpasang
+  'screenshots',  // tangkapan layar
+  'steps_count',  // jumlah langkah
+  'final_url',  // URL akhir
 ] as const
 // Catatan: konstanta berikut (`CARRY_QUESTIONS_CODES`) berstatus BEKU dan dijaga tes `tests/extension-auto-submit-stop.test.ts`.
 // `new Set([...])` = himpunan nilai unik; `has(x)` dipakai di `recordAutoSubmitStop` untuk memutuskan apakah `questions` ikut disalin.
@@ -1914,15 +1926,15 @@ const CARRY_QUESTIONS_CODES: ReadonlySet<string> = new Set(['needs_input', 'run_
  * validasi tipe dilakukan di dalam fungsi, bukan oleh TypeScript. Field berakhiran `?` boleh tidak ada.
  */
 export interface AutoSubmitStopInput {
-  approvalId: unknown
-  jobId?: unknown
+  approvalId: unknown  // id persetujuan
+  jobId?: unknown  // id lowongan (opsional)
   /** Kode alasan dari ekstensi (huruf kecil, angka, `_`, `.`, `:`, `-`), mis. `missing_required_fields`. */
   code: unknown
   /** Pesan singkat berbahasa Indonesia untuk pengguna. */
   message: unknown
   /** Gerbang yang menolak, mis. `queue_finalize` atau `submit_gate`. */
   gate?: unknown
-  queueJobId?: unknown
+  queueJobId?: unknown  // id baris antrean (opsional)
 }
 
 /**
@@ -1960,73 +1972,73 @@ export interface AutoSubmitStopInput {
  * tidak menulis baris baru.
  */
 export async function recordAutoSubmitStop(
-  db: GuardDb,
-  userId: string,
-  input: AutoSubmitStopInput,
-  now: Date = new Date()
+  db: GuardDb,  // klien Supabase
+  userId: string,  // pemilik token ekstensi
+  input: AutoSubmitStopInput,  // data berhenti
+  now: Date = new Date()  // jam acuan
 ): Promise<{ ok: true; recorded: boolean }> {
   // Type guard dengan `typeof`: `input.code` bertipe `unknown`, jadi harus dibuktikan `string` dulu sebelum dites regex. Hasilnya string atau `null`.
   const code = typeof input.code === 'string' && AUTO_SUBMIT_CODE_RE.test(input.code) ? input.code : null
-  if (!code) throw new ExtensionRunnerError(400, 'invalid_code', 'Kode alasan tidak valid')
-  const message = cleanLine(input.message, MAX_AUTO_SUBMIT_MESSAGE)
-  if (!message) throw new ExtensionRunnerError(400, 'invalid_message', 'Pesan alasan wajib diisi')
+  if (!code) throw new ExtensionRunnerError(400, 'invalid_code', 'Kode alasan tidak valid')  // kode tak sah: tolak 400
+  const message = cleanLine(input.message, MAX_AUTO_SUBMIT_MESSAGE)  // pesan dibersihkan, maksimal 300 karakter
+  if (!message) throw new ExtensionRunnerError(400, 'invalid_message', 'Pesan alasan wajib diisi')  // pesan kosong: tolak 400
   // Pola yang sama untuk `gate`, tetapi `null` di sini tidak membuat galat karena gerbang opsional.
   const gate = typeof input.gate === 'string' && AUTO_SUBMIT_GATE_RE.test(input.gate) ? input.gate : null
-  const approvalId = typeof input.approvalId === 'string' ? input.approvalId : ''
-  const jobId = typeof input.jobId === 'string' && input.jobId ? input.jobId : null
+  const approvalId = typeof input.approvalId === 'string' ? input.approvalId : ''  // id persetujuan bila teks, selain itu kosong
+  const jobId = typeof input.jobId === 'string' && input.jobId ? input.jobId : null  // id lowongan bila teks tak kosong, selain itu null
   // `isUuid(...)` bertindak sebagai type guard (lihat definisinya di atas): bila true, `input.queueJobId` dianggap string UUID; selain itu `null`.
   const queueJobId = isUuid(input.queueJobId) ? input.queueJobId : null
 
   // `verifyExtensionApproval` mengembalikan salah satu dari dua bentuk: objek sukses `{ row }` atau objek galat berisi `code`.
   // Operator `'code' in check` memeriksa bentuk mana yang diterima (narrowing tipe union di TypeScript).
   const check = await verifyExtensionApproval(db, { userId, approvalId, jobId, now })
-  if ('code' in check) throw new ExtensionRunnerError(check.statusCode, check.code, check.error)
-  const approvalRow = check.row
+  if ('code' in check) throw new ExtensionRunnerError(check.statusCode, check.code, check.error)  // ditolak: lempar galat sesuai kode pemeriksaan
+  const approvalRow = check.row  // baris persetujuan
 
   // Pemeriksaan duplikat. Padanan SQL: `SELECT id FROM application_logs WHERE user_id=? AND status='ready' AND details @> '{"approval_request_id":..., "reason":"auto_submit_stopped", "queue_job_id":...}' LIMIT 1`.
   // `.contains('details', {...})` di Supabase = operator Postgres `@>` (JSONB containment: kolom JSON memuat objek ini).
   // Galat query sengaja tidak dilempar (`!dupErr`): bila cek gagal, laporan tetap ditulis daripada hilang.
   if (queueJobId) {
-    const { data: dup, error: dupErr } = await db
-      .from('application_logs')
-      .select('id')
-      .eq('user_id', userId)
-      .eq('status', 'ready')
-      .contains('details', { approval_request_id: approvalId, reason: AUTO_SUBMIT_STOPPED_REASON, queue_job_id: queueJobId })
-      .limit(1)
-    if (!dupErr && Array.isArray(dup) && dup.length > 0) return { ok: true, recorded: false }
+    const { data: dup, error: dupErr } = await db  // cek apakah baris berhenti untuk antrean ini sudah ada
+      .from('application_logs')  // tabel log
+      .select('id')  // cukup ambil id
+      .eq('user_id', userId)  // milik pengguna ini
+      .eq('status', 'ready')  // berstatus ready
+      .contains('details', { approval_request_id: approvalId, reason: AUTO_SUBMIT_STOPPED_REASON, queue_job_id: queueJobId })  // rincian memuat persetujuan, alasan berhenti, dan id antrean yang sama
+      .limit(1)  // satu baris sudah cukup
+    if (!dupErr && Array.isArray(dup) && dup.length > 0) return { ok: true, recorded: false }  // sudah ada: jangan catat ganda
   }
 
   // Padanan SQL: `SELECT id, title, company, platform_source FROM jobs WHERE id = approval.job_id LIMIT 1`.
   // `maybeSingle()` = hasilnya satu baris atau `null` (tidak melempar bila kosong). `try/catch` menjadikan kegagalan baca sebagai `null`.
   let job: Record<string, any> | null = null
-  try {
-    const res = await db.from('jobs').select('id, title, company, platform_source').eq('id', approvalRow.job_id).maybeSingle()
-    job = res?.data ?? null
-  } catch {
-    job = null
+  try {  // coba baca lowongan
+    const res = await db.from('jobs').select('id, title, company, platform_source').eq('id', approvalRow.job_id).maybeSingle()  // ambil judul, perusahaan, dan sumber portal
+    job = res?.data ?? null  // tidak ketemu: null
+  } catch {  // galat baca
+    job = null  // pakai null; judul dan perusahaan memakai cadangan
   }
 
   // Tempat menampung bukti yang disalin. Padanan SQL: `SELECT details FROM application_logs WHERE user_id=? AND status='ready' AND details @> {approval_request_id, channel:'extension'} ORDER BY created_at DESC LIMIT 5`.
   const carried: Record<string, unknown> = {}
-  try {
-    const { data: prev } = await db
-      .from('application_logs')
-      .select('details')
-      .eq('user_id', userId)
-      .eq('status', 'ready')
-      .contains('details', { approval_request_id: approvalId, channel: 'extension' })
-      .order('created_at', { ascending: false })
-      .limit(5)
+  try {  // coba baca log ready sebelumnya
+    const { data: prev } = await db  // ambil rincian
+      .from('application_logs')  // tabel log
+      .select('details')  // hanya kolom rincian
+      .eq('user_id', userId)  // milik pengguna ini
+      .eq('status', 'ready')  // berstatus ready
+      .contains('details', { approval_request_id: approvalId, channel: 'extension' })  // untuk persetujuan ini dan saluran ekstensi
+      .order('created_at', { ascending: false })  // terbaru lebih dulu
+      .limit(5)  // paling banyak 5 baris
     // Cari log `ready` terbaru yang BUKAN baris berhenti sebelumnya (`reason !== AUTO_SUBMIT_STOPPED_REASON`), karena baris berhenti tidak memuat bukti. `?.` = aman bila `r` null.
     const source = (Array.isArray(prev) ? prev : []).find((r: any) => r?.details && r.details.reason !== AUTO_SUBMIT_STOPPED_REASON)
-    if (source) {
+    if (source) {  // ada bukti yang bisa disalin
       // Salin tiap kunci bukti bila ada di `source.details`. `!== undefined` (bukan sekadar truthy) supaya nilai `0`, `false`, atau `[]` ikut tersalin.
       for (const key of CARRIED_READY_KEYS) if (source.details[key] !== undefined) carried[key] = source.details[key]
       // Pertanyaan wajib hanya ikut dibawa untuk kode `needs_input` atau `run_state_cleared`, supaya UI tetap menampilkan pertanyaan yang belum dijawab.
       if (CARRY_QUESTIONS_CODES.has(code) && source.details.questions !== undefined) carried.questions = source.details.questions
-    }
-  } catch {
+    }  // tutup cabang salin
+  } catch {  // galat baca bukti lama
     // Bukti lama hanya pelengkap: gagal dibaca tidak menggagalkan pencatatan alasan.
   }
 
@@ -2035,29 +2047,29 @@ export async function recordAutoSubmitStop(
   // kunci HANYA bila kondisinya benar (spread dari objek kosong tidak menambah apa-apa); pola yang sama dipakai untuk `application_id` dan `queue_job_id`.
   // `job?.title ?? approvalRow.job_title ?? null` = pakai judul dari tabel jobs, kalau tidak ada pakai salinan di persetujuan, kalau tidak ada `null`.
   const { error: logErr } = await db.from('application_logs').insert({
-    user_id: userId,
-    job_id: String(approvalRow.job_id),
-    job_title: job?.title ?? approvalRow.job_title ?? null,
-    company: job?.company ?? approvalRow.company ?? null,
-    action: 'apply',
-    platform: String(job?.platform_source ?? 'web'),
-    status: 'ready',
-    details: {
-      ...carried,
-      channel: 'extension',
-      reason: AUTO_SUBMIT_STOPPED_REASON,
-      auto_submit_code: code,
-      auto_submit_message: message,
-      ...(gate ? { auto_submit_gate: gate } : {}),
-      approval_request_id: approvalId,
-      ...(approvalRow.application_id ? { application_id: String(approvalRow.application_id) } : {}),
-      ...(queueJobId ? { queue_job_id: queueJobId } : {}),
-      application_status: 'unchanged',
-      submit_clicked: false,
+    user_id: userId,  // pemilik log
+    job_id: String(approvalRow.job_id),  // lowongan
+    job_title: job?.title ?? approvalRow.job_title ?? null,  // judul dari tabel jobs, cadangan dari persetujuan
+    company: job?.company ?? approvalRow.company ?? null,  // perusahaan dari tabel jobs, cadangan dari persetujuan
+    action: 'apply',  // aksi: apply
+    platform: String(job?.platform_source ?? 'web'),  // sumber portal, bawaan web
+    status: 'ready',  // status: ready (belum terkirim)
+    details: {  // rincian JSON
+      ...carried,  // bukti yang disalin dari log sebelumnya
+      channel: 'extension',  // saluran: ekstensi
+      reason: AUTO_SUBMIT_STOPPED_REASON,  // penanda berhenti kirim otomatis
+      auto_submit_code: code,  // kode alasan
+      auto_submit_message: message,  // pesan alasan
+      ...(gate ? { auto_submit_gate: gate } : {}),  // gerbang penolak bila ada
+      approval_request_id: approvalId,  // id persetujuan
+      ...(approvalRow.application_id ? { application_id: String(approvalRow.application_id) } : {}),  // id kartu lamaran bila ada
+      ...(queueJobId ? { queue_job_id: queueJobId } : {}),  // id antrean bila ada
+      application_status: 'unchanged',  // status kartu tidak berubah
+      submit_clicked: false,  // tombol kirim tidak ditekan
     },
   })
-  if (logErr) throw new ExtensionRunnerError(500, 'log_insert_failed', `Gagal mencatat alasan kirim otomatis: ${logErr.message}`)
-  return { ok: true, recorded: true }
+  if (logErr) throw new ExtensionRunnerError(500, 'log_insert_failed', `Gagal mencatat alasan kirim otomatis: ${logErr.message}`)  // gagal menulis log: lempar 500
+  return { ok: true, recorded: true }  // berhasil dicatat
 }
 
 /**
@@ -2070,8 +2082,8 @@ export const EXTENSION_REVOCATION_TABLE = 'user_extension_revocations'
  * isMissingTable: true bila galat Supabase menandakan tabelnya belum ada. `42P01` = kode galat Postgres "undefined_table"; `PGRST205` = kode PostgREST
  * "tabel tidak ada di schema cache". Dipakai agar aplikasi tetap hidup saat migrasi belum dijalankan. `err?.code` = aman bila `err` null.
  */
-const isMissingTable = (err: { code?: string } | null | undefined): boolean =>
-  err?.code === '42P01' || err?.code === 'PGRST205'
+const isMissingTable = (err: { code?: string } | null | undefined): boolean =>  // galat tabel tidak ada
+  err?.code === '42P01' || err?.code === 'PGRST205'  // 42P01 (Postgres) atau PGRST205 (PostgREST)
 
 // Bendera tingkat modul agar peringatan "tabel belum dimigrasi" hanya dicetak sekali per proses (bukan di setiap permintaan). Reset saat proses restart.
 let warnedMissingRevocationTable = false
@@ -2094,27 +2106,27 @@ let warnedMissingRevocationTable = false
  */
 /** Baca versi token minimum pengguna (bawaan 1 bila tabel belum dimigrasi agar rollout tetap mulus). */
 export async function getUserMinTokenVersion(db: GuardDb, userId: string): Promise<number> {
-  try {
-    const { data, error } = await db
-      .from(EXTENSION_REVOCATION_TABLE)
-      .select('min_token_version')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (error) {
-      if (isMissingTable(error)) {
-        if (!warnedMissingRevocationTable) {
-          warnedMissingRevocationTable = true
-          console.warn('[extension-token] tabel user_extension_revocations belum dimigrasi; memakai versi minimum 1')
+  try {  // coba baca versi minimum
+    const { data, error } = await db  // baca versi token minimum pengguna
+      .from(EXTENSION_REVOCATION_TABLE)  // tabel pencabutan token
+      .select('min_token_version')  // hanya kolom versi minimum
+      .eq('user_id', userId)  // milik pengguna ini
+      .maybeSingle()  // satu baris atau tidak ada
+    if (error) {  // ada galat dari database
+      if (isMissingTable(error)) {  // tabel belum dimigrasi
+        if (!warnedMissingRevocationTable) {  // peringatan baru dicetak sekali per proses
+          warnedMissingRevocationTable = true  // tandai sudah diperingatkan
+          console.warn('[extension-token] tabel user_extension_revocations belum dimigrasi; memakai versi minimum 1')  // cetak peringatan ke log server
         }
-        return 1
+        return 1  // pakai versi minimum 1
       }
-      throw new ExtensionRunnerError(503, 'revocation_check_failed', 'Gagal memeriksa status pencabutan token ekstensi')
+      throw new ExtensionRunnerError(503, 'revocation_check_failed', 'Gagal memeriksa status pencabutan token ekstensi')  // galat lain: gagal periksa, tolak 503
     }
-    const ver = Number(data?.min_token_version ?? 1)
-    return Number.isInteger(ver) && ver >= 1 ? ver : 1
-  } catch (err) {
-    if (err instanceof ExtensionRunnerError) throw err
-    throw new ExtensionRunnerError(503, 'revocation_check_failed', 'Gagal memeriksa status pencabutan token ekstensi')
+    const ver = Number(data?.min_token_version ?? 1)  // baris tak ada: bawaan 1
+    return Number.isInteger(ver) && ver >= 1 ? ver : 1  // hanya bilangan bulat >= 1 yang dipakai, selain itu 1
+  } catch (err) {  // galat tak terduga
+    if (err instanceof ExtensionRunnerError) throw err  // galat bawaan kita dilempar ulang
+    throw new ExtensionRunnerError(503, 'revocation_check_failed', 'Gagal memeriksa status pencabutan token ekstensi')  // galat lain: gagal periksa, tolak 503
   }
 }
 
@@ -2140,47 +2152,47 @@ export async function getUserMinTokenVersion(db: GuardDb, userId: string): Promi
  */
 /** Cabut seluruh token ekstensi lama milik pengguna dengan menaikkan `min_token_version` (+1). */
 export async function revokeAllExtensionTokens(
-  db: GuardDb,
-  userId: string,
-  now: Date = new Date()
+  db: GuardDb,  // klien Supabase
+  userId: string,  // pemilik token
+  now: Date = new Date()  // jam acuan
 ): Promise<{ revoked: true; minTokenVersion: number }> {
   // Fungsi anonim `async () => {...}` yang langsung dipanggil (IIFE) supaya logika baca-dan-normalisasi bisa dipakai sebagai satu nilai `const`.
   const current = await (async () => {
-    const { data, error } = await db
-      .from(EXTENSION_REVOCATION_TABLE)
-      .select('min_token_version')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (error) {
-      if (isMissingTable(error)) {
-        throw new ExtensionRunnerError(503, 'revocation_unavailable', 'Tabel pencabutan token belum dimigrasi di database')
+    const { data, error } = await db  // baca versi minimum saat ini
+      .from(EXTENSION_REVOCATION_TABLE)  // tabel pencabutan token
+      .select('min_token_version')  // hanya kolom versi minimum
+      .eq('user_id', userId)  // milik pengguna ini
+      .maybeSingle()  // satu baris atau tidak ada
+    if (error) {  // ada galat dari database
+      if (isMissingTable(error)) {  // tabel belum dimigrasi
+        throw new ExtensionRunnerError(503, 'revocation_unavailable', 'Tabel pencabutan token belum dimigrasi di database')  // tolak 503: tabel belum ada
       }
-      throw new ExtensionRunnerError(500, 'revocation_lookup_failed', 'Gagal membaca versi token pengguna')
+      throw new ExtensionRunnerError(500, 'revocation_lookup_failed', 'Gagal membaca versi token pengguna')  // galat lain: tolak 500
     }
-    const v = Number(data?.min_token_version ?? 1)
-    return Number.isInteger(v) && v >= 1 ? v : 1
+    const v = Number(data?.min_token_version ?? 1)  // baris tak ada: bawaan 1
+    return Number.isInteger(v) && v >= 1 ? v : 1  // hanya bilangan bulat >= 1 yang dipakai, selain itu 1
   })()
 
-  const nextVersion = current + 1
-  const tableApi = db.from(EXTENSION_REVOCATION_TABLE)
+  const nextVersion = current + 1  // versi baru = versi lama + 1
+  const tableApi = db.from(EXTENSION_REVOCATION_TABLE)  // pegangan tabel pencabutan
   // `typeof tableApi.upsert === 'function'`: jalur utama memakai `upsert` (satu pernyataan SQL `INSERT ... ON CONFLICT (user_id) DO UPDATE`).
   // Jalur cadangan (cabang `: await (async () => {...})()`) kemungkinan dibutuhkan untuk klien tiruan di tes yang belum punya `upsert` (dugaan); klien Supabase asli punya `upsert`.
   const writeRes =
-    typeof tableApi.upsert === 'function'
-      ? await tableApi.upsert({ user_id: userId, min_token_version: nextVersion, updated_at: now.toISOString() }, { onConflict: 'user_id' })
-      : await (async () => {
-          const { data: existing } = await db.from(EXTENSION_REVOCATION_TABLE).select('user_id').eq('user_id', userId).maybeSingle()
-          return existing
-            ? db.from(EXTENSION_REVOCATION_TABLE).update({ min_token_version: nextVersion, updated_at: now.toISOString() }).eq('user_id', userId)
-            : db.from(EXTENSION_REVOCATION_TABLE).insert({ user_id: userId, min_token_version: nextVersion, updated_at: now.toISOString() })
+    typeof tableApi.upsert === 'function'  // jalur utama: upsert
+      ? await tableApi.upsert({ user_id: userId, min_token_version: nextVersion, updated_at: now.toISOString() }, { onConflict: 'user_id' })  // simpan versi baru; bila baris pengguna sudah ada, perbarui
+      : await (async () => {  // jalur cadangan: baca dulu, lalu perbarui atau sisipkan
+          const { data: existing } = await db.from(EXTENSION_REVOCATION_TABLE).select('user_id').eq('user_id', userId).maybeSingle()  // apakah baris pengguna sudah ada
+          return existing  // ada: perbarui
+            ? db.from(EXTENSION_REVOCATION_TABLE).update({ min_token_version: nextVersion, updated_at: now.toISOString() }).eq('user_id', userId)  // naikkan versi dan catat waktu
+            : db.from(EXTENSION_REVOCATION_TABLE).insert({ user_id: userId, min_token_version: nextVersion, updated_at: now.toISOString() })  // belum ada: sisipkan baris baru
         })()
 
-  if (writeRes?.error) {
-    if (isMissingTable(writeRes.error)) {
-      throw new ExtensionRunnerError(503, 'revocation_unavailable', 'Tabel pencabutan token belum dimigrasi di database')
+  if (writeRes?.error) {  // ada galat saat menulis
+    if (isMissingTable(writeRes.error)) {  // tabel belum dimigrasi
+      throw new ExtensionRunnerError(503, 'revocation_unavailable', 'Tabel pencabutan token belum dimigrasi di database')  // tolak 503: tabel belum ada
     }
-    throw new ExtensionRunnerError(500, 'revocation_update_failed', 'Gagal memperbarui versi pencabutan token')
+    throw new ExtensionRunnerError(500, 'revocation_update_failed', 'Gagal memperbarui versi pencabutan token')  // galat lain: tolak 500
   }
 
-  return { revoked: true, minTokenVersion: nextVersion }
+  return { revoked: true, minTokenVersion: nextVersion }  // token lama dicabut; versi minimum baru dikembalikan
 }

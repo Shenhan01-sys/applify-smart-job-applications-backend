@@ -41,7 +41,7 @@ export const DEFAULT_FRONTEND_ORIGIN = 'http://localhost:3000'
 // Parameter: `origin`. Nilai kembali: origin yang sudah rapi. Tanpa efek samping.
 /** Buang spasi dan garis miring di ujung. Header Origin dari peramban tidak pernah berakhir dengan "/". */
 export function normalizeOrigin(origin: string): string {
-  return origin.trim().replace(/\/+$/, '')
+  return origin.trim().replace(/\/+$/, '')  // buang spasi di pinggir, lalu garis miring di akhir
 }
 
 // parseAllowedOrigins: membaca env `FRONTEND_URL` (boleh beberapa, dipisah koma) menjadi daftar origin.
@@ -53,34 +53,34 @@ export function normalizeOrigin(origin: string): string {
  * Entri kosong dibuang. Bila hasilnya kosong, dipakai bawaan lokal.
  */
 export function parseAllowedOrigins(raw: string | undefined): string[] {
-  const list = (raw ?? '')
-    .split(',')
-    .map(normalizeOrigin)
-    .filter(Boolean)
-  return list.length > 0 ? list : [DEFAULT_FRONTEND_ORIGIN]
+  const list = (raw ?? '')  // env boleh kosong
+    .split(',')  // pisah dengan koma
+    .map(normalizeOrigin)  // rapikan tiap origin
+    .filter(Boolean)  // buang entri kosong
+  return list.length > 0 ? list : [DEFAULT_FRONTEND_ORIGIN]  // kosong: pakai origin bawaan (localhost:3000)
 }
 
 // isOriginAllowed: apakah sebuah origin boleh. Tanpa origin (undefined/kosong) = true; selain itu harus ada di daftar `allowed` setelah dinormalkan (`includes`). Dipakai services/cors-options.ts.
 /** Permintaan tanpa header Origin (curl, server ke server) lolos. Selain itu harus ada di daftar. */
 export function isOriginAllowed(origin: string | undefined, allowed: string[]): boolean {
-  if (!origin) return true
-  return allowed.includes(normalizeOrigin(origin))
+  if (!origin) return true  // tanpa Origin (curl, server ke server): lolos
+  return allowed.includes(normalizeOrigin(origin))  // selain itu harus ada di daftar
 }
 
 // primaryFrontendUrl: origin PERTAMA dari `FRONTEND_URL` (pemisah koma) sebagai tujuan redirect setelah Gmail OAuth; `find(Boolean)` mengambil entri pertama yang tidak kosong; bila tidak ada pakai `fallback` (operator `||` karena string kosong dianggap salah).
 /** Origin pertama dari FRONTEND_URL: tujuan redirect setelah Gmail OAuth. */
 export function primaryFrontendUrl(raw: string | undefined, fallback: string): string {
-  const first = (raw ?? '').split(',').map(normalizeOrigin).find(Boolean)
-  return first || fallback
+  const first = (raw ?? '').split(',').map(normalizeOrigin).find(Boolean)  // origin pertama yang tidak kosong
+  return first || fallback  // tidak ada: pakai nilai cadangan
 }
 
 // isLocalOrigin: true bila hostname origin adalah localhost, 127.0.0.1, [::1] (IPv6 lokal), atau berakhiran `.localhost`. Origin yang tidak bisa diurai (`new URL` melempar) dianggap bukan lokal (false). Dipakai peringatan "FRONTEND_URL hanya berisi alamat lokal".
 function isLocalOrigin(origin: string): boolean {
-  try {
-    const host = new URL(origin).hostname
-    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost')
-  } catch {
-    return false
+  try {  // coba urai origin
+    const host = new URL(origin).hostname  // nama host
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost')  // localhost, 127.0.0.1, IPv6 lokal, atau berakhiran `.localhost`
+  } catch {  // tidak bisa diurai
+    return false  // dianggap bukan lokal
   }
 }
 
@@ -94,10 +94,10 @@ function isLocalOrigin(origin: string): boolean {
  * Di pengembangan/uji, `/docs` aktif kecuali `ENABLE_API_DOCS=false`.
  */
 export function shouldEnableApiDocs(env: Env = process.env): boolean {
-  const flag = (env.ENABLE_API_DOCS ?? '').trim().toLowerCase()
-  if (flag === 'true') return true
-  if (flag === 'false') return false
-  return (env.NODE_ENV ?? '').trim().toLowerCase() !== 'production'
+  const flag = (env.ENABLE_API_DOCS ?? '').trim().toLowerCase()  // saklar eksplisit `ENABLE_API_DOCS`
+  if (flag === 'true') return true  // 'true': tampilkan
+  if (flag === 'false') return false  // 'false': sembunyikan
+  return (env.NODE_ENV ?? '').trim().toLowerCase() !== 'production'  // tanpa saklar: tampil kecuali di production
 }
 
 // deployConfigWarnings: daftar peringatan konfigurasi PRODUKSI. Setiap butir menyebut NAMA variabel, tidak pernah nilainya (tidak membocorkan rahasia ke log). Di luar `NODE_ENV=production` hasilnya kosong.
@@ -109,34 +109,34 @@ export function shouldEnableApiDocs(env: Env = process.env): boolean {
  * Di luar NODE_ENV=production daftar ini kosong, karena bawaan lokal memang dipakai di sana.
  */
 export function deployConfigWarnings(env: Env = process.env): string[] {
-  if (env.NODE_ENV !== 'production') return []
-  const warnings: string[] = []
+  if (env.NODE_ENV !== 'production') return []  // di luar production tidak ada peringatan
+  const warnings: string[] = []  // daftar peringatan
 
-  const frontendRaw = (env.FRONTEND_URL ?? '').trim()
-  if (!frontendRaw) {
-    warnings.push('FRONTEND_URL belum diisi. CORS hanya menerima http://localhost:3000, jadi frontend produksi akan ditolak.')
+  const frontendRaw = (env.FRONTEND_URL ?? '').trim()  // nilai `FRONTEND_URL` (bisa lebih dari satu, dipisah koma)
+  if (!frontendRaw) {  // kosong: peringatan CORS
+    warnings.push('FRONTEND_URL belum diisi. CORS hanya menerima http://localhost:3000, jadi frontend produksi akan ditolak.')  // pesan menyebut nama variabel, bukan nilainya
   // `.every(isLocalOrigin)` = true bila SEMUA origin lokal (tidak ada alamat produksi sama sekali).
   } else if (parseAllowedOrigins(frontendRaw).every(isLocalOrigin)) {
-    warnings.push('FRONTEND_URL hanya berisi alamat lokal. CORS akan menolak frontend produksi.')
+    warnings.push('FRONTEND_URL hanya berisi alamat lokal. CORS akan menolak frontend produksi.')  // hanya alamat lokal: peringatan
   }
 
-  if ((env.GOOGLE_CLIENT_ID ?? '').trim()) {
-    if (!(env.GOOGLE_CLIENT_SECRET ?? '').trim()) {
-      warnings.push('GOOGLE_CLIENT_ID terisi tetapi GOOGLE_CLIENT_SECRET kosong. Gmail OAuth gagal saat menukar kode.')
+  if ((env.GOOGLE_CLIENT_ID ?? '').trim()) {  // Gmail OAuth dikonfigurasi (client id terisi)
+    if (!(env.GOOGLE_CLIENT_SECRET ?? '').trim()) {  // tanpa client secret
+      warnings.push('GOOGLE_CLIENT_ID terisi tetapi GOOGLE_CLIENT_SECRET kosong. Gmail OAuth gagal saat menukar kode.')  // peringatan: pertukaran kode akan gagal
     }
-    if (!(env.GOOGLE_REDIRECT_URI ?? '').trim()) {
-      warnings.push(
-        'GOOGLE_REDIRECT_URI belum diisi. Bawaannya http://localhost:4000/api/oauth/google/callback, sehingga Gmail OAuth diarahkan ke localhost.',
+    if (!(env.GOOGLE_REDIRECT_URI ?? '').trim()) {  // tanpa redirect URI
+      warnings.push(  // peringatan: callback bawaan menuju localhost
+        'GOOGLE_REDIRECT_URI belum diisi. Bawaannya http://localhost:4000/api/oauth/google/callback, sehingga Gmail OAuth diarahkan ke localhost.',  // pesan peringatan (tanpa nilai rahasia)
       )
     }
-    if (!(env.OAUTH_TOKEN_ENCRYPTION_KEY ?? '').trim() && !(env.SESSION_ENCRYPTION_KEY ?? '').trim()) {
-      warnings.push('OAUTH_TOKEN_ENCRYPTION_KEY atau SESSION_ENCRYPTION_KEY wajib diisi agar token Gmail bisa disimpan.')
+    if (!(env.OAUTH_TOKEN_ENCRYPTION_KEY ?? '').trim() && !(env.SESSION_ENCRYPTION_KEY ?? '').trim()) {  // tanpa kunci enkripsi token
+      warnings.push('OAUTH_TOKEN_ENCRYPTION_KEY atau SESSION_ENCRYPTION_KEY wajib diisi agar token Gmail bisa disimpan.')  // peringatan: token Gmail tidak bisa disimpan
     }
   }
 
-  if ((env.NOTIFICATIONS_ENABLED ?? '').trim().toLowerCase() === 'true' && !(env.INTERNAL_NOTIFY_SECRET ?? '').trim()) {
-    warnings.push('NOTIFICATIONS_ENABLED=true tetapi INTERNAL_NOTIFY_SECRET belum diisi. Permintaan notifikasi internal dari worker akan ditolak.')
+  if ((env.NOTIFICATIONS_ENABLED ?? '').trim().toLowerCase() === 'true' && !(env.INTERNAL_NOTIFY_SECRET ?? '').trim()) {  // notifikasi aktif tetapi rahasia internal kosong
+    warnings.push('NOTIFICATIONS_ENABLED=true tetapi INTERNAL_NOTIFY_SECRET belum diisi. Permintaan notifikasi internal dari worker akan ditolak.')  // peringatan: permintaan dari worker akan ditolak
   }
 
-  return warnings
+  return warnings  // kembalikan daftar peringatan
 }

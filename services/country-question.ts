@@ -54,7 +54,7 @@ const CITY_WORD_RE = /\b(?:city|cities|town|kota|kabupaten|municipality|address|
 // (3) kata tunggal: dial/dialing/calling/passport/paspor/nationality/kewarganegaraan/citizen/citizenship/born/birth/lahir/origin/asal/visa/permit/authorized(ation)/eligible/"applying to|for"
 //     (`authori[sz](?:ed|ation)` menerima ejaan authorised/authorized/authorisation/authorization).
 const NOT_RESIDENCE_COUNTRY_RE =
-  /\b(?:country|negara)\s+(?:code|dial(?:ing)?|calling|phone|of\s+(?:birth|origin|citizenship|nationality|issue|issuance))\b|\bkode\s+negara\b|\b(?:dial(?:ing)?|calling|passport|paspor|nationality|kewarganegaraan|citizen(?:ship)?|born|birth|lahir|origin|asal|visa|permit|authori[sz](?:ed|ation)|eligible|applying\s+(?:to|for))\b/
+  /\b(?:country|negara)\s+(?:code|dial(?:ing)?|calling|phone|of\s+(?:birth|origin|citizenship|nationality|issue|issuance))\b|\bkode\s+negara\b|\b(?:dial(?:ing)?|calling|passport|paspor|nationality|kewarganegaraan|citizen(?:ship)?|born|birth|lahir|origin|asal|visa|permit|authori[sz](?:ed|ation)|eligible|applying\s+(?:to|for))\b/  // pola: negara tetapi bukan tempat tinggal (kode negara, negara asal, kode telepon)
 // COUNTRY_RESIDENCE_HINT_RE: kata petunjuk "tempat tinggal" pada label: resid* (resident, residing), live/lives/living, located, based, tinggal, domisili, currently, "saat ini", sekarang, "working from".
 // `resid\w*` = "resid" diikuti huruf/angka berapa pun; `liv(?:e|es|ing)` = live/lives/living.
 /** Label kolom negara yang tidak persis label negara polos tetapi jelas menanyakan tempat tinggal. */
@@ -68,13 +68,13 @@ const COUNTRY_RESIDENCE_HINT_RE = /\b(?:resid\w*|liv(?:e|es|ing)|located|based|t
  * `replace(/\s+/g, ' ')` (rapatkan spasi) -> `trim`. Catatan: huruf non-Latin ikut terbuang karena `[^a-z ]`.
  */
 const norm = (text: string): string =>
-  String(text ?? '')
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z ]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  String(text ?? '')  // teks menjadi string
+    .normalize('NFKD')  // pisahkan huruf beraksen
+    .replace(/[̀-ͯ]/g, '')  // buang tanda aksen
+    .toLowerCase()  // huruf kecil
+    .replace(/[^a-z ]+/g, ' ')  // buang karakter selain huruf dan spasi
+    .replace(/\s+/g, ' ')  // rapatkan spasi
+    .trim()  // buang spasi tepi
 
 // CountryQuestionInput: masukan fungsi keputusan: `label` (judul kolom), `asked` (seluruh teks yang menanyakan kolom: label + helperText + judul grup + placeholder), `locationLabel` (true bila label berupa kolom lokasi polos seperti "Location", "Lokasi", "Domisili").
 export interface CountryQuestionInput {
@@ -98,11 +98,11 @@ export interface CountryQuestionInput {
  */
 /** True bila kolom lokasi atau negara ini menanyakan negara tempat tinggal pelamar, bukan kota. */
 export function asksForResidenceCountryText(input: CountryQuestionInput): boolean {
-  const asked = norm(input.asked)
-  if (!COUNTRY_WORD_RE.test(asked) || CITY_WORD_RE.test(asked) || NOT_RESIDENCE_COUNTRY_RE.test(asked)) return false
-  if (input.locationLabel) return true
-  const label = norm(input.label)
-  return COUNTRY_WORD_RE.test(label) && COUNTRY_RESIDENCE_HINT_RE.test(label)
+  const asked = norm(input.asked)  // teks pertanyaan yang dinormalkan
+  if (!COUNTRY_WORD_RE.test(asked) || CITY_WORD_RE.test(asked) || NOT_RESIDENCE_COUNTRY_RE.test(asked)) return false  // harus menyebut negara; bila menyebut kota atau alamat, atau negara yang bukan tempat tinggal (kode negara, negara asal): bukan
+  if (input.locationLabel) return true  // label berupa lokasi polos: ya
+  const label = norm(input.label)  // label dinormalkan
+  return COUNTRY_WORD_RE.test(label) && COUNTRY_RESIDENCE_HINT_RE.test(label)  // label menyebut negara dan petunjuk tempat tinggal
 }
 
 // STATUS UAT-052: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-04 oleh Claude (Ashby ElevenLabs GTM Enablement, Location terisi Indonesia, persetujuan 2c0f1d4e terkirim, bukti vault 51) | BEKU: jangan ubah
@@ -121,8 +121,8 @@ export function asksForResidenceCountryText(input: CountryQuestionInput): boolea
  * ("Indonesia +62", "Remote"). Memakai daftar negara yang sama dengan `countryFromLocation`.
  */
 export function isCountryNameOnly(text: unknown): boolean {
-  if (typeof text !== 'string' || !text.trim()) return false
-  return countryFromLocation(text) !== null && cityFromLocation(text) === null
+  if (typeof text !== 'string' || !text.trim()) return false  // bukan teks atau kosong: false
+  return countryFromLocation(text) !== null && cityFromLocation(text) === null  // dikenali sebagai nama negara tanpa kota
 }
 
 /**
@@ -138,7 +138,7 @@ export function isCountryNameOnly(text: unknown): boolean {
  * tersimpan sudah berupa nama negara saja.
  */
 export function residenceCountryOverride(savedAnswer: string, country: unknown): string | null {
-  const c = typeof country === 'string' ? country.trim() : ''
-  if (!c) return null
-  return isCountryNameOnly(savedAnswer) ? null : c
+  const c = typeof country === 'string' ? country.trim() : ''  // negara dari pengaturan, spasi dibuang
+  if (!c) return null  // kosong: tidak ada penggantian
+  return isCountryNameOnly(savedAnswer) ? null : c  // jawaban tersimpan sudah berupa nama negara saja: biarkan (null); selain itu pakai negara dari pengaturan
 }

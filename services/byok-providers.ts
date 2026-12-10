@@ -59,108 +59,108 @@ export type ByokHeaderStyle = 'bearer' | 'x-api-key' | 'x-goog-api-key'
 // ByokProviderEntry: bentuk satu entri penyedia: `id`, `label` (nama di UI), `format`, `baseUrl` (awalan alamat panggilan model), `validate` (satu GET murah untuk mengecek kunci: 2xx berarti kunci hidup, 401/403 ditolak),
 // `keyPrefix` (opsional; kunci berawalan ini milik penyedia ini saja, selainnya `wrong_provider`), `requiresModel` (opsional; pengguna wajib menyebut nama model), `verified`.
 export interface ByokProviderEntry {
-  id: string
-  label: string
+  id: string  // kode penyedia (kunci unik di database dan UI)
+  label: string  // nama tampilan di UI
   /** Wire format of the model call. 'anthropic' also adds the `anthropic-version` header to the validation request. */
   format: ByokFormat
-  baseUrl: string
+  baseUrl: string  // awalan alamat panggilan model
   /** One cheap GET that answers 2xx for a working key and 401/403 for a refused one. */
   validate: { url: string; headerStyle: ByokHeaderStyle }
   /** A key that starts with this text belongs to this provider only (anything else is `wrong_provider`). */
   keyPrefix?: string
   /** True when the preset has no default model, so the user must name one (400 model_required otherwise). */
   requiresModel?: boolean
-  verified: boolean
+  verified: boolean  // true bila endpoint sudah diperiksa ke dokumentasi penyedia
 }
 
 // REGISTRY: data seluruh penyedia, satu objek per penyedia. Catatan: Anthropic memakai format 'anthropic'; sebagian besar lain memakai format 'openai' (kompatibel OpenAI). `zhipu` dan `qwen` masih placeholder (tidak ada cara cek kunci yang terdokumentasi): `verified: false`, alamat kosong.
 const REGISTRY = [
-  {
-    id: 'anthropic',
-    label: 'Anthropic (Claude)',
-    format: 'anthropic',
-    baseUrl: 'https://api.anthropic.com',
-    validate: { url: 'https://api.anthropic.com/v1/models?limit=1', headerStyle: 'x-api-key' },
-    keyPrefix: 'sk-ant-',
-    verified: true,
+  {  // entri Anthropic (Claude)
+    id: 'anthropic',  // kode penyedia
+    label: 'Anthropic (Claude)',  // nama tampilan
+    format: 'anthropic',  // format panggilan Anthropic Messages (bukan kompatibel OpenAI)
+    baseUrl: 'https://api.anthropic.com',  // alamat dasar API
+    validate: { url: 'https://api.anthropic.com/v1/models?limit=1', headerStyle: 'x-api-key' },  // validasi: GET daftar model 1 item, kunci lewat header x-api-key
+    keyPrefix: 'sk-ant-',  // kunci Anthropic selalu berawalan ini; awalan lain ditolak sebagai salah penyedia
+    verified: true,  // endpoint sudah diperiksa
   },
-  {
-    id: 'openai',
-    label: 'OpenAI',
-    format: 'openai',
-    baseUrl: 'https://api.openai.com/v1',
-    validate: { url: 'https://api.openai.com/v1/models', headerStyle: 'bearer' },
+  {  // entri OpenAI
+    id: 'openai',  // kode penyedia
+    label: 'OpenAI',  // nama tampilan
+    format: 'openai',  // format kompatibel OpenAI
+    baseUrl: 'https://api.openai.com/v1',  // alamat dasar API
+    validate: { url: 'https://api.openai.com/v1/models', headerStyle: 'bearer' },  // validasi: GET daftar model dengan Bearer token
     // Applify has not tested any OpenAI model yet, so there is no default.
     requiresModel: true,
-    verified: true,
+    verified: true,  // endpoint sudah diperiksa
   },
-  {
-    id: 'gemini',
-    label: 'Google Gemini',
-    format: 'openai',
-    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    validate: { url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', headerStyle: 'x-goog-api-key' },
-    verified: true,
+  {  // entri Google Gemini
+    id: 'gemini',  // kode penyedia
+    label: 'Google Gemini',  // nama tampilan
+    format: 'openai',  // format kompatibel OpenAI
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',  // alamat dasar versi kompatibel OpenAI
+    validate: { url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', headerStyle: 'x-goog-api-key' },  // validasi: GET daftar model 1 item, kunci lewat header x-goog-api-key
+    verified: true,  // endpoint sudah diperiksa
   },
-  {
-    id: 'openrouter',
-    label: 'OpenRouter',
-    format: 'openai',
-    baseUrl: 'https://openrouter.ai/api/v1',
-    validate: { url: 'https://openrouter.ai/api/v1/key', headerStyle: 'bearer' },
-    keyPrefix: 'sk-or-',
-    verified: true,
+  {  // entri OpenRouter
+    id: 'openrouter',  // kode penyedia
+    label: 'OpenRouter',  // nama tampilan
+    format: 'openai',  // format kompatibel OpenAI
+    baseUrl: 'https://openrouter.ai/api/v1',  // alamat dasar API
+    validate: { url: 'https://openrouter.ai/api/v1/key', headerStyle: 'bearer' },  // validasi: GET info kunci dengan Bearer token
+    keyPrefix: 'sk-or-',  // kunci OpenRouter berawalan ini
+    verified: true,  // endpoint sudah diperiksa
   },
   // Third-party OpenAI-compatible providers (Hans, 23 Nov 2026). Endpoints checked against each provider's own
   // documentation on 2026-11-23 (sources in Applify-Obsidian/NextRoadMap/19). International endpoints only: keys of
   // the mainland-China platforms are separate accounts and are not offered here.
   {
-    id: 'deepseek',
-    label: 'DeepSeek',
-    format: 'openai',
-    baseUrl: 'https://api.deepseek.com',
-    validate: { url: 'https://api.deepseek.com/models', headerStyle: 'bearer' },
-    verified: true,
+    id: 'deepseek',  // kode penyedia
+    label: 'DeepSeek',  // nama tampilan
+    format: 'openai',  // format kompatibel OpenAI
+    baseUrl: 'https://api.deepseek.com',  // alamat dasar API
+    validate: { url: 'https://api.deepseek.com/models', headerStyle: 'bearer' },  // validasi: GET daftar model dengan Bearer token
+    verified: true,  // endpoint sudah diperiksa
   },
-  {
-    id: 'moonshot',
-    label: 'Moonshot AI (Kimi, platform internasional)',
-    format: 'openai',
-    baseUrl: 'https://api.moonshot.ai/v1',
-    validate: { url: 'https://api.moonshot.ai/v1/models', headerStyle: 'bearer' },
-    verified: true,
+  {  // entri Moonshot AI
+    id: 'moonshot',  // kode penyedia
+    label: 'Moonshot AI (Kimi, platform internasional)',  // nama tampilan
+    format: 'openai',  // format kompatibel OpenAI
+    baseUrl: 'https://api.moonshot.ai/v1',  // alamat dasar platform internasional
+    validate: { url: 'https://api.moonshot.ai/v1/models', headerStyle: 'bearer' },  // validasi: GET daftar model dengan Bearer token
+    verified: true,  // endpoint sudah diperiksa
   },
   // No documented cheap key check (a GET that needs the key) as of 2026-11-23, so they stay off. Their models can
   // be reached through Numes, CrowLLM or OpenRouter meanwhile.
   { id: 'zhipu', label: 'Zhipu AI (GLM)', format: 'openai', baseUrl: '', validate: { url: '', headerStyle: 'bearer' }, verified: false },
-  { id: 'qwen', label: 'Qwen (Alibaba Cloud)', format: 'openai', baseUrl: '', validate: { url: '', headerStyle: 'bearer' }, verified: false },
-  {
-    id: 'mimo',
-    label: 'Xiaomi MiMo',
-    format: 'openai',
-    baseUrl: 'https://api.xiaomimimo.com/v1',
-    validate: { url: 'https://api.xiaomimimo.com/v1/models', headerStyle: 'bearer' },
-    verified: true,
+  { id: 'qwen', label: 'Qwen (Alibaba Cloud)', format: 'openai', baseUrl: '', validate: { url: '', headerStyle: 'bearer' }, verified: false },  // Qwen: sama seperti Zhipu, belum ada cek kunci murah, jadi belum terverifikasi dan nonaktif
+  {  // entri Xiaomi MiMo
+    id: 'mimo',  // kode penyedia
+    label: 'Xiaomi MiMo',  // nama tampilan
+    format: 'openai',  // format kompatibel OpenAI
+    baseUrl: 'https://api.xiaomimimo.com/v1',  // alamat dasar API
+    validate: { url: 'https://api.xiaomimimo.com/v1/models', headerStyle: 'bearer' },  // validasi: GET daftar model dengan Bearer token
+    verified: true,  // endpoint sudah diperiksa
   },
-  {
-    id: 'numes',
-    label: 'Numes',
-    format: 'openai',
-    baseUrl: 'https://api.numes.ai/api/v1',
+  {  // entri Numes
+    id: 'numes',  // kode penyedia
+    label: 'Numes',  // nama tampilan
+    format: 'openai',  // format kompatibel OpenAI
+    baseUrl: 'https://api.numes.ai/api/v1',  // alamat dasar API
     // Numes documents GET /key as the key check.
     validate: { url: 'https://api.numes.ai/api/v1/key', headerStyle: 'bearer' },
-    verified: true,
+    verified: true,  // endpoint sudah diperiksa
   },
-  {
-    id: 'crowllm',
-    label: 'CrowLLM',
-    format: 'openai',
-    baseUrl: 'https://crowllm.com/v1',
+  {  // entri CrowLLM
+    id: 'crowllm',  // kode penyedia
+    label: 'CrowLLM',  // nama tampilan
+    format: 'openai',  // format kompatibel OpenAI
+    baseUrl: 'https://crowllm.com/v1',  // alamat dasar API
     // Weak check: /v1/models also answers anonymously. A bogus key sent with it got 401 on 2026-11-23, but that
     // behaviour is not documented. The edge function still marks the key invalid on its first 401.
     validate: { url: 'https://crowllm.com/v1/models', headerStyle: 'bearer' },
-    requiresModel: true,
-    verified: true,
+    requiresModel: true,  // tanpa model bawaan: pengguna wajib menyebut nama model
+    verified: true,  // endpoint sudah diperiksa
   },
 // `as const`: array dan semua nilainya read-only dengan tipe literal (mis. id anthropic bertipe literal "anthropic", bukan `string` umum). `satisfies readonly ByokProviderEntry[]` (sintaks TypeScript 4.9): memeriksa setiap entri cocok dengan bentuk `ByokProviderEntry` TANPA melebarkan tipenya,
 // sehingga TypeScript masih tahu id-nya persis literal tersebut (dasar untuk tipe `ByokProvider`).
@@ -178,18 +178,18 @@ export const BYOK_PROVIDER_IDS: readonly ByokProvider[] = REGISTRY.map((entry) =
 
 // isByokProvider: type guard (`value is ByokProvider`): true bila `value` string dan ada di daftar id. `(BYOK_PROVIDER_IDS as readonly string[]).includes(value)` = cast agar `.includes` menerima string biasa.
 export function isByokProvider(value: unknown): value is ByokProvider {
-  return typeof value === 'string' && (BYOK_PROVIDER_IDS as readonly string[]).includes(value)
+  return typeof value === 'string' && (BYOK_PROVIDER_IDS as readonly string[]).includes(value)  // harus string dan terdaftar di daftar kode
 }
 
 // getByokProvider: mengambil entri penyedia menurut id. `find(...)!` (tanda seru = non-null assertion): aman karena `id` bertipe `ByokProvider` yang pasti ada di registri.
 export function getByokProvider(id: ByokProvider): ByokProviderEntry {
-  return BYOK_PROVIDER_REGISTRY.find((entry) => entry.id === id)!
+  return BYOK_PROVIDER_REGISTRY.find((entry) => entry.id === id)!  // cari entri menurut kode; tanda `!` aman karena kode pasti ada di registri
 }
 
 // isVerifiedProvider: true bila penyedia boleh dipakai (kunci boleh divalidasi, disimpan, atau dikirim): `verified === true` DAN `baseUrl` dan `validate.url` berawalan `https://`. Pemeriksaan https ganda mencegah entri keliru yang memakai http atau kosong.
 // Kalau diubah: melonggarkan `startsWith('https://')` membuka kemungkinan kunci terkirim tanpa enkripsi.
 /** True when the provider's endpoints were checked: only then may a key be validated, stored or sent. */
 export function isVerifiedProvider(id: ByokProvider): boolean {
-  const entry = getByokProvider(id)
-  return entry.verified === true && entry.baseUrl.startsWith('https://') && entry.validate.url.startsWith('https://')
+  const entry = getByokProvider(id)  // ambil entri penyedia
+  return entry.verified === true && entry.baseUrl.startsWith('https://') && entry.validate.url.startsWith('https://')  // terverifikasi, dan kedua alamat wajib HTTPS agar kunci tidak terkirim tanpa enkripsi
 }

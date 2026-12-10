@@ -45,21 +45,21 @@ export const DEFAULT_SHUTDOWN_TIMEOUT_MS = 25_000
 
 // ShutdownApp: bagian aplikasi yang dibutuhkan: `close()` (menutup server Fastify, mengembalikan Promise) dan `log` (info/error). Sengaja antarmuka sempit agar tes memakai objek palsu.
 export interface ShutdownApp {
-  close(): Promise<unknown>
-  log: { info(message: string): void; error(message: string): void }
+  close(): Promise<unknown>  // menutup server Fastify (mengembalikan Promise)
+  log: { info(message: string): void; error(message: string): void }  // logger dengan level info dan error
 }
 
 // ShutdownProcess: bagian objek `process` yang dibutuhkan: `on(sinyal, handler)` dan `exit(kode)`.
 export interface ShutdownProcess {
-  on(signal: NodeJS.Signals, handler: () => void): unknown
-  exit(code: number): unknown
+  on(signal: NodeJS.Signals, handler: () => void): unknown  // daftarkan penangan sinyal
+  exit(code: number): unknown  // keluar dari proses dengan kode status
 }
 
 // GracefulShutdownOptions: opsi: `signals` (sinyal yang didengar), `timeoutMs`, `proc` (pengganti `process`), `setTimer` (pengganti `setTimeout`; hanya tes yang mengganti).
 export interface GracefulShutdownOptions {
-  signals?: NodeJS.Signals[]
-  timeoutMs?: number
-  proc?: ShutdownProcess
+  signals?: NodeJS.Signals[]  // sinyal yang didengar (bawaan SIGTERM dan SIGINT)
+  timeoutMs?: number  // batas waktu penutupan dalam ms
+  proc?: ShutdownProcess  // pengganti objek `process` (untuk tes)
   /** Hanya tes yang mengganti ini. Pewaktu harus unref supaya tidak menahan proses. */
   setTimer?: (fn: () => void, ms: number) => { unref?: () => unknown }
 }
@@ -67,8 +67,8 @@ export interface GracefulShutdownOptions {
 // shutdownTimeoutFromEnv: membaca env `SHUTDOWN_TIMEOUT_MS`. Nilai sah = bilangan bulat 1000 sampai 120000 ms; selain itu (kosong, bukan angka, di luar rentang) memakai bawaan 25 detik. `120_000` = 120000.
 /** Batas waktu dari lingkungan (`SHUTDOWN_TIMEOUT_MS`, 1000..120000 ms); nilai tidak sah memakai bawaan. */
 export function shutdownTimeoutFromEnv(env: Record<string, string | undefined> = process.env): number {
-  const n = Number(env.SHUTDOWN_TIMEOUT_MS)
-  return Number.isInteger(n) && n >= 1000 && n <= 120_000 ? n : DEFAULT_SHUTDOWN_TIMEOUT_MS
+  const n = Number(env.SHUTDOWN_TIMEOUT_MS)  // baca env sebagai angka
+  return Number.isInteger(n) && n >= 1000 && n <= 120_000 ? n : DEFAULT_SHUTDOWN_TIMEOUT_MS  // bilangan bulat 1000 sampai 120000 sah; selain itu pakai bawaan
 }
 
 // installGracefulShutdown: memasang penangan sinyal penutupan.
@@ -89,38 +89,38 @@ export function shutdownTimeoutFromEnv(env: Record<string, string | undefined> =
 export function installGracefulShutdown(app: ShutdownApp, opts: GracefulShutdownOptions = {}): (signal: string) => Promise<void> {
   // `process as unknown as ShutdownProcess`: cast ganda karena tipe `process` Node lebih lebar dari antarmuka sempit di atas. `??` memakai `opts.proc` bila ada (tes), selain itu `process` asli.
   const proc = opts.proc ?? (process as unknown as ShutdownProcess)
-  const timeoutMs = opts.timeoutMs ?? shutdownTimeoutFromEnv()
-  const setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
-  let running: Promise<void> | null = null
+  const timeoutMs = opts.timeoutMs ?? shutdownTimeoutFromEnv()  // batas waktu: dari opsi atau env
+  const setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms))  // pewaktu: dari opsi atau `setTimeout`
+  let running: Promise<void> | null = null  // janji penutupan yang sedang berjalan (null bila belum mulai)
 
-  const shutdown = (signal: string): Promise<void> => {
-    if (running) return running
-    app.log.info(`[shutdown] ${signal} diterima, menutup server (maks ${timeoutMs} ms)`)
-    const timer = setTimer(() => {
-      app.log.error(`[shutdown] penutupan melewati ${timeoutMs} ms, proses dipaksa keluar`)
-      proc.exit(1)
-    }, timeoutMs)
-    timer.unref?.()
-    running = app
+  const shutdown = (signal: string): Promise<void> => {  // fungsi penutupan, dipanggil pada tiap sinyal
+    if (running) return running  // sudah berjalan: kembalikan janji yang sama (sinyal ganda tidak menutup dua kali)
+    app.log.info(`[shutdown] ${signal} diterima, menutup server (maks ${timeoutMs} ms)`)  // catat sinyal yang diterima
+    const timer = setTimer(() => {  // pewaktu pengaman: bila penutupan macet, paksa keluar
+      app.log.error(`[shutdown] penutupan melewati ${timeoutMs} ms, proses dipaksa keluar`)  // catat bahwa batas waktu terlewati
+      proc.exit(1)  // keluar dengan kode 1 (gagal)
+    }, timeoutMs)  // batas waktu pewaktu
+    timer.unref?.()  // `unref`: pewaktu tidak menahan proses bila pekerjaan lain selesai
+    running = app  // mulai penutupan
       .close()
       // Rantai Promise: `.then` untuk sukses, `.catch` untuk gagal. `err instanceof Error ? err.message : String(err)` mengambil pesan bila berupa Error, atau mengubahnya jadi teks.
       .then(() => {
-        app.log.info('[shutdown] server tertutup')
-        proc.exit(0)
+        app.log.info('[shutdown] server tertutup')  // server tertutup rapi
+        proc.exit(0)  // keluar dengan kode 0 (sukses)
       })
-      .catch((err: unknown) => {
-        app.log.error(`[shutdown] gagal menutup server: ${err instanceof Error ? err.message : String(err)}`)
-        proc.exit(1)
+      .catch((err: unknown) => {  // penutupan gagal
+        app.log.error(`[shutdown] gagal menutup server: ${err instanceof Error ? err.message : String(err)}`)  // catat penyebab galat
+        proc.exit(1)  // keluar dengan kode 1
       })
-    return running
+    return running  // kembalikan janji penutupan
   }
 
-  for (const signal of opts.signals ?? ['SIGTERM', 'SIGINT']) {
-    proc.on(signal, () => {
-      void shutdown(signal)
+  for (const signal of opts.signals ?? ['SIGTERM', 'SIGINT']) {  // pasang penangan untuk tiap sinyal
+    proc.on(signal, () => {  // saat sinyal datang
+      void shutdown(signal)  // `void`: janji sengaja tidak ditunggu
     })
   }
-  return shutdown
+  return shutdown  // kembalikan fungsi penutupan (dipakai tes)
 }
 
 // installProcessGuards: memasang penjaga untuk galat proses yang tidak tertangani (kode H-08 pada audit).
@@ -135,26 +135,26 @@ export function installGracefulShutdown(app: ShutdownApp, opts: GracefulShutdown
  * lalu keluar dengan kode 1 supaya orchestrator me-restart proses secara bersih.
  */
 export function installProcessGuards(
-  log: { error(message: string): void },
-  proc: { on(event: string, listener: (err: unknown) => void): unknown; exit(code: number): unknown } = process as any
-): void {
-  const formatReason = (reason: unknown): string => {
-    if (reason instanceof Error) return `${reason.name}: ${reason.message}`.slice(0, 400)
-    try {
-      return String(reason).slice(0, 400)
-    } catch {
-      return 'unknown_fatal_error'
+  log: { error(message: string): void },  // logger galat
+  proc: { on(event: string, listener: (err: unknown) => void): unknown; exit(code: number): unknown } = process as any  // pengganti `process` (untuk tes)
+): void {  // tidak mengembalikan nilai
+  const formatReason = (reason: unknown): string => {  // ubah alasan galat menjadi teks pendek
+    if (reason instanceof Error) return `${reason.name}: ${reason.message}`.slice(0, 400)  // objek Error: "Nama: pesan", paling panjang 400 karakter
+    try {  // nilai lain: coba ubah ke teks
+      return String(reason).slice(0, 400)  // paling panjang 400 karakter
+    } catch {  // gagal diubah ke teks
+      return 'unknown_fatal_error'  // nama galat tetap
     }
   }
-  let exiting = false
+  let exiting = false  // penanda sudah keluar (mencegah keluar ganda)
   // Fungsi tingkat tinggi (curried): `handle('sumber')` mengembalikan fungsi `(err) => ...` yang dipasang ke event; sumber dikunci lewat closure.
   const handle = (source: string) => (err: unknown) => {
-    log.error(`[backend] FATAL ${source}: ${formatReason(err)}`)
-    if (!exiting) {
-      exiting = true
-      proc.exit(1)
+    log.error(`[backend] FATAL ${source}: ${formatReason(err)}`)  // catat galat fatal beserta sumbernya
+    if (!exiting) {  // baru pertama kali
+      exiting = true  // tandai sudah keluar
+      proc.exit(1)  // keluar dengan kode 1
     }
   }
-  proc.on('unhandledRejection', handle('unhandledRejection'))
-  proc.on('uncaughtException', handle('uncaughtException'))
+  proc.on('unhandledRejection', handle('unhandledRejection'))  // pasang penangan janji ditolak tanpa penanganan
+  proc.on('uncaughtException', handle('uncaughtException'))  // pasang penangan pengecualian yang tidak tertangkap
 }

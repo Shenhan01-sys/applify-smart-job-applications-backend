@@ -30,6 +30,13 @@
  *   'browser' = butuh sesi browser Playwright (LinkedIn).
  * - "Kenapa ada `experience_level_known` dan `work_type_known`?" Basis data menyimpan nilai bawaan ('mid', 'on-site') walau sumber tidak menyebutnya; flag ini membedakan "diketahui" dari "tebakan bawaan" agar filter pengguna tidak menyesatkan.
  */
+// KONSEP MCP (Model Context Protocol): protokol terbuka (diprakarsai Anthropic) supaya aplikasi AI memanggil kemampuan
+// luar lewat antarmuka seragam. Server MCP memajang sekumpulan "tool" (fungsi bernama beserta skema parameternya, mirip
+// endpoint API plus validasinya). Klien MCP (agen AI atau worker) meminta daftar tool lalu memanggilnya. Di Applify,
+// tiap portal lowongan punya satu kelas klien (adapter) yang mengambil data dari API portal itu; kelas ini dipakai
+// langsung oleh backend lewat services/mcp-registry.ts dan juga dibungkus oleh server MCP sungguhan di mcp/server.ts
+// sebagai tool search_jobs, search_all_platforms, get_job_details, dan list_platforms. Jadi file ini lapisan adapter di
+// balik tool, bukan server MCP-nya.
 export type SalaryPeriod = 'month' | 'year' | 'hour' | 'day' | 'week'
 
 /**
@@ -38,21 +45,21 @@ export type SalaryPeriod = 'month' | 'year' | 'hour' | 'day' | 'week'
  * Gaji terstruktur (`salary_min`, `salary_max`, `salary_currency`, `salary_period`) bersifat opsional; teks asli ada di `salary_range`.
  */
 export interface JobPosting {
-  id: string
-  title: string
-  company: string
-  location: string
-  description: string
-  url: string
-  posted_at?: string
-  experience_level?: string
+  id: string  // id lowongan di sumbernya (teks; format beda tiap portal)
+  title: string  // judul posisi
+  company: string  // nama perusahaan
+  location: string  // lokasi (teks bebas, mis. "Jakarta, Indonesia" atau "Remote")
+  description: string  // deskripsi lowongan sebagai teks polos
+  url: string  // URL halaman lowongan di portal asal
+  posted_at?: string  // tanggal diposting dari sumber (ISO bila ada)
+  experience_level?: string  // tingkat pengalaman (junior, mid, senior, dst.)
   /**
    * False bila `experience_level` hanya tebakan bawaan ('mid') karena sumber tidak menyebut tingkat pengalaman.
    * Kosong dianggap diketahui. Dipakai filter pengguna; kolom basis data tetap menyimpan nilai bawaannya.
    */
   experience_level_known?: boolean
-  job_type?: string
-  work_type?: string
+  job_type?: string  // jenis kontrak (full-time, kontrak, magang, dst.)
+  work_type?: string  // tipe kerja (remote, hybrid, on-site)
   /**
    * False bila `work_type` hanya bawaan ('on-site') karena sumber tidak menyebut tipe kerja. Kosong dianggap
    * diketahui. Dipakai filter pengguna; kolom basis data tetap menyimpan nilai bawaannya.
@@ -62,48 +69,48 @@ export interface JobPosting {
   salary_range?: string
   /** Gaji terstruktur (diisi bila sumber memberi angka atau teks gaji yang terbaca; lihat services/salary.ts). */
   salary_min?: number
-  salary_max?: number
+  salary_max?: number  // batas atas gaji (angka)
   /** Kode ISO 4217 (IDR, USD, ...). */
   salary_currency?: string
-  salary_period?: SalaryPeriod
-  requirements?: string[]
-  skills?: string[]
+  salary_period?: SalaryPeriod  // periode gaji (month/year/hour/day/week)
+  requirements?: string[]  // daftar persyaratan, satu elemen per butir
+  skills?: string[]  // daftar keahlian
   /** Platform id asal lowongan (mis. 'kalibrr', 'greenhouse'). Diisi oleh registry/aggregator. */
   platform?: string
   /** Slug papan perusahaan (khusus ATS: greenhouse/lever/ashby/workable/smartrecruiters). */
   board?: string
   /** URL formulir lamaran bila berbeda dari halaman lowongan. */
   apply_url?: string
-  raw_data?: any
+  raw_data?: any  // payload mentah dari sumber untuk keperluan debug; bentuknya bebas (`any`)
 }
 
 // Bentuk permintaan generik ke sebuah tool (nama tool + parameter bebas).
 export interface MCPRequest {
-  tool: string
-  params: Record<string, any>
+  tool: string  // nama tool yang dipanggil (mis. "search_jobs")
+  params: Record<string, any>  // parameter bebas; `Record<string, any>` = objek dengan kunci string dan nilai apa pun
 }
 
 // Bentuk jawaban semua klien: `success` benar/salah, `data` (isi bila sukses), `error` (pesan bila gagal). Klien tidak melempar galat ke pemanggil; kegagalan dilaporkan lewat `success: false`.
 export interface MCPResponse {
-  success: boolean
-  data?: any
-  error?: string
+  success: boolean  // benar bila permintaan berhasil
+  data?: any  // isi jawaban (hanya ada bila sukses); bentuk tergantung tool
+  error?: string  // pesan galat (hanya ada bila gagal)
 }
 
 // Parameter pencarian yang dipahami semua klien. Tidak semua klien memakai semuanya (mis. klien ATS memakai `company`; portal memakai `page`).
 // `keywordMode` mengatur cara menyaring kata kunci: 'title' = kata kunci harus cocok di judul; 'relevance' = longgar (dipakai untuk kueri turunan profil).
 export interface SearchParams {
-  keywords?: string
+  keywords?: string  // kata kunci pencarian (teks bebas)
   /**
    * Cara klien ATS menyaring `keywords` (lihat matchesKeywords di utils.ts). Kosong = 'title': kata kunci yang
    * diketik pengguna harus cocok di judul. 'relevance' dipakai untuk kueri turunan profil.
    */
   keywordMode?: 'title' | 'relevance'
-  location?: string
+  location?: string  // lokasi yang dicari (teks bebas)
   /** Slug papan perusahaan; WAJIB untuk klien ATS (requiresCompany = true). */
   company?: string
-  page?: number
-  limit?: number
+  page?: number  // nomor halaman untuk portal yang berhalaman (mulai dari 1)
+  limit?: number  // jumlah maksimal lowongan yang diminta
   // STATUS UAT-003: SELESAI | unit+integrasi LOLOS (mcp/__tests__/profile-relevance-uat003b.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru kata kunci kosong, Dealls: 17 dari 17 lowongan software, Footwear Developer hilang, bukti vault 51) | BEKU: jangan ubah
   /**
    * False = jangan ulangi kueri yang kosong per kata (searchWithTokenFallback). Dipakai pencarian turunan profil, yang sudah
@@ -126,17 +133,17 @@ export type SourceKind = 'ats' | 'board' | 'browser'
  * Anggota abstrak (wajib diisi subkelas): `name`, `baseUrl`, `searchJobs`, `getJobDetails`. Anggota bernilai bawaan: `displayName` (''), `kind` ('ats'), `requiresCompany` (false) yang ditimpa subkelas bila perlu.
  */
 export abstract class BaseMCPClient {
-  abstract name: string
-  abstract baseUrl: string
+  abstract name: string  // nama pendek sumber (mis. "greenhouse"); dipakai sebagai kunci registry; wajib diisi subkelas
+  abstract baseUrl: string  // alamat dasar API sumber; wajib diisi subkelas
   /** Nama tampilan untuk UI/dokumentasi. */
   displayName = ''
-  kind: SourceKind = 'ats'
+  kind: SourceKind = 'ats'  // jenis sumber; bawaan 'ats', subkelas portal menimpanya jadi 'board' atau 'browser'
   /** True bila searchJobs() hanya bisa jalan dengan parameter `company` (slug papan). */
   requiresCompany = false
 
-  abstract searchJobs(params: SearchParams): Promise<MCPResponse>
+  abstract searchJobs(params: SearchParams): Promise<MCPResponse>  // abstrak: tiap subkelas wajib menulis isi pencarian lowongan; mengembalikan `MCPResponse`
 
-  abstract getJobDetails(jobId: string, company?: string): Promise<MCPResponse>
+  abstract getJobDetails(jobId: string, company?: string): Promise<MCPResponse>  // abstrak: tiap subkelas wajib menulis isi pengambilan detail satu lowongan; `company` hanya untuk sumber ATS
 
   /**
    * Pembungkus `fetch` untuk semua klien.
@@ -151,27 +158,30 @@ export abstract class BaseMCPClient {
    * Kalau diubah: timeout terlalu panjang membuat pencarian lintas sumber menunggu satu portal yang lambat; menghapus User-Agent membuat sebagian portal menolak permintaan.
    */
   protected async fetch(url: string, options?: RequestInit & { timeoutMs?: number }): Promise<any> {
+    // Pisahkan `timeoutMs` (bawaan 20 detik) dari opsi fetch lain; sisanya masuk `init`.
     const { timeoutMs = 20000, ...init } = options || {}
+    // Panggil `fetch` global Node 18+. `await` menunggu header jawaban tiba.
     const response = await fetch(url, {
-      ...init,
-      signal: AbortSignal.timeout(timeoutMs),
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': BROWSER_LIKE_USER_AGENT,
-        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-        ...init.headers,
+      ...init,  // salin semua opsi fetch dari pemanggil (method, body, dst.)
+      signal: AbortSignal.timeout(timeoutMs),  // batalkan otomatis bila lewat `timeoutMs`; lemparan galat timeout ditangkap pemanggil
+      headers: {  // susun header: bawaan dulu, lalu header pemanggil menimpa
+        Accept: 'application/json',  // minta jawaban JSON
+        'User-Agent': BROWSER_LIKE_USER_AGENT,  // User-Agent mirip Chrome supaya tidak ditolak portal
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),  // pasang Content-Type JSON hanya bila ada badan (POST); selain itu spread objek kosong
+        ...init.headers,  // header dari pemanggil ditaruh terakhir sehingga bisa menimpa bawaan
       },
     })
 
+    // Status bukan 2xx (4xx/5xx) dianggap galat: pemanggil menangkapnya lalu mengubahnya menjadi `success: false`.
     if (!response.ok) {
-      const body = await response.text().catch(() => '')
-      throw new Error(`HTTP ${response.status}: ${body.slice(0, 200)}`)
+      const body = await response.text().catch(() => '')  // baca teks galat dari server; kalau pembacaan sendiri gagal, pakai string kosong agar galat utama tidak tertutup
+      throw new Error(`HTTP ${response.status}: ${body.slice(0, 200)}`)  // lempar `Error` berisi kode status dan 200 karakter pertama jawaban
     }
 
-    return response.json()
+    return response.json()  // jawaban sukses: ubah badan JSON menjadi objek JavaScript
   }
 }
 
 // Teks User-Agent yang meniru Chrome di Windows. Sebagian portal menolak permintaan tanpa User-Agent atau dengan User-Agent skrip. Dibaca saat fetch dipanggil, jadi boleh dideklarasikan setelah kelas.
 export const BROWSER_LIKE_USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'  // teks User-Agent: Chrome 131 di Windows 10 (sebagian portal menolak permintaan tanpa UA atau dengan UA skrip)

@@ -59,7 +59,7 @@ export type ExtensionWaitReason = 'permission_required' | 'no_extension_seen'
 
 // ExtensionWait: hasil akhir untuk UI: `extension_wait_reason` (salah satu alasan atau null) dan `extension_wait_host` (host yang butuh izin; hanya bila alasannya `permission_required` membawa host).
 export interface ExtensionWait {
-  extension_wait_reason: ExtensionWaitReason | null
+  extension_wait_reason: ExtensionWaitReason | null  // alasan menunggu atau null
   /** Host yang butuh izin; hanya terisi untuk `permission_required` yang membawa host. */
   extension_wait_host: string | null
 }
@@ -72,17 +72,17 @@ const PREFIX = `${PERMISSION_REQUIRED_CODE}:`
 // cleanHost: membersihkan satu nama host: bukan string = null; `trim` + huruf kecil; panjang <= 253 dan lolos `HOST_RE` = host, selain itu null.
 /** Host valid (huruf kecil, label dipisah titik, tanpa port atau jalur) atau null. */
 function cleanHost(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null
-  const host = raw.trim().toLowerCase()
-  return host.length <= 253 && HOST_RE.test(host) ? host : null
+  if (typeof raw !== 'string') return null  // bukan string: null
+  const host = raw.trim().toLowerCase()  // buang spasi tepi, huruf kecil
+  return host.length <= 253 && HOST_RE.test(host) ? host : null  // panjang paling banyak 253 dan lolos pola host: host; selain itu null
 }
 
 // cleanReleaseText: membersihkan teks galat: bukan string = null; ganti rangkaian CR/LF/tab dengan satu spasi (`/[\r\n\t]+/g`), `trim`, potong 240 karakter; hasil kosong = null (operator `text || null`).
 /** Bersihkan teks error pelepasan: satu baris, paling banyak 240 karakter. */
 export function cleanReleaseText(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null
-  const text = raw.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 240)
-  return text || null
+  if (typeof raw !== 'string') return null  // bukan string: null
+  const text = raw.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 240)  // satu baris, paling banyak 240 karakter
+  return text || null  // kosong: null
 }
 
 // parsePermissionRequired: membaca kode `permission_required` dari `error_message`.
@@ -94,13 +94,13 @@ export function cleanReleaseText(raw: unknown): string | null {
  * (pesan lama tanpa awalan) atau hostnya tidak sah.
  */
 export function parsePermissionRequired(errorMessage: unknown): { host: string | null } | null {
-  const text = cleanReleaseText(errorMessage)
-  if (!text) return null
-  if (text === LEGACY_PERMISSION_TEXT) return { host: null }
-  if (text === PERMISSION_REQUIRED_CODE) return { host: null }
-  if (!text.startsWith(PREFIX)) return null
-  const token = text.slice(PREFIX.length).split(/\s/, 1)[0]
-  return { host: cleanHost(token) }
+  const text = cleanReleaseText(errorMessage)  // teks bersih
+  if (!text) return null  // kosong: bukan izin
+  if (text === LEGACY_PERMISSION_TEXT) return { host: null }  // pesan lama: izin tanpa host
+  if (text === PERMISSION_REQUIRED_CODE) return { host: null }  // hanya kode: izin tanpa host
+  if (!text.startsWith(PREFIX)) return null  // tidak berawalan kode: bukan izin
+  const token = text.slice(PREFIX.length).split(/\s/, 1)[0]  // ambil token host (kata pertama setelah awalan)
+  return { host: cleanHost(token) }  // izin dengan host (null bila host tidak sah)
 }
 
 // sanitizeReleaseError: menentukan teks galat yang BOLEH disimpan saat ekstensi melepas tugas.
@@ -115,23 +115,23 @@ export function parsePermissionRequired(errorMessage: unknown): { host: string |
  * dengan isi bebas.
  */
 export function sanitizeReleaseError(raw: unknown): string | null {
-  const text = cleanReleaseText(raw)
-  if (!text) return null
-  if (text === PERMISSION_REQUIRED_CODE || text.startsWith(PREFIX)) {
-    const parsed = parsePermissionRequired(text)
-    if (!parsed?.host) return LEGACY_PERMISSION_TEXT
-    const rest = text.slice(PREFIX.length).replace(/^\S+/, '')
-    return cleanReleaseText(`${PREFIX}${parsed.host}${rest}`)
+  const text = cleanReleaseText(raw)  // teks bersih
+  if (!text) return null  // kosong: null
+  if (text === PERMISSION_REQUIRED_CODE || text.startsWith(PREFIX)) {  // kode izin: bentuk dinormalkan
+    const parsed = parsePermissionRequired(text)  // urai kode
+    if (!parsed?.host) return LEGACY_PERMISSION_TEXT  // tanpa host sah: pakai teks lama yang tetap dikenali
+    const rest = text.slice(PREFIX.length).replace(/^\S+/, '')  // sisa teks setelah host
+    return cleanReleaseText(`${PREFIX}${parsed.host}${rest}`)  // rakit ulang dengan host bersih
   }
-  return text
+  return text  // teks biasa: simpan apa adanya
 }
 
 // WaitRow: bagian baris `automation_queue` yang dibaca (`job_type`, `status`, `error_message`, `scheduled_at`); semua opsional dan bisa null.
 export interface WaitRow {
-  job_type?: string | null
-  status?: string | null
-  error_message?: string | null
-  scheduled_at?: string | null
+  job_type?: string | null  // jenis tugas
+  status?: string | null  // status tugas
+  error_message?: string | null  // pesan galat tugas
+  scheduled_at?: string | null  // waktu dijadwalkan
 }
 
 // describeExtensionWait: menurunkan alasan menunggu untuk satu baris antrean.
@@ -148,13 +148,13 @@ export interface WaitRow {
  *  - `permission_required`: pending dan pelepasan terakhir membawa kode itu (ekstensi aktif tetapi izin situs belum ada).
  */
 export function describeExtensionWait(row: WaitRow | null | undefined, now: number = Date.now()): ExtensionWait {
-  const none: ExtensionWait = { extension_wait_reason: null, extension_wait_host: null }
-  if (!row || row.job_type !== 'extension_apply' || row.status !== 'pending') return none
-  const scheduled = typeof row.scheduled_at === 'string' ? Date.parse(row.scheduled_at) : NaN
-  if (Number.isFinite(scheduled) && now - scheduled >= NO_EXTENSION_SEEN_AFTER_MS) {
-    return { extension_wait_reason: 'no_extension_seen', extension_wait_host: null }
+  const none: ExtensionWait = { extension_wait_reason: null, extension_wait_host: null }  // hasil kosong: tidak ada alasan menunggu
+  if (!row || row.job_type !== 'extension_apply' || row.status !== 'pending') return none  // bukan tugas ekstensi yang pending: tidak ada alasan
+  const scheduled = typeof row.scheduled_at === 'string' ? Date.parse(row.scheduled_at) : NaN  // waktu terjadwal (NaN bila tidak ada)
+  if (Number.isFinite(scheduled) && now - scheduled >= NO_EXTENSION_SEEN_AFTER_MS) {  // sudah terlewat lebih dari batas
+    return { extension_wait_reason: 'no_extension_seen', extension_wait_host: null }  // alasan: tidak ada ekstensi yang mengambil tugas
   }
-  const permission = parsePermissionRequired(row.error_message)
-  if (permission) return { extension_wait_reason: 'permission_required', extension_wait_host: permission.host }
-  return none
+  const permission = parsePermissionRequired(row.error_message)  // izin dari pesan galat
+  if (permission) return { extension_wait_reason: 'permission_required', extension_wait_host: permission.host }  // butuh izin situs, dengan host bila ada
+  return none  // tidak ada alasan menunggu
 }

@@ -81,10 +81,10 @@ import type { GuardDb } from './queue-guard.js'
 // `stalePendingExtensionMessage` (mengenali tugas `pending` yang sudah basi beserta pesan alasannya), dan
 // `failExtensionQueueRow` (menandai satu baris `failed` secara aman terhadap balapan).
 import {
-  failExtensionQueueRow,
-  isStalePendingExtensionJob,
-  stalePendingExtensionMessage,
-  sweepExtensionJobs,
+  failExtensionQueueRow,  // tandai satu baris `failed` dengan aman terhadap balapan
+  isStalePendingExtensionJob,  // kenali tugas pending yang usang
+  stalePendingExtensionMessage,  // pesan alasan untuk tugas usang
+  sweepExtensionJobs,  // sapuan tugas yang tidak akan selesai
 } from './extension-sweep.js'
 // Dari extension-lease.ts: `newLeaseId` (membuat UUID lease), `parseLeaseId` (membaca `lease_id` kiriman klien: ada, tidak ada, atau
 // rusak), `leaseHolds` (apakah lease klien cocok dengan `claimed_by` di baris), `readQueueRow` (membaca satu baris
@@ -152,19 +152,19 @@ export interface ClaimedExtensionJob {
   applicationId: string | null
   // Judul lowongan dan nama perusahaan untuk ditampilkan di ekstensi (ada nilai bawaan "Lowongan"/"Perusahaan" bila data kosong).
   title: string
-  company: string
+  company: string  // nama perusahaan
   // Hasil `classifyJobChannel`: nama platform (misalnya jobstreet, glints), alamat form lamaran, dan jalur pengiriman.
   platform: string
-  applyUrl: string | null
-  channel: string
+  applyUrl: string | null  // alamat formulir lamaran
+  channel: string  // jalur pengiriman (kanal)
   // Surat lamaran yang sudah disetujui pengguna (null bila tidak ada); `expiresAt` = kapan persetujuan kedaluwarsa (teks ISO).
   coverLetter: string | null
-  expiresAt: string
+  expiresAt: string  // waktu kedaluwarsa persetujuan (ISO)
   // Nomor percobaan (mulai dari 1) = `retry_count` + 1. `leaseSeconds` dan `heartbeatIntervalSeconds` memberi tahu ekstensi
   // seberapa lama tugas dipegang tanpa heartbeat dan seberapa sering heartbeat dikirim.
   attempt: number
-  leaseSeconds: number
-  heartbeatIntervalSeconds: number
+  leaseSeconds: number  // lama lease (detik)
+  heartbeatIntervalSeconds: number  // selang heartbeat (detik)
 }
 
 /**
@@ -188,8 +188,8 @@ export interface ClaimedExtensionJob {
 export function isMissingQueueSchemaError(err: { code?: string; message?: string } | null | undefined): boolean {
   // `err?.code` = optional chaining: bila `err` null/undefined hasilnya undefined (bukan galat TypeError).
   const code = err?.code
-  if (code === '42703' || code === 'PGRST204' || code === '42883' || code === 'PGRST202' || code === '42P01' || code === 'PGRST205') {
-    return true
+  if (code === '42703' || code === 'PGRST204' || code === '42883' || code === 'PGRST202' || code === '42P01' || code === 'PGRST205') {  // kode: kolom, fungsi, atau tabel antrean belum ada
+    return true  // ya: migrasi belum dijalankan
   }
   // `??` = nilai bawaan hanya bila kiri null/undefined. `String(...)` memastikan hasilnya teks.
   const msg = String(err?.message ?? '')
@@ -203,7 +203,7 @@ export function isMissingQueueSchemaError(err: { code?: string; message?: string
  * Dipakai pada heartbeat dan release agar id yang bukan UUID ditolak 400 sebelum menyentuh database.
  */
 function validQueueId(id: unknown): id is string {
-  return isUuid(id)
+  return isUuid(id)  // UUID sah
 }
 
 /**
@@ -225,13 +225,13 @@ function validQueueId(id: unknown): id is string {
 function lastHeartbeatMs(row: Record<string, any>): number {
   // `row?.[col]` = akses kolom dengan nama dinamis; `?.` mencegah galat bila `row` null.
   for (const col of ['heartbeat_at', 'processed_at', 'created_at']) {
-    const raw = row?.[col]
-    if (typeof raw === 'string' && raw) {
-      const t = Date.parse(raw)
-      if (Number.isFinite(t)) return t
+    const raw = row?.[col]  // nilai kolom
+    if (typeof raw === 'string' && raw) {  // harus teks tak kosong
+      const t = Date.parse(raw)  // ubah ke milidetik
+      if (Number.isFinite(t)) return t  // terbaca: kembalikan
     }
   }
-  return 0
+  return 0  // tidak ada yang terbaca: 0
 }
 
 /**
@@ -261,27 +261,30 @@ function lastHeartbeatMs(row: Record<string, any>): number {
 async function hasWorkerOrSubmitConflict(db: GuardDb, userId: string, approvalId: string): Promise<boolean> {
   // Destructuring array: hasil `Promise.all` berupa array dua elemen; elemen pertama diberi nama `claimRes`, kedua `workerRes`.
   const [claimRes, workerRes] = await Promise.all([
-    db.from('approval_submit_claims').select('approval_request_id').eq('approval_request_id', approvalId).limit(1),
-    db
-      .from('automation_queue')
-      .select('id')
-      .eq('user_id', userId)
-      .eq('job_type', 'apply')
-      .in('status', ['pending', 'processing'])
-      .eq('payload->>approval_request_id', approvalId)
-      .limit(1),
+    // Padanan SQL (dua kueri paralel): `SELECT approval_request_id FROM approval_submit_claims WHERE approval_request_id
+    // = ? LIMIT 1` dan `SELECT id FROM automation_queue WHERE user_id = ? AND job_type = 'apply' AND status IN
+    // ('pending', 'processing') AND payload->>'approval_request_id' = ? LIMIT 1`.
+    db.from('approval_submit_claims').select('approval_request_id').eq('approval_request_id', approvalId).limit(1),  // persetujuan sudah punya kunci kirim
+    db  // cari tugas worker aktif untuk persetujuan ini
+      .from('automation_queue')  // tabel antrean
+      .select('id')  // hanya id
+      .eq('user_id', userId)  // milik pengguna ini
+      .eq('job_type', 'apply')  // jenis tugas worker
+      .in('status', ['pending', 'processing'])  // yang masih aktif
+      .eq('payload->>approval_request_id', approvalId)  // untuk persetujuan ini
+      .limit(1),  // satu baris cukup
   ])
   // `&&` di sini: galat dilempar hanya bila galatnya BUKAN jenis "tabel/kolom belum ada".
   if (claimRes.error && !isMissingQueueSchemaError(claimRes.error)) {
-    throw new ExtensionRunnerError(503, 'claim_unavailable', 'Status klaim persetujuan gagal diperiksa')
+    throw new ExtensionRunnerError(503, 'claim_unavailable', 'Status klaim persetujuan gagal diperiksa')  // kunci kirim gagal diperiksa: 503
   }
-  if (workerRes.error) {
+  if (workerRes.error) {  // antrean worker gagal dibaca: 500
     throw new ExtensionRunnerError(500, 'queue_lookup_failed', 'Gagal memeriksa antrean worker')
   }
   // `Array.isArray` dipakai karena `data` bisa null; panjang lebih dari 0 berarti ada baris yang cocok.
   if (Array.isArray(claimRes.data) && claimRes.data.length > 0) return true
-  if (Array.isArray(workerRes.data) && workerRes.data.length > 0) return true
-  return false
+  if (Array.isArray(workerRes.data) && workerRes.data.length > 0) return true  // ada tugas worker aktif: bentrok
+  return false  // tidak ada bentrok
 }
 
 /**
@@ -302,17 +305,19 @@ async function hasWorkerOrSubmitConflict(db: GuardDb, userId: string, approvalId
  * Kalau diubah: bila `try/catch` dibuang, satu baris rusak bisa menggagalkan klaim semua tugas.
  */
 async function markQueueFailedSafe(db: GuardDb, userId: string, queueJobId: string, reason: string, now: Date) {
-  try {
-    await db
-      .from('automation_queue')
-      .update({
-        status: 'failed',
-        completed_at: now.toISOString(),
-        error_message: reason.slice(0, 240),
+  try {  // tidak boleh melempar galat
+    // Padanan SQL: `UPDATE automation_queue SET status = 'failed', completed_at = ?, error_message = ? WHERE id = ? AND
+    // user_id = ?`.
+    await db  // ubah baris antrean
+      .from('automation_queue')  // tabel antrean
+      .update({  // nilai baru
+        status: 'failed',  // status gagal
+        completed_at: now.toISOString(),  // waktu selesai
+        error_message: reason.slice(0, 240),  // alasan (paling banyak 240 karakter)
       })
-      .eq('id', queueJobId)
-      .eq('user_id', userId)
-  } catch {
+      .eq('id', queueJobId)  // baris ini
+      .eq('user_id', userId)  // milik pengguna ini
+  } catch {  // galat diabaikan
     // Abaikan kegagalan cleanup baris yang rusak saat klaim melewati kandidat ini.
   }
 }
@@ -342,21 +347,21 @@ async function markQueueFailedSafe(db: GuardDb, userId: string, queueJobId: stri
  * bisa sama-sama merasa berhasil mengklaim satu tugas (klaim ganda).
  */
 async function updateClaimLeaseColumnsSafe(
-  db: GuardDb,
-  userId: string,
-  queueJobId: string,
-  prevStatus: string,
-  prevProcessedAt: unknown,
-  nextRetry: number,
-  claimer: string,
-  now: Date
-): Promise<{ claimed: boolean }> {
+  db: GuardDb,  // klien database
+  userId: string,  // id pengguna
+  queueJobId: string,  // id baris antrean
+  prevStatus: string,  // status sebelumnya (kunci optimistis)
+  prevProcessedAt: unknown,  // waktu proses sebelumnya (kunci optimistis)
+  nextRetry: number,  // jumlah percobaan baru
+  claimer: string,  // id lease pemilik baru
+  now: Date  // waktu sekarang
+): Promise<{ claimed: boolean }> {  // hasil: berhasil diklaim atau tidak
   // `toISOString()` menghasilkan teks waktu UTC standar (contoh 2026-12-09T03:00:00.000Z) yang diterima kolom timestamptz.
   const iso = now.toISOString()
-  const basePatch = {
-    status: 'processing',
-    processed_at: iso,
-    retry_count: nextRetry,
+  const basePatch = {  // nilai dasar klaim
+    status: 'processing',  // status processing
+    processed_at: iso,  // waktu mulai diproses
+    retry_count: nextRetry,  // jumlah percobaan baru
   }
   // Spread `{ ...basePatch, ... }` = menyalin semua properti `basePatch` lalu menambah dua properti baru.
   const fullPatch = { ...basePatch, heartbeat_at: iso, claimed_by: claimer }
@@ -364,28 +369,31 @@ async function updateClaimLeaseColumnsSafe(
   // Fungsi pembangun query. Dibuat sebagai fungsi (bukan nilai) karena query Supabase hanya boleh dipakai sekali; perlu
   // dibangun ulang bila harus dicoba ulang dengan patch lain.
   const buildUpdate = (patch: Record<string, any>) => {
-    let q = db
-      .from('automation_queue')
-      .update(patch)
-      .eq('id', queueJobId)
-      .eq('user_id', userId)
-      .eq('job_type', EXTENSION_QUEUE_JOB_TYPE)
-      .eq('status', prevStatus)
+    // Padanan SQL: `UPDATE automation_queue SET status = 'processing', processed_at = ?, retry_count = ?, heartbeat_at =
+    // ?, claimed_by = ? WHERE id = ? AND user_id = ? AND job_type = 'extension_apply' AND status = ? [AND processed_at =
+    // ?] RETURNING *`. Syarat status dan processed_at menjadi kunci optimistis: hanya satu klaim yang menang.
+    let q = db  // query UPDATE (belum dijalankan)
+      .from('automation_queue')  // tabel antrean
+      .update(patch)  // nilai yang diubah
+      .eq('id', queueJobId)  // baris ini
+      .eq('user_id', userId)  // milik pengguna ini
+      .eq('job_type', EXTENSION_QUEUE_JOB_TYPE)  // tugas ekstensi
+      .eq('status', prevStatus)  // status harus sama dengan bacaan awal
     // Untuk baris yang direklaim dari ekstensi lain (`processing`), `processed_at` ikut dicocokkan: bila ekstensi lama sempat
     // mengirim heartbeat (yang memperbarui `processed_at`), nilainya berubah dan klaim ini batal karena tugas ternyata masih hidup.
     if (prevStatus === 'processing' && typeof prevProcessedAt === 'string' && prevProcessedAt) {
-      q = q.eq('processed_at', prevProcessedAt)
+      q = q.eq('processed_at', prevProcessedAt)  // cocokkan juga waktu proses (kunci optimistis)
     }
     // `.select('*')` sesudah `.update()` = minta baris hasil perubahan dikembalikan (RETURNING *), supaya kode tahu berapa baris yang berubah.
     return q.select('*')
   }
 
-  let res = await buildUpdate(fullPatch)
-  if (res.error && isMissingQueueSchemaError(res.error)) {
-    res = await buildUpdate(basePatch)
+  let res = await buildUpdate(fullPatch)  // coba dengan kolom lease lengkap
+  if (res.error && isMissingQueueSchemaError(res.error)) {  // kolom lease belum ada (migrasi belum jalan)
+    res = await buildUpdate(basePatch)  // ulangi dengan patch dasar
   }
-  if (res.error) throw new ExtensionRunnerError(500, 'extension_claim_failed', res.error.message)
-  return { claimed: Array.isArray(res.data) && res.data.length > 0 }
+  if (res.error) throw new ExtensionRunnerError(500, 'extension_claim_failed', res.error.message)  // galat lain: 500
+  return { claimed: Array.isArray(res.data) && res.data.length > 0 }  // berhasil bila ada baris yang berubah
 }
 
 /**
@@ -424,17 +432,17 @@ async function updateClaimLeaseColumnsSafe(
  * Menggunakan RPC SQL `claim_extension_apply_job` (`SKIP LOCKED`) bila sudah dimigrasi, atau fallback atomik di Node.
  */
 export async function claimNextExtensionJob(
-  db: GuardDb,
-  userId: string,
-  opts: { now?: Date; staleAfterMs?: number } = {}
-): Promise<ClaimedExtensionJob | null> {
+  db: GuardDb,  // klien database
+  userId: string,  // id pengguna
+  opts: { now?: Date; staleAfterMs?: number } = {}  // opsi: jam dan batas usang
+): Promise<ClaimedExtensionJob | null> {  // hasil: tugas yang diklaim, atau null
   // `opts.now ?? new Date()`: pakai jam yang diberikan pemanggil (tes), kalau tidak ada pakai jam sekarang.
   const now = opts.now ?? new Date()
   // `Math.max(60_000, ...)`: batas minimum 1 menit (`60_000` = 60000, garis bawah hanya pemisah agar mudah dibaca).
   const staleMs = Math.max(60_000, opts.staleAfterMs ?? EXTENSION_LEASE_STALE_MS)
   // Tiap klaim memakai lease baru; label `claimer` dari klien tidak lagi disimpan.
   const leaseId = newLeaseId()
-  const claimer = leaseId
+  const claimer = leaseId  // id lease dipakai sebagai label pemilik
 
   // `sweepExtensionJobs` (services/extension-sweep.ts) menutup tugas milik pengguna ini yang pasti tidak akan selesai.
   // Karena dipanggil di awal setiap klaim, pembersihan ikut berjalan setiap kali ekstensi polling. Alasan pastinya memilih
@@ -442,16 +450,16 @@ export async function claimNextExtensionJob(
   // Sapu dulu tugas pengguna ini yang tak akan pernah selesai (jatah percobaan habis, persetujuan kedaluwarsa)
   // supaya tidak menggantung. Terbaik-upaya: gagal menyapu tidak boleh menggagalkan klaim.
   try {
-    await sweepExtensionJobs(db, { userId, now, staleAfterMs: staleMs })
+    await sweepExtensionJobs(db, { userId, now, staleAfterMs: staleMs })  // sapu tugas yang pasti tidak selesai
   } catch (err: any) {
     // `err: any` (di baris catch di atas) = TypeScript tidak memeriksa tipe galat ini; `String(err?.message ?? err)` mengambil pesan bila ada.
     console.warn('[extension-queue] sapuan tugas ekstensi gagal:', String(err?.message ?? err))
-  }
+  }  // sapuan gagal tidak boleh menggagalkan klaim
 
   // Putaran klaim, maksimal 10 kali. Putaran diulang (`continue`) bila kandidat yang diklaim ternyata rusak/tidak sah
   // atau kalah balapan; putaran berhenti (`return`) bila ada tugas valid atau tidak ada pekerjaan.
   for (let pass = 0; pass < 10; pass++) {
-    let claimedRow: Record<string, any> | null = null
+    let claimedRow: Record<string, any> | null = null  // baris yang berhasil diklaim
 
     // `(db as any).rpc`: tipe `GuardDb` hanya mengenal `from`, jadi di-cast ke `any` untuk mengakses `rpc`. Pengecekan
     // `typeof ... === 'function'` membuat kode tetap jalan dengan database tiruan di tes yang tidak punya `rpc`.
@@ -459,43 +467,43 @@ export async function claimNextExtensionJob(
       // `rpc(nama, argumen)` memanggil fungsi SQL di Postgres. `p_claimer` dipotong 80 karakter (sama dengan `left(...,80)` di fungsi SQL).
       // `p_stale_after_seconds` = batas basi dalam detik (dibulatkan dari milidetik).
       const rpcRes = await (db as any).rpc('claim_extension_apply_job', {
-        p_user_id: userId,
-        p_claimer: claimer.slice(0, 80),
-        p_stale_after_seconds: Math.round(staleMs / 1000),
-      })
+        p_user_id: userId,  // id pengguna
+        p_claimer: claimer.slice(0, 80),  // label pemilik (paling banyak 80 karakter)
+        p_stale_after_seconds: Math.round(staleMs / 1000),  // batas usang dalam detik
+      })  // akhir argumen RPC
       // Tiga kemungkinan hasil RPC: (1) sukses -> `claimedRow` diisi (atau fungsi mengembalikan nol baris = tidak ada pekerjaan, return null);
       // (2) galat "fungsi belum ada" (`isMissingQueueSchemaError`) -> kedua cabang `if`/`else if` dilewati, `claimedRow` tetap null,
       // sehingga kode jatuh ke cadangan Node di bawah; (3) galat lain (misalnya database mati) -> dilempar 500 `extension_claim_failed`.
       if (!rpcRes?.error) {
         // Hasil RPC bisa array (setof), objek tunggal, atau kosong; di sini disamakan menjadi array agar `rows[0]` aman diambil.
         const rows = Array.isArray(rpcRes?.data) ? rpcRes.data : rpcRes?.data ? [rpcRes.data] : []
-        claimedRow = rows[0] ?? null
-        if (!claimedRow) return null
-      } else if (!isMissingQueueSchemaError(rpcRes.error)) {
-        throw new ExtensionRunnerError(500, 'extension_claim_failed', rpcRes.error.message)
-      }
-    }
+        claimedRow = rows[0] ?? null  // baris pertama hasil RPC
+        if (!claimedRow) return null  // tidak ada pekerjaan: null
+      } else if (!isMissingQueueSchemaError(rpcRes.error)) {  // galat selain "fungsi tidak ada"
+        throw new ExtensionRunnerError(500, 'extension_claim_failed', rpcRes.error.message)  // lempar 500
+      }  // akhir cabang galat
+    }  // akhir cabang RPC
 
-    if (!claimedRow) {
+    if (!claimedRow) {  // RPC tidak ada atau belum mengklaim: cadangan Node
       // Padanan SQL: SELECT * FROM automation_queue WHERE user_id = :userId AND job_type = 'extension_apply'
       // AND status IN ('pending','processing') ORDER BY scheduled_at ASC LIMIT 20.
       // `{ data: candidates, error: listErr }` = destructuring dengan penggantian nama variabel.
       const { data: candidates, error: listErr } = await db
-        .from('automation_queue')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('job_type', EXTENSION_QUEUE_JOB_TYPE)
-        .in('status', ['pending', 'processing'])
-        .order('scheduled_at', { ascending: true })
-        .limit(20)
+        .from('automation_queue')  // tabel antrean
+        .select('*')  // semua kolom
+        .eq('user_id', userId)  // milik pengguna ini
+        .eq('job_type', EXTENSION_QUEUE_JOB_TYPE)  // tugas ekstensi
+        .in('status', ['pending', 'processing'])  // yang belum selesai
+        .order('scheduled_at', { ascending: true })  // tertua dulu
+        .limit(20)  // paling banyak 20 baris
 
-      if (listErr) throw new ExtensionRunnerError(500, 'queue_lookup_failed', listErr.message)
-      const list = Array.isArray(candidates) ? candidates : []
-      if (list.length === 0) return null
+      if (listErr) throw new ExtensionRunnerError(500, 'queue_lookup_failed', listErr.message)  // galat membaca antrean: 500
+      const list = Array.isArray(candidates) ? candidates : []  // daftar kandidat
+      if (list.length === 0) return null  // tidak ada kandidat: null
 
       // `cutoffMs` = batas waktu: baris `processing` yang heartbeat terakhirnya lebih lama dari ini dianggap ditinggalkan.
       const nowMs = now.getTime()
-      const cutoffMs = nowMs - staleMs
+      const cutoffMs = nowMs - staleMs  // batas waktu: heartbeat lebih lama dari ini dianggap ditinggalkan
 
       // Pilih pending yang jatuh tempo; bila tidak ada, cari processing dengan heartbeat > 5 menit.
       let target: Record<string, any> | null = null
@@ -506,51 +514,51 @@ export async function claimNextExtensionJob(
       //   melanjutkan), yang jadwalnya lebih awal lebih dulu (`a - b` = menaik). Bila `scheduled_at` kosong, `Date.parse('')`
       //   menghasilkan NaN, dan JavaScript memperlakukan hasil NaN dari pembanding sebagai 0 (urutan tidak diubah).
       const pendingCandidates = list
-        .filter((r) => r.status === 'pending' && (!r.scheduled_at || Date.parse(r.scheduled_at) <= nowMs))
-        .sort((a, b) => (Number(b.priority ?? 0) - Number(a.priority ?? 0)) || (Date.parse(a.scheduled_at ?? '') - Date.parse(b.scheduled_at ?? '')))
+        .filter((r) => r.status === 'pending' && (!r.scheduled_at || Date.parse(r.scheduled_at) <= nowMs))  // hanya pending yang sudah jatuh tempo
+        .sort((a, b) => (Number(b.priority ?? 0) - Number(a.priority ?? 0)) || (Date.parse(a.scheduled_at ?? '') - Date.parse(b.scheduled_at ?? '')))  // urutkan: prioritas tinggi dulu, lalu jadwal tertua
 
       // Loop ini mencari pending pertama yang masih layak. Pending yang basi (jatah habis, atau dilepas karena galat nyata lalu
       // terlalu lama tak tersentuh) ditutup `failed` dan dilewati (`continue`); pending yang layak langsung dipilih (`break`).
       // STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-queue.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
       for (const row of pendingCandidates) {
-        if (isStalePendingExtensionJob(row, nowMs, staleMs)) {
-          await failExtensionQueueRow(db, row, stalePendingExtensionMessage(row), now.toISOString())
-          continue
+        if (isStalePendingExtensionJob(row, nowMs, staleMs)) {  // pending usang
+          await failExtensionQueueRow(db, row, stalePendingExtensionMessage(row), now.toISOString())  // tutup dengan pesan alasan
+          continue  // lewati
         }
-        target = row
-        break
+        target = row  // pending layak dipilih
+        break  // berhenti mencari
       }
       // Tidak ada pending layak: cari tugas `processing` yang ditinggalkan (heartbeat lewat batas) untuk direklaim.
       // Baris `processing` yang jatah percobaannya habis (`retries >= maxRetries`) tidak direklaim, malah ditutup `failed`.
       // `row.max_retries ?? 3`: bila kolom kosong, jatah bawaan 3 percobaan.
-      if (!target) {
-        for (const row of list) {
-          if (row.status !== 'processing') continue
-          if (lastHeartbeatMs(row) >= cutoffMs) continue
-          const retries = Number(row.retry_count ?? 0)
-          const maxRetries = Number(row.max_retries ?? 3)
-          if (retries >= maxRetries) {
-            await failExtensionQueueRow(db, row, 'extension heartbeat timeout after max retries', now.toISOString())
-            continue
+      if (!target) {  // tidak ada pending layak
+        for (const row of list) {  // cari tugas processing yang ditinggalkan
+          if (row.status !== 'processing') continue  // hanya processing
+          if (lastHeartbeatMs(row) >= cutoffMs) continue  // heartbeat masih segar: lewati
+          const retries = Number(row.retry_count ?? 0)  // jumlah percobaan
+          const maxRetries = Number(row.max_retries ?? 3)  // batas percobaan
+          if (retries >= maxRetries) {  // jatah habis
+            await failExtensionQueueRow(db, row, 'extension heartbeat timeout after max retries', now.toISOString())  // tutup gagal
+            continue  // lewati
           }
-          target = row
-          break
+          target = row  // pilih untuk direklaim
+          break  // berhenti
         }
       }
 
-      if (!target) return null
+      if (!target) return null  // tidak ada target: null
       // Menambah `retry_count` HANYA bila yang diklaim adalah tugas `processing` yang ditinggalkan (percobaan sebelumnya gagal
       // tanpa dilepas). Tugas `pending` tidak ditambah di sini, karena penambahan terjadi saat tugas dilepas (`releaseExtensionJob`).
       const nextRetry = target.status === 'processing' ? Number(target.retry_count ?? 0) + 1 : Number(target.retry_count ?? 0)
-      const { claimed } = await updateClaimLeaseColumnsSafe(
-        db,
-        userId,
-        String(target.id),
-        String(target.status),
-        target.processed_at,
-        nextRetry,
-        claimer,
-        now
+      const { claimed } = await updateClaimLeaseColumnsSafe(  // klaim dengan kunci optimistis
+        db,  // klien database
+        userId,  // id pengguna
+        String(target.id),  // id baris
+        String(target.status),  // status sebelumnya
+        target.processed_at,  // waktu proses sebelumnya
+        nextRetry,  // jumlah percobaan baru
+        claimer,  // pemilik baru
+        now  // waktu sekarang
       )
       // Kalah balapan: baris sudah diubah pihak lain. Lanjut ke putaran berikutnya untuk mencari kandidat lain.
       if (!claimed) continue
@@ -562,11 +570,11 @@ export async function claimNextExtensionJob(
     // `payload` adalah kolom JSON. Tanda tanya titik (`?.`) mencegah galat bila `payload` kosong; `typeof ... === 'string'`
     // memastikan nilainya benar-benar teks, kalau tidak dipakai string kosong.
     const approvalId = typeof claimedRow?.payload?.approval_request_id === 'string' ? claimedRow.payload.approval_request_id : ''
-    const payloadJobId = typeof claimedRow?.payload?.job_id === 'string' ? claimedRow.payload.job_id : ''
+    const payloadJobId = typeof claimedRow?.payload?.job_id === 'string' ? claimedRow.payload.job_id : ''  // id lowongan di payload
     // Baris tanpa persetujuan tidak sah (mungkin dibuat secara keliru): tandai `failed` dan cari kandidat lain.
     if (!approvalId) {
-      await markQueueFailedSafe(db, userId, String(claimedRow.id), 'missing approval_request_id', now)
-      continue
+      await markQueueFailedSafe(db, userId, String(claimedRow.id), 'missing approval_request_id', now)  // tutup gagal: persetujuan tidak ada
+      continue  // cari kandidat lain
     }
 
     // Memeriksa ulang persetujuan di server (approved, belum kedaluwarsa, lowongan cocok, belum dipakai kirim, belum ditutup).
@@ -575,14 +583,14 @@ export async function claimNextExtensionJob(
     // Operator `in` = pemeriksa properti sekaligus penyempit tipe: bila true, TypeScript tahu bentuknya galat (`ok: false`);
     // bila tidak, bentuknya sukses sehingga `approvalCheck.row` aman diakses di bawah.
     if ('code' in approvalCheck) {
-      await markQueueFailedSafe(db, userId, String(claimedRow.id), approvalCheck.code, now)
-      continue
+      await markQueueFailedSafe(db, userId, String(claimedRow.id), approvalCheck.code, now)  // tutup gagal dengan kode galat
+      continue  // cari kandidat lain
     }
     // Persetujuan sudah diklaim untuk kirim atau sedang dikerjakan worker: tugas ekstensi ini ditutup supaya tidak ada dua jalur
     // mengirim lamaran yang sama.
     if (await hasWorkerOrSubmitConflict(db, userId, approvalId)) {
-      await markQueueFailedSafe(db, userId, String(claimedRow.id), 'approval_conflict_with_worker_or_claim', now)
-      continue
+      await markQueueFailedSafe(db, userId, String(claimedRow.id), 'approval_conflict_with_worker_or_claim', now)  // tutup gagal: bentrok dengan worker atau kunci kirim
+      continue  // cari kandidat lain
     }
 
     // `approvalCheck.row.job_id` diutamakan (data tepercaya dari persetujuan); `payloadJobId` hanya cadangan.
@@ -590,38 +598,38 @@ export async function claimNextExtensionJob(
     // Padanan SQL: SELECT id, title, company, platform_source, external_url, description FROM jobs WHERE id = :jobId LIMIT 1.
     // `maybeSingle()` = hasil satu baris atau null (tidak melempar galat bila tidak ketemu).
     const { data: jobRow, error: jobErr } = await db
-      .from('jobs')
-      .select('id, title, company, platform_source, external_url, description')
-      .eq('id', jobId)
-      .maybeSingle()
-    if (jobErr) throw new ExtensionRunnerError(500, 'jobs_lookup_failed', 'Gagal membaca data lowongan')
+      .from('jobs')  // tabel lowongan
+      .select('id, title, company, platform_source, external_url, description')  // kolom yang dibutuhkan klasifikasi
+      .eq('id', jobId)  // lowongan ini
+      .maybeSingle()  // satu baris atau null
+    if (jobErr) throw new ExtensionRunnerError(500, 'jobs_lookup_failed', 'Gagal membaca data lowongan')  // galat: 500
 
     // `jobRow ?? {}`: bila lowongan tidak ditemukan, klasifikasi tetap berjalan dengan objek kosong (hasil nilai bawaan).
     const classified = classifyJobChannel(jobRow ?? {})
     // `manualOnly` = true untuk LinkedIn: aturan keras Applify, lamaran LinkedIn tidak boleh dikirim ekstensi.
     if (classified.manualOnly) {
-      await markQueueFailedSafe(db, userId, String(claimedRow.id), 'linkedin_manual_only', now)
-      continue
+      await markQueueFailedSafe(db, userId, String(claimedRow.id), 'linkedin_manual_only', now)  // LinkedIn: tutup gagal
+      continue  // cari kandidat lain
     }
 
     // Susun data tugas untuk ekstensi. `String(x ?? 'default')` menjamin bentuk teks. Nilai `leaseSeconds` adalah batas basi
     // dalam detik; `lease_id` (bukan camelCase) adalah kunci yang akan dikirim balik oleh ekstensi.
     return {
-      queueJobId: String(claimedRow.id),
-      lease_id: leaseId,
-      approvalId,
-      jobId,
-      applicationId: approvalCheck.row.application_id ?? null,
-      title: String(jobRow?.title ?? approvalCheck.row.job_title ?? 'Lowongan'),
-      company: String(jobRow?.company ?? approvalCheck.row.company ?? 'Perusahaan'),
-      platform: classified.platform,
-      applyUrl: classified.applyUrl,
-      channel: classified.channel,
-      coverLetter: typeof approvalCheck.row.cover_letter === 'string' ? approvalCheck.row.cover_letter : null,
-      expiresAt: String(approvalCheck.row.expires_at),
-      attempt: Number(claimedRow.retry_count ?? 0) + 1,
-      leaseSeconds: Math.round(staleMs / 1000),
-      heartbeatIntervalSeconds: EXTENSION_HEARTBEAT_INTERVAL_SEC,
+      queueJobId: String(claimedRow.id),  // id baris antrean
+      lease_id: leaseId,  // id lease untuk heartbeat dan release
+      approvalId,  // id persetujuan
+      jobId,  // id lowongan
+      applicationId: approvalCheck.row.application_id ?? null,  // id lamaran (null bila tidak terkait)
+      title: String(jobRow?.title ?? approvalCheck.row.job_title ?? 'Lowongan'),  // judul lowongan (bawaan "Lowongan")
+      company: String(jobRow?.company ?? approvalCheck.row.company ?? 'Perusahaan'),  // perusahaan (bawaan "Perusahaan")
+      platform: classified.platform,  // platform hasil klasifikasi
+      applyUrl: classified.applyUrl,  // alamat formulir lamaran
+      channel: classified.channel,  // jalur pengiriman
+      coverLetter: typeof approvalCheck.row.cover_letter === 'string' ? approvalCheck.row.cover_letter : null,  // surat lamaran yang sudah disetujui
+      expiresAt: String(approvalCheck.row.expires_at),  // kedaluwarsa persetujuan
+      attempt: Number(claimedRow.retry_count ?? 0) + 1,  // nomor percobaan = retry_count + 1
+      leaseSeconds: Math.round(staleMs / 1000),  // lama lease dalam detik
+      heartbeatIntervalSeconds: EXTENSION_HEARTBEAT_INTERVAL_SEC,  // selang heartbeat dalam detik
     }
   }
 
@@ -659,35 +667,37 @@ export async function claimNextExtensionJob(
  * direklaim ekstensi lain). Tanpa `leaseId` (ekstensi lama) diterima dan dicatat di log.
  */
 export async function heartbeatExtensionJob(
-  db: GuardDb,
-  userId: string,
-  queueJobId: string,
-  now: Date = new Date(),
-  leaseId?: unknown
-): Promise<{ ok: true; queueJobId: string; heartbeatAt: string }> {
+  db: GuardDb,  // klien database
+  userId: string,  // id pengguna
+  queueJobId: string,  // id baris antrean
+  now: Date = new Date(),  // waktu sekarang
+  leaseId?: unknown  // lease dari ekstensi
+): Promise<{ ok: true; queueJobId: string; heartbeatAt: string }> {  // hasil: ok dengan waktu heartbeat
   // Validasi masukan di batas sistem: id berasal dari URL yang bisa diisi siapa saja yang punya token.
   if (!validQueueId(queueJobId)) {
-    throw new ExtensionRunnerError(400, 'invalid_job_id', 'ID tugas antrean tidak valid')
+    throw new ExtensionRunnerError(400, 'invalid_job_id', 'ID tugas antrean tidak valid')  // 400: id tidak valid
   }
   // `lease.kind` adalah penanda varian (discriminated union): `'absent'` (tidak dikirim), `'invalid'` (rusak), atau
   // `'present'` (sah, dengan `leaseId`). TypeScript menyempitkan tipe berdasarkan `kind`.
   const lease = parseLeaseId(leaseId)
-  if (lease.kind === 'invalid') throw new ExtensionRunnerError(400, 'invalid_lease_id', 'lease_id tidak valid')
-  if (lease.kind === 'absent') warnMissingLease('heartbeat')
+  if (lease.kind === 'invalid') throw new ExtensionRunnerError(400, 'invalid_lease_id', 'lease_id tidak valid')  // lease rusak: 400
+  if (lease.kind === 'absent') warnMissingLease('heartbeat')  // lease tidak dikirim: catat peringatan
 
-  const iso = now.toISOString()
-  const basePatch = { processed_at: iso }
-  const fullPatch = { ...basePatch, heartbeat_at: iso }
+  const iso = now.toISOString()  // waktu sekarang (ISO)
+  const basePatch = { processed_at: iso }  // patch dasar: waktu proses
+  const fullPatch = { ...basePatch, heartbeat_at: iso }  // patch lengkap: ditambah heartbeat
 
   // Fungsi pembangun UPDATE agar bisa dipakai dua kali (dengan atau tanpa filter lease) tanpa menulis ulang query.
   const runUpdate = (patch: Record<string, any>, withLeaseFilter: boolean) => {
-    let q = db
-      .from('automation_queue')
-      .update(patch)
-      .eq('id', queueJobId)
-      .eq('user_id', userId)
-      .eq('job_type', EXTENSION_QUEUE_JOB_TYPE)
-      .eq('status', 'processing')
+    // Padanan SQL: `UPDATE automation_queue SET processed_at = ?, heartbeat_at = ? WHERE id = ? AND user_id = ? AND
+    // job_type = 'extension_apply' AND status = 'processing' [AND claimed_by = ?] RETURNING id, status`.
+    let q = db  // query UPDATE (belum dijalankan)
+      .from('automation_queue')  // tabel antrean
+      .update(patch)  // nilai yang diubah
+      .eq('id', queueJobId)  // baris ini
+      .eq('user_id', userId)  // milik pengguna ini
+      .eq('job_type', EXTENSION_QUEUE_JOB_TYPE)  // tugas ekstensi
+      .eq('status', 'processing')  // hanya yang sedang diproses
     // Syarat kepemilikan ikut di UPDATE: reklamasi di antara pembacaan dan penulisan tidak boleh tertimpa.
     if (withLeaseFilter && lease.kind === 'present') q = q.eq('claimed_by', lease.leaseId)
     // Minta kembali id dan status baris yang berubah (RETURNING), untuk mengetahui apakah ada yang cocok.
@@ -696,33 +706,33 @@ export async function heartbeatExtensionJob(
 
   // Percobaan pertama memakai kolom baru dan filter lease. Bila database belum dimigrasi, dicoba ulang di bawah dengan patch lama.
   let res = await runUpdate(fullPatch, true)
-  if (res.error && isMissingQueueSchemaError(res.error)) {
-    res = await runUpdate(basePatch, false)
+  if (res.error && isMissingQueueSchemaError(res.error)) {  // kolom baru belum ada (migrasi belum jalan)
+    res = await runUpdate(basePatch, false)  // ulangi dengan patch lama
   }
-  if (res.error) throw new ExtensionRunnerError(500, 'heartbeat_failed', res.error.message)
-  if (Array.isArray(res.data) && res.data.length > 0) {
-    return { ok: true, queueJobId, heartbeatAt: iso }
+  if (res.error) throw new ExtensionRunnerError(500, 'heartbeat_failed', res.error.message)  // galat lain: 500
+  if (Array.isArray(res.data) && res.data.length > 0) {  // ada baris yang berubah: heartbeat tercatat
+    return { ok: true, queueJobId, heartbeatAt: iso }  // berhasil
   }
 
   // `Awaited<ReturnType<typeof readQueueRow>>` = tipe hasil fungsi async `readQueueRow`: `typeof` mengambil tipe fungsi,
   // `ReturnType` mengambil tipe kembaliannya (sebuah Promise), `Awaited` membuka Promise itu menjadi `{ row, hasLeaseColumn }`.
   // Dideklarasikan di luar `try` supaya bisa dipakai sesudah blok.
   let lookup: Awaited<ReturnType<typeof readQueueRow>>
-  try {
-    lookup = await readQueueRow(db, userId, queueJobId, 'id, job_type, status')
-  } catch (err: any) {
-    throw new ExtensionRunnerError(500, 'queue_lookup_failed', String(err?.message ?? 'queue lookup failed'))
+  try {  // baca baris untuk menjelaskan kegagalan
+    lookup = await readQueueRow(db, userId, queueJobId, 'id, job_type, status')  // baca baris antrean
+  } catch (err: any) {  // galat baca
+    throw new ExtensionRunnerError(500, 'queue_lookup_failed', String(err?.message ?? 'queue lookup failed'))  // 500
   }
   // Sampai di sini UPDATE tidak mengubah apa pun. Kode membaca baris untuk menjelaskan KENAPA (galat yang tepat membantu
   // ekstensi memutuskan: berhenti total, atau sekadar mengambil tugas lain).
   const existing = lookup.row
-  if (!existing || existing.job_type !== EXTENSION_QUEUE_JOB_TYPE) {
-    throw new ExtensionRunnerError(404, 'job_not_found', 'Tugas antrean ekstensi tidak ditemukan')
+  if (!existing || existing.job_type !== EXTENSION_QUEUE_JOB_TYPE) {  // baris tidak ada atau bukan tugas ekstensi
+    throw new ExtensionRunnerError(404, 'job_not_found', 'Tugas antrean ekstensi tidak ditemukan')  // 404
   }
-  if (existing.status === 'processing' && !leaseHolds(lease, existing, lookup.hasLeaseColumn)) {
-    throw new ExtensionRunnerError(409, 'lease_lost', 'Tugas ini sudah direklaim ekstensi lain')
+  if (existing.status === 'processing' && !leaseHolds(lease, existing, lookup.hasLeaseColumn)) {  // masih processing tetapi lease bukan milik klien
+    throw new ExtensionRunnerError(409, 'lease_lost', 'Tugas ini sudah direklaim ekstensi lain')  // 409: lease hilang
   }
-  throw new ExtensionRunnerError(409, 'job_not_processing', `Tugas berstatus ${existing.status}, tidak menerima heartbeat`)
+  throw new ExtensionRunnerError(409, 'job_not_processing', `Tugas berstatus ${existing.status}, tidak menerima heartbeat`)  // 409: tugas tidak sedang diproses
 }
 
 /**
@@ -759,41 +769,41 @@ export async function heartbeatExtensionJob(
  * dikosongkan saat dilepas. Tanpa `leaseId` (ekstensi lama) diterima dan dicatat di log.
  */
 export async function releaseExtensionJob(
-  db: GuardDb,
-  userId: string,
-  queueJobId: string,
-  opts: { terminal?: boolean; error?: string; countRetry?: boolean; delaySeconds?: number; leaseId?: unknown } = {},
-  now: Date = new Date()
-): Promise<{ ok: true; queueJobId: string; status: 'pending' | 'failed'; retryCount: number } & ExtensionWait> {
-  if (!validQueueId(queueJobId)) {
-    throw new ExtensionRunnerError(400, 'invalid_job_id', 'ID tugas antrean tidak valid')
+  db: GuardDb,  // klien database
+  userId: string,  // id pengguna
+  queueJobId: string,  // id baris antrean
+  opts: { terminal?: boolean; error?: string; countRetry?: boolean; delaySeconds?: number; leaseId?: unknown } = {},  // opsi: terminal, galat, hitung percobaan, jeda, lease
+  now: Date = new Date()  // waktu sekarang
+): Promise<{ ok: true; queueJobId: string; status: 'pending' | 'failed'; retryCount: number } & ExtensionWait> {  // hasil: status baru, jumlah percobaan, dan alasan menunggu
+  if (!validQueueId(queueJobId)) {  // id tidak valid
+    throw new ExtensionRunnerError(400, 'invalid_job_id', 'ID tugas antrean tidak valid')  // 400
   }
   // Sama seperti heartbeat: 400 bila rusak, peringatan di log bila tidak dikirim.
   const lease = parseLeaseId(opts.leaseId)
-  if (lease.kind === 'invalid') throw new ExtensionRunnerError(400, 'invalid_lease_id', 'lease_id tidak valid')
-  if (lease.kind === 'absent') warnMissingLease('release')
+  if (lease.kind === 'invalid') throw new ExtensionRunnerError(400, 'invalid_lease_id', 'lease_id tidak valid')  // lease rusak: 400
+  if (lease.kind === 'absent') warnMissingLease('release')  // lease tidak dikirim: catat peringatan
 
   // Tipe `Awaited<ReturnType<typeof readQueueRow>>` dijelaskan di `heartbeatExtensionJob`. Kolom yang dibaca: id, jenis, status,
   // jatah percobaan, pesan galat terakhir, dan payload.
   let lookup: Awaited<ReturnType<typeof readQueueRow>>
   // STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-queue.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
   try {
-    lookup = await readQueueRow(db, userId, queueJobId, 'id, job_type, status, retry_count, max_retries, error_message, payload')
-  } catch (err: any) {
-    throw new ExtensionRunnerError(500, 'queue_lookup_failed', String(err?.message ?? 'queue lookup failed'))
+    lookup = await readQueueRow(db, userId, queueJobId, 'id, job_type, status, retry_count, max_retries, error_message, payload')  // baca baris antrean lengkap
+  } catch (err: any) {  // galat baca
+    throw new ExtensionRunnerError(500, 'queue_lookup_failed', String(err?.message ?? 'queue lookup failed'))  // 500
   }
-  const existing = lookup.row
+  const existing = lookup.row  // baris yang dibaca
 
   // Baris yang tidak ada atau bukan jenis ekstensi disamakan: 404 (tidak membocorkan keberadaan baris milik jenis lain).
   if (!existing || existing.job_type !== EXTENSION_QUEUE_JOB_TYPE) {
-    throw new ExtensionRunnerError(404, 'job_not_found', 'Tugas antrean ekstensi tidak ditemukan')
+    throw new ExtensionRunnerError(404, 'job_not_found', 'Tugas antrean ekstensi tidak ditemukan')  // 404
   }
-  if (existing.status === 'completed' || existing.status === 'failed') {
-    throw new ExtensionRunnerError(409, 'job_already_finished', `Tugas sudah berstatus ${existing.status}`)
+  if (existing.status === 'completed' || existing.status === 'failed') {  // sudah selesai (completed atau failed)
+    throw new ExtensionRunnerError(409, 'job_already_finished', `Tugas sudah berstatus ${existing.status}`)  // 409
   }
   // `leaseHolds` true bila: kolom lease tidak ada, ekstensi lama tanpa lease_id, atau `claimed_by` sama dengan lease klien.
-  if (!leaseHolds(lease, existing, lookup.hasLeaseColumn)) {
-    throw new ExtensionRunnerError(409, 'lease_lost', 'Tugas ini sudah direklaim ekstensi lain')
+  if (!leaseHolds(lease, existing, lookup.hasLeaseColumn)) {  // lease bukan milik klien
+    throw new ExtensionRunnerError(409, 'lease_lost', 'Tugas ini sudah direklaim ekstensi lain')  // 409: lease hilang
   }
 
   // `tabOpenFailed(text)` = apakah teks persis "Gagal membuka tab." atau "Gagal membuka tab latar belakang.".
@@ -804,17 +814,17 @@ export async function releaseExtensionJob(
   // STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/extension-queue.test.ts, tests/extension-sweep.test.ts) | E2E BELUM
   // Gagal membuka tab berulang tetap dihitung meski penyimpanan lokal ekstensi direset.
   const tabOpenFailed = (text: string | null | undefined) => /^Gagal membuka tab(?: latar belakang)?\.$/.test(text?.trim() ?? '')
-  const countRetry = opts.countRetry !== false || (tabOpenFailed(existing.error_message) && tabOpenFailed(opts.error))
+  const countRetry = opts.countRetry !== false || (tabOpenFailed(existing.error_message) && tabOpenFailed(opts.error))  // hitung percobaan, kecuali kegagalan membuka tab yang berulang
   // Percobaan berikutnya: ditambah satu bila dihitung, selain itu tetap.
   const nextRetry = countRetry ? Number(existing.retry_count ?? 0) + 1 : Number(existing.retry_count ?? 0)
-  const maxRetries = Number(existing.max_retries ?? 3)
+  const maxRetries = Number(existing.max_retries ?? 3)  // jatah percobaan
   // `failed` bila sengaja final (`terminal`) atau jatah habis; selain itu `pending` (akan dicoba lagi). Anotasi tipe
   // `'pending' | 'failed'` = union literal: hanya dua nilai itu yang diizinkan.
   const nextStatus: 'pending' | 'failed' = opts.terminal || nextRetry >= maxRetries ? 'failed' : 'pending'
   // Rantai: ambil `delaySeconds` (atau 15 detik bawaan), ubah ke angka; bila hasilnya NaN, operator `|| 0` menggantinya 0;
   // `Math.min(..., 900)` membatasi maksimum 15 menit; `Math.max(0, ...)` mencegah negatif.
   const delaySec = Math.max(0, Math.min(Number(opts.delaySeconds ?? DEFAULT_RELEASE_DELAY_SEC) || 0, 900))
-  const iso = now.toISOString()
+  const iso = now.toISOString()  // waktu sekarang (ISO)
 
   // Teks alasan dibersihkan lewat `sanitizeReleaseError`: dipotong satu baris maksimal 240 karakter, dan awalan
   // `permission_required:` hanya dipertahankan bila host-nya sah (mencegah klien memalsukan kode).
@@ -826,42 +836,45 @@ export async function releaseExtensionJob(
   // Kolom lama yang diubah. `...(kondisi ? {a} : {b})` = menyebar salah satu dari dua objek sesuai kondisi:
   // `failed` menambah `completed_at`, `pending` mengosongkan `processed_at`.
   const basePatch: Record<string, any> = {
-    status: nextStatus,
-    retry_count: nextRetry,
-    error_message: errorMessage,
-    scheduled_at: scheduledAt,
-    ...(nextStatus === 'failed' ? { completed_at: iso } : { processed_at: null }),
+    status: nextStatus,  // status baru
+    retry_count: nextRetry,  // jumlah percobaan baru
+    error_message: errorMessage,  // pesan galat bersih
+    scheduled_at: scheduledAt,  // jadwal ulang atau waktu selesai
+    ...(nextStatus === 'failed' ? { completed_at: iso } : { processed_at: null }),  // failed: waktu selesai; pending: kosongkan waktu proses
   }
   // Tambahan kolom lease: mengosongkan `heartbeat_at` dan `claimed_by` sehingga lease dilepas.
   const fullPatch = { ...basePatch, heartbeat_at: null, claimed_by: null }
 
-  const runUpdate = (patch: Record<string, any>, withLeaseFilter: boolean) => {
-    let q = db
-      .from('automation_queue')
-      .update(patch)
-      .eq('id', queueJobId)
-      .eq('user_id', userId)
-      .eq('job_type', EXTENSION_QUEUE_JOB_TYPE)
+  const runUpdate = (patch: Record<string, any>, withLeaseFilter: boolean) => {  // pembangun UPDATE (dipakai dua kali)
+    // Padanan SQL: `UPDATE automation_queue SET status = ?, retry_count = ?, error_message = ?, scheduled_at = ?,
+    // [completed_at = ? | processed_at = NULL], [heartbeat_at = NULL, claimed_by = NULL] WHERE id = ? AND user_id = ?
+    // AND job_type = 'extension_apply' AND status = ? [AND claimed_by = ?] RETURNING id, status`.
+    let q = db  // query UPDATE (belum dijalankan)
+      .from('automation_queue')  // tabel antrean
+      .update(patch)  // nilai yang diubah
+      .eq('id', queueJobId)  // baris ini
+      .eq('user_id', userId)  // milik pengguna ini
+      .eq('job_type', EXTENSION_QUEUE_JOB_TYPE)  // tugas ekstensi
       // Hanya mengubah bila status baris masih sama dengan saat dibaca (cegah menimpa perubahan yang terjadi di antaranya).
       // `as string` = penegasan tipe untuk TypeScript, tidak mengubah nilai.
       .eq('status', existing.status as string)
-    if (withLeaseFilter && lease.kind === 'present') q = q.eq('claimed_by', lease.leaseId)
-    return q.select('id, status')
+    if (withLeaseFilter && lease.kind === 'present') q = q.eq('claimed_by', lease.leaseId)  // pasang filter lease bila perlu
+    return q.select('id, status')  // minta id dan status baris yang berubah
   }
 
   // Filter lease hanya dipasang bila kolom `claimed_by` memang ada di database (`hasLeaseColumn`).
   let res = await runUpdate(fullPatch, lookup.hasLeaseColumn)
-  if (res.error && isMissingQueueSchemaError(res.error)) {
-    res = await runUpdate(basePatch, false)
+  if (res.error && isMissingQueueSchemaError(res.error)) {  // kolom baru belum ada
+    res = await runUpdate(basePatch, false)  // ulangi dengan patch lama
   }
-  if (res.error) throw new ExtensionRunnerError(500, 'release_failed', res.error.message)
-  if (!Array.isArray(res.data) || res.data.length === 0) {
-    throw new ExtensionRunnerError(409, 'release_conflict', 'Status tugas berubah sebelum dilepas')
+  if (res.error) throw new ExtensionRunnerError(500, 'release_failed', res.error.message)  // galat lain: 500
+  if (!Array.isArray(res.data) || res.data.length === 0) {  // tidak ada baris yang berubah
+    throw new ExtensionRunnerError(409, 'release_conflict', 'Status tugas berubah sebelum dilepas')  // 409: status berubah sebelum dilepas
   }
   // Menyimpulkan alasan menunggu dari status baru (hanya bermakna bila `pending`); hasilnya digabung ke balasan lewat spread.
   const wait = describeExtensionWait(
-    { job_type: EXTENSION_QUEUE_JOB_TYPE, status: nextStatus, error_message: errorMessage, scheduled_at: scheduledAt },
-    now.getTime()
+    { job_type: EXTENSION_QUEUE_JOB_TYPE, status: nextStatus, error_message: errorMessage, scheduled_at: scheduledAt },  // keadaan baru untuk menyimpulkan alasan menunggu
+    now.getTime()  // waktu sekarang (ms)
   )
-  return { ok: true, queueJobId, status: nextStatus, retryCount: nextRetry, ...wait }
+  return { ok: true, queueJobId, status: nextStatus, retryCount: nextRetry, ...wait }  // kembalikan hasil dan alasan menunggu
 }

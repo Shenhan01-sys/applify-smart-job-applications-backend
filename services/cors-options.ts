@@ -62,13 +62,13 @@ import { isExtensionOriginAllowed } from './extension-token.js'
  *     Ekstensi memakai `Content-Disposition` untuk nama berkas unduhan dan `Retry-After` untuk batas laju.
  */
 export function buildCorsOptions(allowedOrigins: string[], env: Record<string, string | undefined> = process.env): FastifyCorsOptions {
-  return {
+  return {  // objek opsi untuk plugin CORS
     // Fungsi penentu origin. `origin` bisa `undefined` (permintaan non-browser); keputusan untuk kasus itu ada di `isOriginAllowed` (true) dan `isExtensionOriginAllowed` (false), jadi hasil akhirnya true.
     origin: (origin, cb) => {
       // `||` = cukup salah satu benar: origin web sah ATAU origin ekstensi sah.
       cb(null, isOriginAllowed(origin, allowedOrigins) || isExtensionOriginAllowed(origin, env))
-    },
-    credentials: true,
-    exposedHeaders: ['Content-Disposition', 'Retry-After'],
+    },  // akhir fungsi penentu origin
+    credentials: true,  // izinkan kredensial (cookie dan header Authorization) pada permintaan lintas origin
+    exposedHeaders: ['Content-Disposition', 'Retry-After'],  // header respons yang boleh dibaca skrip browser: nama berkas unduhan dan jeda tunggu
   }
 }

@@ -29,12 +29,12 @@
  */
 // Dari extension-planner.ts: `cleanLine` (pembersih teks satu baris), `consentAnswerKey` (kunci terikat persetujuan), `invalidatePlannerContextCache` (buang cache konteks pengguna), `isConsentAnswerLabel` (label persetujuan?), `isSecretLabel` (label kolom rahasia?), `questionKey` (kunci pertanyaan dari label).
 import {
-  cleanLine,
-  consentAnswerKey,
-  invalidatePlannerContextCache,
-  isConsentAnswerLabel,
-  isSecretLabel,
-  questionKey,
+  cleanLine,  // pembersih teks satu baris
+  consentAnswerKey,  // pembuat kunci jawaban persetujuan
+  invalidatePlannerContextCache,  // batalkan cache konteks planner
+  isConsentAnswerLabel,  // apakah label berupa persetujuan (syarat, privasi)
+  isSecretLabel,  // apakah label berupa kolom rahasia
+  questionKey,  // pembuat kunci pertanyaan dari label
 } from './extension-planner.js'
 // Dari extension-runner.ts: kelas galat dengan status HTTP, `isUuid` (pemeriksa UUID), `verifyExtensionApproval` (memastikan persetujuan sah untuk pengguna).
 import { ExtensionRunnerError, isUuid, verifyExtensionApproval } from './extension-runner.js'
@@ -72,11 +72,11 @@ const cleanAnswer = (raw: string): string => raw.replace(/[\u0000-\u0008\u000b\u
 
 // ExtensionAnswerRow: satu baris yang akan ditulis ke `user_form_answers`: user_id, question_key, question_label, answer, updated_at (ISO).
 export interface ExtensionAnswerRow {
-  user_id: string
-  question_key: string
-  question_label: string
-  answer: string
-  updated_at: string
+  user_id: string  // pemilik jawaban
+  question_key: string  // kunci pertanyaan (dari label)
+  question_label: string  // label pertanyaan asli
+  answer: string  // isi jawaban
+  updated_at: string  // waktu pembaruan (ISO)
 }
 
 /**
@@ -95,30 +95,30 @@ export interface ExtensionAnswerRow {
  */
 /** Validasi seluruh kiriman lebih dulu: tidak ada yang ditulis bila salah satu jawaban tidak sah. */
 export function parseExtensionAnswers(raw: unknown, userId: string, now: Date, approvalId?: string): ExtensionAnswerRow[] {
-  if (!Array.isArray(raw) || raw.length === 0) {
-    throw new ExtensionRunnerError(400, 'invalid_answers', 'answers harus berupa daftar jawaban yang tidak kosong')
+  if (!Array.isArray(raw) || raw.length === 0) {  // bukan larik atau kosong
+    throw new ExtensionRunnerError(400, 'invalid_answers', 'answers harus berupa daftar jawaban yang tidak kosong')  // 400: jawaban tidak sah
   }
-  if (raw.length > EXT_MAX_ANSWERS) {
-    throw new ExtensionRunnerError(400, 'too_many_answers', `Paling banyak ${EXT_MAX_ANSWERS} jawaban per permintaan`)
+  if (raw.length > EXT_MAX_ANSWERS) {  // lebih dari batas per permintaan
+    throw new ExtensionRunnerError(400, 'too_many_answers', `Paling banyak ${EXT_MAX_ANSWERS} jawaban per permintaan`)  // 400: terlalu banyak jawaban
   }
-  const byKey = new Map<string, ExtensionAnswerRow>()
-  for (const item of raw) {
-    if (!isRecord(item)) throw new ExtensionRunnerError(400, 'invalid_answers', 'Setiap jawaban harus berupa objek {key, label, value}')
+  const byKey = new Map<string, ExtensionAnswerRow>()  // peta kunci ke baris (kunci ganda: yang terakhir menang)
+  for (const item of raw) {  // tiap kiriman
+    if (!isRecord(item)) throw new ExtensionRunnerError(400, 'invalid_answers', 'Setiap jawaban harus berupa objek {key, label, value}')  // bukan objek: 400
     // Pertanyaan berkas ("Unggah CV secara manual") tidak punya isian: pengguna mengunggahnya sendiri di tab lowongan.
     if (item.kind === 'file') continue
-    if (typeof item.value !== 'string') throw new ExtensionRunnerError(400, 'invalid_answers', 'value jawaban harus berupa teks')
-    const answer = cleanAnswer(item.value)
-    if (answer.length > EXT_MAX_ANSWER_CHARS) {
-      throw new ExtensionRunnerError(400, 'answer_too_long', `Setiap jawaban paling panjang ${EXT_MAX_ANSWER_CHARS} karakter`)
+    if (typeof item.value !== 'string') throw new ExtensionRunnerError(400, 'invalid_answers', 'value jawaban harus berupa teks')  // nilai bukan teks: 400
+    const answer = cleanAnswer(item.value)  // jawaban bersih
+    if (answer.length > EXT_MAX_ANSWER_CHARS) {  // terlalu panjang
+      throw new ExtensionRunnerError(400, 'answer_too_long', `Setiap jawaban paling panjang ${EXT_MAX_ANSWER_CHARS} karakter`)  // 400: jawaban terlalu panjang
     }
-    const label = cleanLine(item.label, MAX_LABEL_CHARS)
-    const key = questionKey(label)
+    const label = cleanLine(item.label, MAX_LABEL_CHARS)  // label bersih
+    const key = questionKey(label)  // kunci pertanyaan
     // `key === '__proto__'` ditolak karena menjadi kunci objek/Map dapat memicu prototype pollution (kunci khusus JavaScript).
     if (!label || !key || key === '__proto__') {
-      throw new ExtensionRunnerError(400, 'invalid_answers', 'Setiap jawaban harus punya label pertanyaan')
+      throw new ExtensionRunnerError(400, 'invalid_answers', 'Setiap jawaban harus punya label pertanyaan')  // 400: label wajib ada
     }
-    if (isSecretLabel(label)) {
-      throw new ExtensionRunnerError(400, 'secret_question', 'Jawaban untuk kolom rahasia (kata sandi, PIN, OTP, kartu) tidak disimpan. Isi sendiri di halaman.')
+    if (isSecretLabel(label)) {  // kolom rahasia (kata sandi, PIN, OTP, kartu)
+      throw new ExtensionRunnerError(400, 'secret_question', 'Jawaban untuk kolom rahasia (kata sandi, PIN, OTP, kartu) tidak disimpan. Isi sendiri di halaman.')  // 400: tidak disimpan
     }
     // Jawaban kosong berarti belum dijawab: dilewati, bukan galat (panel boleh mengirim seluruh daftar).
     if (!answer) continue
@@ -126,9 +126,9 @@ export function parseExtensionAnswers(raw: unknown, userId: string, now: Date, a
     // terikat, bukan di bank umum yang dipakai ulang di lowongan lain dan oleh worker.
     // Operator ternary dalam: bila ada `approvalId` DAN label berupa persetujuan, pakai kunci terikat persetujuan; selain itu kunci biasa. `approvalId &&` bernilai string kosong/undefined (salah) bila tidak ada.
     const storedKey = approvalId && isConsentAnswerLabel(label) ? consentAnswerKey(approvalId, key) : key
-    byKey.set(storedKey, { user_id: userId, question_key: storedKey, question_label: label, answer, updated_at: now.toISOString() })
+    byKey.set(storedKey, { user_id: userId, question_key: storedKey, question_label: label, answer, updated_at: now.toISOString() })  // simpan baris (kunci terikat persetujuan bila jawaban persetujuan)
   }
-  return [...byKey.values()]
+  return [...byKey.values()]  // kembalikan semua baris
 }
 
 /**
@@ -146,37 +146,40 @@ export function parseExtensionAnswers(raw: unknown, userId: string, now: Date, a
  * Efek samping: MENULIS `user_form_answers` dan membuang cache memori perencana. Kalau diubah: bila langkah 7 dibuang, ekstensi bisa terus melihat jawaban lama selama 90 detik (umur cache).
  */
 export async function saveExtensionAnswers(
-  db: GuardDb,
-  userId: string,
-  input: { approvalId: unknown; answers: unknown },
-  now: Date = new Date()
-): Promise<{ saved: number }> {
-  if (!isUuid(input.approvalId)) {
-    throw new ExtensionRunnerError(400, 'invalid_id', 'approvalId tidak valid')
+  db: GuardDb,  // klien database
+  userId: string,  // id pengguna
+  input: { approvalId: unknown; answers: unknown },  // id persetujuan dan jawaban mentah dari panel
+  now: Date = new Date()  // waktu (bawaan sekarang)
+): Promise<{ saved: number }> {  // hasil: jumlah jawaban tersimpan
+  if (!isUuid(input.approvalId)) {  // id persetujuan bukan UUID
+    throw new ExtensionRunnerError(400, 'invalid_id', 'approvalId tidak valid')  // 400: id tidak valid
   }
-  const rows = parseExtensionAnswers(input.answers, userId, now, input.approvalId)
+  const rows = parseExtensionAnswers(input.answers, userId, now, input.approvalId)  // validasi dan ubah menjadi baris
 
-  const check = await verifyExtensionApproval(db, { userId, approvalId: input.approvalId, now })
-  if ('code' in check) throw new ExtensionRunnerError(check.statusCode, check.code, check.error)
+  const check = await verifyExtensionApproval(db, { userId, approvalId: input.approvalId, now })  // pastikan persetujuan milik pengguna dan masih sah
+  if ('code' in check) throw new ExtensionRunnerError(check.statusCode, check.code, check.error)  // tidak sah: lempar galatnya
 
-  if (rows.length === 0) return { saved: 0 }
+  if (rows.length === 0) return { saved: 0 }  // tidak ada baris: tidak ada yang disimpan
 
   // `let error: { code?: string } | null = null`: variabel galat yang diisi dari hasil upsert atau dari `catch`. Galat tak terduga (exception) ditandai kode 'exception' lalu diperlakukan sebagai gagal simpan.
   let error: { code?: string } | null = null
-  try {
-    const res = await db.from(ANSWERS_TABLE).upsert(rows, { onConflict: 'user_id,question_key' })
-    error = res?.error ?? null
-  } catch {
-    error = { code: 'exception' }
+  try {  // coba simpan
+    // Padanan SQL: `INSERT INTO user_form_answers (user_id, question_key, question_label, answer, updated_at) VALUES ...
+    // ON CONFLICT (user_id, question_key) DO UPDATE SET question_label = EXCLUDED.question_label, answer =
+    // EXCLUDED.answer, updated_at = EXCLUDED.updated_at`.
+    const res = await db.from(ANSWERS_TABLE).upsert(rows, { onConflict: 'user_id,question_key' })  // upsert semua baris sekaligus
+    error = res?.error ?? null  // ambil galat bila ada
+  } catch {  // galat tak terduga
+    error = { code: 'exception' }  // tandai kode exception
   }
-  if (error) {
-    if (error.code === '42P01' || error.code === 'PGRST205') {
-      throw new ExtensionRunnerError(503, 'answers_unavailable', 'Fitur jawaban tersimpan belum aktif di database.')
+  if (error) {  // ada galat
+    if (error.code === '42P01' || error.code === 'PGRST205') {  // kode tabel tidak ada: 503
+      throw new ExtensionRunnerError(503, 'answers_unavailable', 'Fitur jawaban tersimpan belum aktif di database.')  // 503: fitur belum aktif
     }
-    throw new ExtensionRunnerError(500, 'answers_save_failed', 'Jawaban belum bisa disimpan. Coba lagi.')
+    throw new ExtensionRunnerError(500, 'answers_save_failed', 'Jawaban belum bisa disimpan. Coba lagi.')  // galat lain: 500
   }
   // Jawaban baru mengubah fakta yang dipakai planner. Batalkan cache konteks pengguna ini agar planForm berikutnya
   // membaca user_form_answers lagi (dan tidak memakai salinan lama dari cache).
   invalidatePlannerContextCache(userId)
-  return { saved: rows.length }
+  return { saved: rows.length }  // kembalikan jumlah tersimpan
 }
