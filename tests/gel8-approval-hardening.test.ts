@@ -19,23 +19,23 @@ const APR1 = '44444444-4444-4444-8444-444444444444'  // id persetujuan
 test('E2E-05: POST /api/approvals wajib job_id dan idempoten untuk pending per (user_id, job_id)', async () => {
   // FakeDb awal: satu lowongan, satu lamaran draf, tabel persetujuan kosong.
   const db = new FakeDb({
-    jobs: [{ id: J1, title: 'Backend Engineer', company: 'PT Test', visibility: 'public' }],
-    ai_applications: [{ id: A1, user_id: U1, job_id: J1, cover_letter: 'Draf awal.' }],
-    approval_requests: [],
+    jobs: [{ id: J1, title: 'Backend Engineer', company: 'PT Test', visibility: 'public' }],  // lowongan publik uji
+    ai_applications: [{ id: A1, user_id: U1, job_id: J1, cover_letter: 'Draf awal.' }],  // lamaran AI dengan draf surat awal
+    approval_requests: [],  // belum ada persetujuan
   })
 
   const app = Fastify()  // server Fastify kosong
   app.addHook('preHandler', async (req: any) => { req.user = { id: U1 } })  // hook auth palsu: semua request dianggap dari user U1
   await app.register(approvalRoutes, {  // daftarkan rute approvals memakai FakeDb dan guard stub
-    prefix: '/api/approvals',
-    db,
+    prefix: '/api/approvals',  // awalan rute persetujuan
+    db,  // database palsu
     guard: { checkActionRateLimit: async () => {} },  // guard palsu: batas laju selalu lolos
   })
 
   // Kasus 1: job_id hanya spasi.
   const missingJob = await app.inject({
-    method: 'POST',
-    url: '/api/approvals',
+    method: 'POST',  // permintaan POST buat persetujuan
+    url: '/api/approvals',  // alamat rute
     payload: { job_id: '   ', job_title: 'Backend Engineer', company: 'PT Test', platform: 'greenhouse' },  // payload tanpa job_id berarti
   })
   assert.equal(missingJob.statusCode, 400)  // harapan: 400
@@ -43,15 +43,15 @@ test('E2E-05: POST /api/approvals wajib job_id dan idempoten untuk pending per (
 
   // Kasus 2: permintaan pertama yang sah.
   const first = await app.inject({
-    method: 'POST',
+    method: 'POST',  // permintaan pertama
     url: '/api/approvals',
-    payload: {
-      job_id: J1,
-      application_id: A1,
+    payload: {  // isi persetujuan pertama
+      job_id: J1,  // lowongan
+      application_id: A1,  // lamaran
       job_title: 'Backend Engineer',
       company: 'PT Test',
-      platform: 'greenhouse',
-      cover_letter: 'Surat pertama.',
+      platform: 'greenhouse',  // platform ATS
+      cover_letter: 'Surat pertama.',  // surat pertama
     },
   })
   assert.equal(first.statusCode, 200)  // harapan: 200 (dibuat)
@@ -61,7 +61,7 @@ test('E2E-05: POST /api/approvals wajib job_id dan idempoten untuk pending per (
   // Permintaan kedua untuk lowongan yang sama saat pending aktif harus mengembalikan baris yang sama.
   // Kasus 3: permintaan kedua dengan isi berbeda untuk lowongan yang sama.
   const second = await app.inject({
-    method: 'POST',
+    method: 'POST',  // permintaan kedua untuk lowongan yang sama
     url: '/api/approvals',
     payload: {
       job_id: J1,
@@ -69,7 +69,7 @@ test('E2E-05: POST /api/approvals wajib job_id dan idempoten untuk pending per (
       job_title: 'Backend Engineer',
       company: 'PT Test',
       platform: 'greenhouse',
-      cover_letter: 'Surat kedua.',
+      cover_letter: 'Surat kedua.',  // surat kedua
     },
   })
   assert.equal(second.statusCode, 200)  // harapan: tetap 200
@@ -81,28 +81,28 @@ test('E2E-05: POST /api/approvals wajib job_id dan idempoten untuk pending per (
 // Perilaku: isian "answers" dari klien tidak boleh menyuntik confidence=1 atau needs_review=false, dan batas laju tetap dipanggil.
 // Dicegah: klien yang nakal mengirim jawaban "sudah yakin 100%" sehingga review manusia dilewati (human-in-the-loop dibypass).
 test('E2E-05: client answers tidak boleh melewati rate limit atau menyuntikkan confidence=1 dan needs_review=false', async () => {
-  const db = new FakeDb({
+  const db = new FakeDb({  // database palsu tanpa lamaran
     jobs: [{ id: J1, title: 'Backend Engineer', company: 'PT Test', visibility: 'public' }],
     approval_requests: [],
   })
 
   let rateCalls = 0  // penghitung panggilan guard laju
-  const app = Fastify()
-  app.addHook('preHandler', async (req: any) => { req.user = { id: U1 } })
-  await app.register(approvalRoutes, {
-    prefix: '/api/approvals',
+  const app = Fastify()  // aplikasi Fastify
+  app.addHook('preHandler', async (req: any) => { req.user = { id: U1 } })  // pengguna login palsu U1
+  await app.register(approvalRoutes, {  // daftarkan rute persetujuan
+    prefix: '/api/approvals',  // awalan
     db,
-    guard: {
+    guard: {  // penjaga laju tiruan
       checkActionRateLimit: async () => {  // guard yang menghitung berapa kali dipanggil
         rateCalls += 1  // tambah penghitung
       },
     },
   })
 
-  const res = await app.inject({
+  const res = await app.inject({  // kirim permintaan tanpa application_id
     method: 'POST',
     url: '/api/approvals',
-    payload: {
+    payload: {  // isi permintaan
       job_id: J1,
       job_title: 'Backend Engineer',
       company: 'PT Test',
@@ -123,26 +123,26 @@ test('E2E-05: client answers tidak boleh melewati rate limit atau menyuntikkan c
   const limitedApp = Fastify()  // server kedua
   limitedApp.addHook('preHandler', async (req: any) => { req.user = { id: U1 } })  // hook auth palsu
   await limitedApp.register(approvalRoutes, {  // daftarkan rute dengan guard yang menolak
-    prefix: '/api/approvals',
-    db: new FakeDb({
+    prefix: '/api/approvals',  // awalan rute
+    db: new FakeDb({  // database palsu baru
       jobs: [{ id: J1, title: 'Backend Engineer', company: 'PT Test', visibility: 'public' }],
       approval_requests: [],
     }),
-    guard: {
+    guard: {  // penjaga laju tiruan
       checkActionRateLimit: async () => {  // guard menolak: melempar AiAccessError 429
         throw new AiAccessError(429, 'rate_limited', 'Terlalu sering mencoba', { retryAfterSec: 30 })  // error 429 dengan kode rate_limited dan retryAfterSec 30
       },
     },
   })
   const blocked = await limitedApp.inject({  // kirim request yang sama
-    method: 'POST',
+    method: 'POST',  // kirim permintaan dengan jawaban formulir
     url: '/api/approvals',
-    payload: {
+    payload: {  // isi permintaan
       job_id: J1,
       job_title: 'Backend Engineer',
       company: 'PT Test',
       platform: 'greenhouse',
-      answers: [{ question: 'Nama', answer: 'Budi', confidence: 1, needs_review: false }],
+      answers: [{ question: 'Nama', answer: 'Budi', confidence: 1, needs_review: false }],  // klien mencoba menyuntik confidence=1 dan needs_review=false
     },
   })
   assert.equal(blocked.statusCode, 429)  // harapan: 429 (diblokir)
@@ -155,33 +155,33 @@ test('E2E-04: PATCH /api/approvals/:id/cover-letter menyinkronkan surat di pendi
   const future = new Date(Date.now() + 3_600_000).toISOString()  // waktu kedaluwarsa satu jam ke depan (masih aktif)
   // FakeDb awal: satu lamaran dan satu persetujuan pending milik U1.
   const db = new FakeDb({
-    ai_applications: [{ id: A1, user_id: U1, job_id: J1, cover_letter: 'Surat lama' }],
-    approval_requests: [
+    ai_applications: [{ id: A1, user_id: U1, job_id: J1, cover_letter: 'Surat lama' }],  // lamaran dengan surat lama
+    approval_requests: [  // persetujuan pending milik U1
       { id: APR1, user_id: U1, application_id: A1, job_id: J1, status: 'pending', expires_at: future, cover_letter: 'Surat lama' },
     ],
   })
 
-  const app = Fastify()
-  app.addHook('preHandler', async (req: any) => { req.user = { id: U1 } })
-  await app.register(approvalRoutes, {
+  const app = Fastify()  // aplikasi Fastify
+  app.addHook('preHandler', async (req: any) => { req.user = { id: U1 } })  // pengguna login palsu U1
+  await app.register(approvalRoutes, {  // daftarkan rute persetujuan
     prefix: '/api/approvals',
     db,
-    guard: { checkActionRateLimit: async () => {} },
+    guard: { checkActionRateLimit: async () => {} },  // penjaga laju longgar
   })
 
   // Kasus 1: surat kosong (hanya spasi).
   const empty = await app.inject({
-    method: 'PATCH',
+    method: 'PATCH',  // PATCH ubah surat lamaran
     url: `/api/approvals/${APR1}/cover-letter`,
-    payload: { cover_letter: '   ' },
+    payload: { cover_letter: '   ' },  // surat kosong (spasi saja)
   })
   assert.equal(empty.statusCode, 400)  // harapan: 400
 
   // Kasus 2: surat valid.
   const ok = await app.inject({
-    method: 'PATCH',
+    method: 'PATCH',  // PATCH surat sah
     url: `/api/approvals/${APR1}/cover-letter`,
-    payload: { cover_letter: 'Surat lamaran hasil tulis ulang.' },
+    payload: { cover_letter: 'Surat lamaran hasil tulis ulang.' },  // isi surat baru
   })
   assert.equal(ok.statusCode, 200)  // harapan: 200
   assert.equal(db.tables.approval_requests[0].cover_letter, 'Surat lamaran hasil tulis ulang.')  // harapan: surat di approval_requests berubah
@@ -191,9 +191,9 @@ test('E2E-04: PATCH /api/approvals/:id/cover-letter menyinkronkan surat di pendi
   db.tables.approval_requests[0].status = 'approved'  // ubah status secara langsung di FakeDb menjadi approved
   // Kasus 3: edit setelah approved.
   const conflict = await app.inject({
-    method: 'PATCH',
+    method: 'PATCH',  // PATCH sesudah kedaluwarsa
     url: `/api/approvals/${APR1}/cover-letter`,
-    payload: { cover_letter: 'Terlambat ubah' },
+    payload: { cover_letter: 'Terlambat ubah' },  // surat terlambat
   })
   assert.equal(conflict.statusCode, 409)  // harapan: 409 (konflik status)
   await app.close()  // tutup server
@@ -205,10 +205,10 @@ const APR2 = '66666666-6666-4666-8666-666666666666'  // id persetujuan kedua
 /** Aplikasi uji: pengguna diambil dari header `x-test-user` (bawaan U1) agar satu db dipakai dua pengguna. */
 // Helper: membangun server yang user-nya dibaca dari header x-test-user sehingga satu db dipakai dua user.
 async function buildAsHeaderUser(db: FakeDb) {
-  const app = Fastify()
+  const app = Fastify()  // aplikasi Fastify untuk pembantu
   app.addHook('preHandler', async (req: any) => { req.user = { id: String(req.headers['x-test-user'] ?? U1) } })  // hook: user diambil dari header (default U1)
   await app.register(approvalRoutes, { prefix: '/api/approvals', db, guard: { checkActionRateLimit: async () => {} } })  // daftarkan rute dengan db yang diberikan
-  return app
+  return app  // kembalikan aplikasi
 }
 
 // Perilaku: edit surat hanya oleh pemilik; approval kedaluwarsa dan surat lebih dari 25.000 karakter ditolak; status selain pending ditolak.
@@ -218,10 +218,10 @@ test('E2E-04: PATCH /api/approvals/:id/cover-letter hanya untuk pemilik, menolak
   const past = new Date(Date.now() - 3_600_000).toISOString()  // satu jam ke belakang (sudah lewat)
   // FakeDb awal: APR1 aktif milik U1, APR2 pending tetapi sudah kedaluwarsa.
   const db = new FakeDb({
-    ai_applications: [{ id: A1, user_id: U1, job_id: J1, cover_letter: 'Surat lama' }],
-    approval_requests: [
-      { id: APR1, user_id: U1, application_id: A1, job_id: J1, status: 'pending', expires_at: future, cover_letter: 'Surat lama' },
-      { id: APR2, user_id: U1, application_id: null, job_id: J1, status: 'pending', expires_at: past, cover_letter: 'Surat kedaluwarsa' },
+    ai_applications: [{ id: A1, user_id: U1, job_id: J1, cover_letter: 'Surat lama' }],  // lamaran milik U1
+    approval_requests: [  // dua persetujuan
+      { id: APR1, user_id: U1, application_id: A1, job_id: J1, status: 'pending', expires_at: future, cover_letter: 'Surat lama' },  // persetujuan U1 yang masih berlaku
+      { id: APR2, user_id: U1, application_id: null, job_id: J1, status: 'pending', expires_at: past, cover_letter: 'Surat kedaluwarsa' },  // persetujuan yang sudah kedaluwarsa
     ],
   })
   const app = await buildAsHeaderUser(db)  // server dengan user dari header
@@ -229,10 +229,10 @@ test('E2E-04: PATCH /api/approvals/:id/cover-letter hanya untuk pemilik, menolak
   // Pengguna lain tidak boleh menyunting, dan jawabannya sama dengan id yang tidak ada (tidak membocorkan keberadaan).
   // Kasus 1: U2 mencoba mengedit milik U1.
   const other = await app.inject({
-    method: 'PATCH',
+    method: 'PATCH',  // PATCH oleh pengguna lain
     url: `/api/approvals/${APR1}/cover-letter`,
     headers: { 'x-test-user': U2 },  // header menyamar sebagai U2
-    payload: { cover_letter: 'Surat penyusup' },
+    payload: { cover_letter: 'Surat penyusup' },  // surat penyusup
   })
   assert.equal(other.statusCode, 404)  // harapan: 404 (tidak membocorkan keberadaan data)
   assert.equal(db.tables.approval_requests[0].cover_letter, 'Surat lama')  // harapan: surat tetap 'Surat lama' di approval
@@ -241,9 +241,9 @@ test('E2E-04: PATCH /api/approvals/:id/cover-letter hanya untuk pemilik, menolak
   // Persetujuan yang sudah lewat masa berlaku tidak bisa disunting meski statusnya masih pending.
   // Kasus 2: approval kedaluwarsa walau status pending.
   const expired = await app.inject({
-    method: 'PATCH',
+    method: 'PATCH',  // PATCH persetujuan kedaluwarsa
     url: `/api/approvals/${APR2}/cover-letter`,
-    payload: { cover_letter: 'Terlambat' },
+    payload: { cover_letter: 'Terlambat' },  // surat terlambat
   })
   assert.equal(expired.statusCode, 410)  // harapan: 410 (Gone)
   assert.equal(db.tables.approval_requests[1].cover_letter, 'Surat kedaluwarsa')  // harapan: isi surat tidak berubah
@@ -251,7 +251,7 @@ test('E2E-04: PATCH /api/approvals/:id/cover-letter hanya untuk pemilik, menolak
   // Batas 25.000 karakter, dan id yang bukan UUID ditolak 400 oleh hook rute.
   // Kasus 3: surat terlalu panjang.
   const tooLong = await app.inject({
-    method: 'PATCH',
+    method: 'PATCH',  // PATCH persetujuan U1
     url: `/api/approvals/${APR1}/cover-letter`,
     payload: { cover_letter: 'a'.repeat(25_001) },  // 25.001 karakter 'a' (satu di atas batas)
   })
@@ -264,9 +264,9 @@ test('E2E-04: PATCH /api/approvals/:id/cover-letter hanya untuk pemilik, menolak
   db.tables.approval_requests[0].status = 'rejected'  // ubah status menjadi rejected
   // Kasus 4: edit setelah ditolak.
   const rejected = await app.inject({
-    method: 'PATCH',
+    method: 'PATCH',  // PATCH sesudah ditolak
     url: `/api/approvals/${APR1}/cover-letter`,
-    payload: { cover_letter: 'Setelah ditolak' },
+    payload: { cover_letter: 'Setelah ditolak' },  // surat setelah ditolak
   })
   assert.equal(rejected.statusCode, 409)  // harapan: 409
   await app.close()  // tutup server
@@ -275,14 +275,14 @@ test('E2E-04: PATCH /api/approvals/:id/cover-letter hanya untuk pemilik, menolak
 // Perilaku: idempotensi pending berlaku per user, dan persetujuan kedaluwarsa tidak dikembalikan.
 // Dicegah: user B menerima baris milik user A, atau baris basi yang sudah tidak bisa disetujui.
 test('E2E-05: idempotensi pending hanya berlaku per pengguna dan tidak mengembalikan persetujuan yang kedaluwarsa', async () => {
-  const future = new Date(Date.now() + 3_600_000).toISOString()
-  const past = new Date(Date.now() - 3_600_000).toISOString()
+  const future = new Date(Date.now() + 3_600_000).toISOString()  // waktu depan (masih berlaku)
+  const past = new Date(Date.now() - 3_600_000).toISOString()  // waktu lampau (kedaluwarsa)
   // FakeDb awal: U1 punya pending aktif, U2 hanya punya pending yang sudah kedaluwarsa, untuk lowongan yang sama.
   const db = new FakeDb({
-    jobs: [{ id: J1, title: 'Backend Engineer', company: 'PT Test', visibility: 'public' }],
-    approval_requests: [
-      { id: APR1, user_id: U1, job_id: J1, status: 'pending', expires_at: future, cover_letter: 'Milik U1' },
-      { id: APR2, user_id: U2, job_id: J1, status: 'pending', expires_at: past, cover_letter: 'Milik U2, sudah kedaluwarsa' },
+    jobs: [{ id: J1, title: 'Backend Engineer', company: 'PT Test', visibility: 'public' }],  // lowongan publik
+    approval_requests: [  // dua persetujuan lintas pengguna
+      { id: APR1, user_id: U1, job_id: J1, status: 'pending', expires_at: future, cover_letter: 'Milik U1' },  // milik U1, masih berlaku
+      { id: APR2, user_id: U2, job_id: J1, status: 'pending', expires_at: past, cover_letter: 'Milik U2, sudah kedaluwarsa' },  // milik U2, kedaluwarsa
     ],
   })
   const app = await buildAsHeaderUser(db)  // server dengan user dari header
@@ -312,28 +312,28 @@ test('Gelombang 10 (1a/1b): error 23505 saat race insert POST /api/approvals mem
   const { resolve } = await import('node:path')  // resolve menyusun path absolut
   // Baris pemenang: persetujuan pending yang dibuat tab pertama.
   const winningRow = {
-    id: APR1,
+    id: APR1,  // baris persetujuan pemenang dari tab pertama
     user_id: U1,
     job_id: J1,
     application_id: A1,
     job_title: 'Backend Engineer',
     company: 'PT Test',
     platform: 'greenhouse',
-    cover_letter: 'Surat pemenang dari tab pertama.',
+    cover_letter: 'Surat pemenang dari tab pertama.',  // surat pemenang
     answers: [],
     status: 'pending',
-    expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+    expires_at: new Date(Date.now() + 3_600_000).toISOString(),  // masih berlaku sejam
     created_at: new Date().toISOString(),
   }
 
   let selectPhase = 0  // penghitung berapa kali query select dijalankan
   // Database palsu per tabel: jobs dan ai_applications jawaban tetap; approval_requests meniru race (insert gagal 23505).
   const raceDb: any = {
-    from(table: string) {
+    from(table: string) {  // database tiruan balapan dua tab
       if (table === 'jobs') {  // tabel jobs: rantai query palsu
-        const b: any = {
-          select() { return b },
-          eq() { return b },
+        const b: any = {  // tiruan tabel persetujuan
+          select() { return b },  // select berantai
+          eq() { return b },  // eq berantai
           maybeSingle: async () => ({ data: { id: J1, visibility: 'public', created_by: null }, error: null }),  // maybeSingle: lowongan publik
         }
         return b
@@ -348,66 +348,66 @@ test('Gelombang 10 (1a/1b): error 23505 saat race insert POST /api/approvals mem
       }
       if (table === 'approval_requests') {  // tabel approval_requests
         let mode: 'select' | 'insert' = 'select'  // mode terakhir: select atau insert
-        const b: any = {
+        const b: any = {  // tiruan tabel persetujuan saat insert
           select() { return b },
           eq() { return b },
           gt() { return b },
           order() { return b },
           limit() { return b },
           insert() {  // insert dipanggil: ganti mode
-            mode = 'insert'
+            mode = 'insert'  // mode insert
             return {
               select: async () => ({  // insert gagal: kode 23505 (unique violation)
                 data: null,
                 error: {
-                  code: '23505',
+                  code: '23505',  // kode galat unik 23505
                   message: 'duplicate key value violates unique constraint "approval_requests_one_pending_per_job"',  // pesan mirip Postgres asli
                 },
               }),
             }
           },
           maybeSingle: async () => {  // maybeSingle dipakai untuk pre-check dan pemulihan
-            if (mode === 'select') {
+            if (mode === 'select') {  // mode select sesudah galat: baca pemenang
               selectPhase += 1  // hitung pemanggilan select
               // Panggilan pertama (pre-check) kosong seolah tab paralel belum commit; panggilan kedua (recovery 23505) mengembalikan baris pemenang.
               return { data: selectPhase === 1 ? null : winningRow, error: null }
             }
-            return { data: null, error: null }
+            return { data: null, error: null }  // sukses tanpa data
           },
         }
         return b
       }
       // Tabel pendukung jawaban formulir & resume
       const empty: any = {  // objek kosong yang bisa disambung dan juga di-await
-        select() { return empty },
+        select() { return empty },  // tiruan tabel lain kosong
         eq() { return empty },
         order() { return empty },
         limit: async () => ({ data: [], error: null }),  // limit mengakhiri rantai dengan data kosong
-        maybeSingle: async () => ({ data: null, error: null }),
+        maybeSingle: async () => ({ data: null, error: null }),  // maybeSingle kosong
         then(resolveFn: any, rejectFn: any) { return Promise.resolve({ data: [], error: null }).then(resolveFn, rejectFn) },  // then: membuat objek ini bisa di-await seperti promise
       }
-      return empty
+      return empty  // kembalikan rantai kosong
     },
   }
 
   const app = Fastify()  // server uji
   app.addHook('preHandler', async (req: any) => { req.user = { id: U1 } })  // hook auth palsu
   await app.register(approvalRoutes, {  // daftarkan rute dengan raceDb
-    prefix: '/api/approvals',
-    db: raceDb,
-    guard: { checkActionRateLimit: async () => {} },
+    prefix: '/api/approvals',  // awalan rute
+    db: raceDb,  // database balapan
+    guard: { checkActionRateLimit: async () => {} },  // penjaga longgar
   })
 
   const res = await app.inject({  // request POST dari tab kedua
-    method: 'POST',
+    method: 'POST',  // kirim dari tab kedua
     url: '/api/approvals',
-    payload: {
+    payload: {  // isi permintaan
       job_id: J1,
       application_id: A1,
       job_title: 'Backend Engineer',
       company: 'PT Test',
       platform: 'greenhouse',
-      cover_letter: 'Surat dari tab kedua.',
+      cover_letter: 'Surat dari tab kedua.',  // surat dari tab kedua
     },
   })
   assert.equal(res.statusCode, 200, 'race 23505 wajib membalas 200, bukan 500')  // harapan: 200 (bukan 500)
@@ -417,7 +417,7 @@ test('Gelombang 10 (1a/1b): error 23505 saat race insert POST /api/approvals mem
 
   // Baca file DRAFT SQL indeks unik sebagai teks (tes pembaca teks).
   const draftSql = readFileSync(
-    resolve(import.meta.dirname, '../../database/migrations/DRAFT_2026-11-26_approval_pending_unique.sql'),
+    resolve(import.meta.dirname, '../../database/migrations/DRAFT_2026-11-26_approval_pending_unique.sql'),  // baca draf migrasi pembatas unik
     'utf8'
   )
   assert.match(draftSql, /SELECT user_id, job_id, count\(\*\)/i)  // harapan: SQL mencari duplikat lebih dulu (SELECT user_id, job_id, count)
@@ -435,24 +435,24 @@ function withPendingUniqueIndex(db: FakeDb) {
   return {  // objek mirip klien database
     tables: db.tables,  // tabel dipakai bersama db asli
     from(table: string) {  // from(table): meneruskan ke db asli
-      const q: any = db.from(table)
+      const q: any = db.from(table)  // bungkus from untuk menyisipkan galat duplikat
       if (table !== 'approval_requests') return q  // hanya tabel approval_requests yang dimodifikasi
       const realInsert = q.insert.bind(q)  // simpan fungsi insert asli
       q.insert = (payload: any) => {  // ganti insert dengan versi yang mengecek bentrok
         const clash = db.rows('approval_requests').some(  // cari baris pending milik user dan lowongan yang sama
-          (r) => r.status === 'pending' && r.user_id === payload.user_id && r.job_id === payload.job_id
+          (r) => r.status === 'pending' && r.user_id === payload.user_id && r.job_id === payload.job_id  // persetujuan pending sama sudah ada
         )
         if (clash) {  // bentrok: kembalikan error 23505
-          return {
+          return {  // galat duplikat saat insert
             select: async () => ({
               data: null,
-              error: { code: '23505', message: 'duplicate key value violates unique constraint "approval_requests_one_pending_per_job"' },
+              error: { code: '23505', message: 'duplicate key value violates unique constraint "approval_requests_one_pending_per_job"' },  // pesan galat unik
             }),
           }
         }
         return realInsert(payload)  // tidak bentrok: pakai insert asli
       }
-      return q
+      return q  // kembalikan rantai
     },
   }
 }
@@ -463,14 +463,14 @@ test('Gelombang 10: pending kedaluwarsa yang menahan indeks unik dilepas lalu pe
   const past = new Date(Date.now() - 3_600_000).toISOString()  // satu jam ke belakang
   // FakeDb awal: satu pending milik U1 yang sudah kedaluwarsa.
   const db = new FakeDb({
-    jobs: [{ id: J1, title: 'Backend Engineer', company: 'PT Test', visibility: 'public' }],
-    approval_requests: [{ id: APR1, user_id: U1, job_id: J1, status: 'pending', expires_at: past, cover_letter: 'Surat basi' }],
+    jobs: [{ id: J1, title: 'Backend Engineer', company: 'PT Test', visibility: 'public' }],  // lowongan publik
+    approval_requests: [{ id: APR1, user_id: U1, job_id: J1, status: 'pending', expires_at: past, cover_letter: 'Surat basi' }],  // persetujuan lama kedaluwarsa
   })
   const app = await buildAsHeaderUser(withPendingUniqueIndex(db) as any)  // server di atas db dengan indeks unik
   const res = await app.inject({  // U1 mengajukan lagi
-    method: 'POST',
+    method: 'POST',  // kirim persetujuan baru
     url: '/api/approvals',
-    payload: { job_id: J1, job_title: 'Backend Engineer', company: 'PT Test', platform: 'greenhouse', cover_letter: 'Surat segar.' },
+    payload: { job_id: J1, job_title: 'Backend Engineer', company: 'PT Test', platform: 'greenhouse', cover_letter: 'Surat segar.' },  // isi permintaan
   })
   assert.equal(res.statusCode, 200)  // harapan: 200
   const body = res.json()  // ambil isi balasan
@@ -487,19 +487,19 @@ test('Gelombang 10: pending kedaluwarsa yang menahan indeks unik dilepas lalu pe
 // Perilaku: pemulihan 23505 tidak pernah mengembalikan baris milik user lain.
 // Dicegah: kebocoran isi surat milik U2 ke U1 lewat jalur pemulihan.
 test('Gelombang 10: pemulihan 23505 tidak pernah mengembalikan baris pengguna lain', async () => {
-  const future = new Date(Date.now() + 3_600_000).toISOString()
+  const future = new Date(Date.now() + 3_600_000).toISOString()  // waktu depan
   // FakeDb awal: hanya U2 yang punya pending.
   const db = new FakeDb({
-    jobs: [{ id: J1, title: 'Backend Engineer', company: 'PT Test', visibility: 'public' }],
-    approval_requests: [{ id: APR2, user_id: U2, job_id: J1, status: 'pending', expires_at: future, cover_letter: 'Rahasia milik U2' }],
+    jobs: [{ id: J1, title: 'Backend Engineer', company: 'PT Test', visibility: 'public' }],  // lowongan publik
+    approval_requests: [{ id: APR2, user_id: U2, job_id: J1, status: 'pending', expires_at: future, cover_letter: 'Rahasia milik U2' }],  // persetujuan milik U2
   })
   // Paksa 23505 untuk U1 padahal U1 tidak punya baris pending (mis. bentrok lain): jawabannya galat, bukan baris U2.
   db.failOn('approval_requests', 'insert', 'duplicate key value violates unique constraint', '23505')  // failOn: memaksa insert approval_requests gagal dengan 23505
   const app = await buildAsHeaderUser(db)  // server dengan user dari header
   const res = await app.inject({  // U1 mengajukan
-    method: 'POST',
+    method: 'POST',  // kirim dari U1
     url: '/api/approvals',
-    payload: { job_id: J1, job_title: 'Backend Engineer', company: 'PT Test', platform: 'greenhouse', cover_letter: 'Surat U1.' },
+    payload: { job_id: J1, job_title: 'Backend Engineer', company: 'PT Test', platform: 'greenhouse', cover_letter: 'Surat U1.' },  // isi permintaan
   })
   assert.equal(res.statusCode, 500)  // harapan: 500 (galat), bukan data U2
   assert.ok(!res.body.includes(APR2))  // harapan: id baris U2 tidak ada di body

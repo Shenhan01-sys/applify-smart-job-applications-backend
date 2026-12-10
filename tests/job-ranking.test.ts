@@ -23,20 +23,20 @@ test('C1 ranking weights: bobot Catatan 29 menjumlah 1.0 secara konsisten', () =
 // Dicegah: lowongan berbahasa Inggris tidak ditemukan oleh kata kunci berbahasa Indonesia.
 test('C1 sinonim ID/EN: kueri "analis data" mengenali judul Inggris "Data Analyst" + sinonim "k8s" / "Kubernetes"', () => {
   const bilingualJob: JobPosting = {  // lowongan Data Analyst
-    id: 'j-syn',
+    id: 'j-syn',  // lowongan sintetis yang cocok dengan keahlian Kubernetes
     title: 'Data Analyst',
     company: 'PT Data',
     location: 'Jakarta, Indonesia',
-    description: 'Membangun dashboard dan klaster Kubernetes untuk analitik.',
+    description: 'Membangun dashboard dan klaster Kubernetes untuk analitik.',  // deskripsi memuat kata kunci Kubernetes
     posted_at: hoursAgo(6),
     url: 'https://example.test/syn',
   }
   const unrelatedJob: JobPosting = {  // lowongan tidak relevan (desainer grafis)
-    id: 'j-other',
+    id: 'j-other',  // lowongan pembanding yang tidak relevan
     title: 'Graphic Designer',
     company: 'PT Kreatif',
     location: 'Jakarta, Indonesia',
-    description: 'Desain banner promosi.',
+    description: 'Desain banner promosi.',  // deskripsi tidak memuat keahlian pengguna
     posted_at: hoursAgo(6),
     url: 'https://example.test/other',
   }
@@ -54,20 +54,20 @@ test('C1 sinonim ID/EN: kueri "analis data" mengenali judul Inggris "Data Analys
 // Dicegah: iklan spam dengan kata kunci diulang-ulang naik ke peringkat teratas.
 test('C1 saturasi BM25: pengulangan kata di deskripsi tidak mengalahkan kecocokan judul yang asli', () => {
   const titleMatch: JobPosting = {  // lowongan dengan judul cocok
-    id: 'real',
+    id: 'real',  // lowongan nyata: judul dan deskripsi sama-sama relevan
     title: 'Backend Engineer',
     company: 'PT Nyata',
     location: 'Jakarta, Indonesia',
     description: 'Membangun layanan API dengan Node.js dan PostgreSQL.',
-    posted_at: daysAgo(1),
+    posted_at: daysAgo(1),  // baru diposting kemarin
     url: 'https://example.test/real',
   }
   const keywordSpam: JobPosting = {  // lowongan spam: judul tidak cocok, deskripsi mengulang kata kunci 20 kali
-    id: 'spam',
+    id: 'spam',  // lowongan spam: judul tak cocok
     title: 'Administrative Assistant',
     company: 'PT Spam',
     location: 'Jakarta, Indonesia',
-    description: Array(20).fill('backend engineer api').join(' '),
+    description: Array(20).fill('backend engineer api').join(' '),  // deskripsi diisi kata kunci berulang (keyword stuffing)
     posted_at: daysAgo(1),
     url: 'https://example.test/spam',
   }
@@ -83,64 +83,64 @@ test('C1 saturasi BM25: pengulangan kata di deskripsi tidak mengalahkan kecocoka
 // Perilaku: kesegaran, penalti senioritas, dan faktor lokasi bekerja pada daftar lowongan sintetis.
 test('C1 freshness, penalti seniority mismatch, dan faktor lokasi di daftar lowongan sintetis', () => {
   const ctx = {  // konteks pengguna: kata kunci, skill, lokasi, level junior, gaji, remote
-    keywords: 'software engineer',
-    skills: ['TypeScript', 'React'],
+    keywords: 'software engineer',  // kata kunci pencarian pengguna
+    skills: ['TypeScript', 'React'],  // keahlian pengguna
     location: 'Jakarta',
-    experienceLevels: ['junior'],
-    desiredSalary: 10_000_000,
-    workTypes: ['remote'],
-    nowMs: NOW,
+    experienceLevels: ['junior'],  // level pengalaman yang dicari
+    desiredSalary: 10_000_000,  // gaji yang diinginkan
+    workTypes: ['remote'],  // tipe kerja yang dicari
+    nowMs: NOW,  // waktu acuan tetap
   }
 
   const idealFresh: JobPosting = {  // lowongan ideal dan baru
-    id: 'ideal',
+    id: 'ideal',  // lowongan ideal: cocok di semua sinyal
     title: 'Junior Software Engineer',
     company: 'PT Cocok',
     location: 'Jakarta, Indonesia',
-    work_type: 'remote',
+    work_type: 'remote',  // remote sesuai keinginan
     description: 'TypeScript & React app',
-    salary_min: 9_000_000,
+    salary_min: 9_000_000,  // rentang gaji mencakup gaji yang diinginkan
     salary_max: 12_000_000,
-    posted_at: hoursAgo(4),
+    posted_at: hoursAgo(4),  // baru diposting 4 jam lalu
     url: 'https://example.test/1',
   }
   const staleNoSalary: JobPosting = {  // lowongan lama tanpa gaji
-    id: 'stale',
+    id: 'stale',  // lowongan basi: sama tetapi tanpa gaji
     title: 'Junior Software Engineer',
     company: 'PT Lama',
     location: 'Jakarta, Indonesia',
-    work_type: 'on-site',
+    work_type: 'on-site',  // on-site tidak sesuai remote
     description: 'TypeScript & React app',
-    posted_at: daysAgo(45),
+    posted_at: daysAgo(45),  // diposting 45 hari lalu
     url: 'https://example.test/2',
   }
   const seniorMismatch: JobPosting = {  // lowongan senior (tidak cocok level junior)
-    id: 'senior',
+    id: 'senior',  // lowongan terlalu senior
     title: 'Lead Software Engineer',
     company: 'PT Lead',
     location: 'Jakarta, Indonesia',
     work_type: 'remote',
     description: 'TypeScript & React',
-    salary_min: 20_000_000,
+    salary_min: 20_000_000,  // gaji jauh di atas harapan
     salary_max: 30_000_000,
     posted_at: hoursAgo(4),
     url: 'https://example.test/3',
   }
   const wrongCityOnsite: JobPosting = {  // lowongan kota lain on-site
-    id: 'wrong-loc',
+    id: 'wrong-loc',  // lowongan di kota lain
     title: 'Junior Software Engineer',
     company: 'PT Luar',
     location: 'Surabaya, Indonesia',
-    work_type: 'on-site',
+    work_type: 'on-site',  // on-site di kota lain
     description: 'TypeScript & React',
     posted_at: hoursAgo(4),
     url: 'https://example.test/4',
   }
 
   const rIdeal = rankJobC1(idealFresh, ctx)  // nilai keempat
-  const rStale = rankJobC1(staleNoSalary, ctx)
-  const rSenior = rankJobC1(seniorMismatch, ctx)
-  const rLoc = rankJobC1(wrongCityOnsite, ctx)
+  const rStale = rankJobC1(staleNoSalary, ctx)  // nilai lowongan basi
+  const rSenior = rankJobC1(seniorMismatch, ctx)  // nilai lowongan terlalu senior
+  const rLoc = rankJobC1(wrongCityOnsite, ctx)  // nilai lowongan kota salah
 
   assert.ok(rIdeal.score >= 85 && rIdeal.score <= 100)  // harapan: lowongan ideal bernilai tinggi
   assert.ok(rIdeal.score > rStale.score)  // harapan: lebih tinggi daripada yang lama
@@ -163,50 +163,50 @@ test('aggregateJobs mengurutkan hasil dengan skor hybrid C1 dan menyertakan scor
     displayName = 'Synthetic C1'  // nama tampilan
     kind = 'board' as const  // jenis board
     async searchJobs(): Promise<MCPResponse> {  // searchJobs: kembalikan dua lowongan
-      return {
+      return {  // MCP palsu mengembalikan dua lowongan
         success: true,
         data: {
-          jobs: [
+          jobs: [  // daftar lowongan
             {
-              id: 'old-lead',
+              id: 'old-lead',  // lowongan lama dan senior
               title: 'Principal Backend Developer',
               company: 'PT Old',
               location: 'Surabaya, Indonesia',
-              work_type: 'on-site',
+              work_type: 'on-site',  // on-site di kota lain
               description: 'Backend APIs',
-              posted_at: daysAgo(40),
+              posted_at: daysAgo(40),  // diposting 40 hari lalu
               url: 'https://synth.c1.test/old-lead',
             },
             {
-              id: 'fresh-junior',
+              id: 'fresh-junior',  // lowongan segar dan junior
               title: 'Junior Backend Developer',
               company: 'PT Fresh',
               location: 'Jakarta, Indonesia',
-              work_type: 'remote',
+              work_type: 'remote',  // remote
               description: 'Node.js PostgreSQL APIs',
-              salary_min: 8_000_000,
+              salary_min: 8_000_000,  // rentang gaji
               salary_max: 11_000_000,
-              posted_at: hoursAgo(5),
+              posted_at: hoursAgo(5),  // diposting 5 jam lalu
               url: 'https://synth.c1.test/fresh-junior',
             },
           ],
         },
       }
     }
-    async getJobDetails(): Promise<MCPResponse> {
-      return { success: false, error: 'n/a' }
+    async getJobDetails(): Promise<MCPResponse> {  // detail tidak dipakai
+      return { success: false, error: 'n/a' }  // gagal palsu
     }
   }
 
   mcpRegistry.register('synth-c1', new SyntheticBoard())  // daftarkan portal tiruan
   const agg = await aggregateJobs({  // jalankan agregasi
-    keywords: 'backend developer',
+    keywords: 'backend developer',  // kata kunci uji
     skills: ['Node.js', 'Postgres'],
-    location: 'any',
-    platforms: ['synth-c1'],
+    location: 'any',  // lokasi bebas
+    platforms: ['synth-c1'],  // platform MCP palsu
     experienceLevels: ['junior'],
     workTypes: ['remote'],
-    nowMs: NOW,
+    nowMs: NOW,  // waktu acuan tetap
   })
 
   assert.equal(agg.jobs.length, 2)  // harapan: dua lowongan
@@ -222,11 +222,11 @@ test('aggregateJobs mengurutkan hasil dengan skor hybrid C1 dan menyertakan scor
 // Dicegah: angka 50 palsu menyesatkan pengguna seolah ada penilaian.
 test('GAP-11: tanpa kata kunci dan tanpa skill, score dan breakdown.fit bernilai null, bukan 50', () => {
   const job: JobPosting = {  // lowongan
-    id: 'no-input',
+    id: 'no-input',  // lowongan tanpa masukan pencarian
     title: 'Backend Engineer',
     company: 'Acme',
     location: 'Jakarta',
-    description: 'Node.js dan PostgreSQL',
+    description: 'Node.js dan PostgreSQL',  // deskripsi cocok keahlian
     posted_at: hoursAgo(3),
     url: 'https://example.test/no-input',
   }
@@ -242,7 +242,7 @@ test('GAP-11: tanpa kata kunci dan tanpa skill, score dan breakdown.fit bernilai
 // Perilaku: lowongan tanpa judul, deskripsi, syarat, dan skill membuat skor null walau kueri diisi.
 test('GAP-11: judul, deskripsi, requirements, dan skills kosong membuat score null walau kueri diisi', () => {
   const empty: JobPosting = {  // lowongan kosong
-    id: 'empty-text',
+    id: 'empty-text',  // lowongan tanpa judul dan deskripsi
     company: 'Acme',
     location: 'Jakarta',
     posted_at: hoursAgo(3),
@@ -257,11 +257,11 @@ test('GAP-11: judul, deskripsi, requirements, dan skills kosong membuat score nu
 // Perilaku: gaji tidak tercantum membuat komponen gaji null dan bobot dibagi ulang tanpa NaN.
 test('GAP-11: gaji tidak tercantum membuat breakdown.salary null dan bobot didistribusikan ulang tanpa NaN', () => {
   const job: JobPosting = {  // lowongan tanpa gaji
-    id: 'no-salary',
+    id: 'no-salary',  // lowongan tanpa gaji
     title: 'Backend Engineer',
     company: 'Acme',
     location: 'Jakarta',
-    work_type: 'remote',
+    work_type: 'remote',  // remote
     description: 'Node.js dan PostgreSQL',
     posted_at: hoursAgo(3),
     url: 'https://example.test/no-salary',
@@ -289,40 +289,40 @@ test('GAP-11: agregasi mengurutkan lowongan berskor numerik di atas lowongan ber
     displayName = 'Gap 11 Board'  // nama tampilan
     kind = 'board' as const  // jenis board
     async searchJobs(): Promise<MCPResponse> {  // searchJobs: lowongan kosong dan lowongan berskor
-      return {
+      return {  // MCP palsu kedua
         success: true,
         data: {
-          jobs: [
+          jobs: [  // daftar lowongan
             {
-              id: 'gap11-empty',
+              id: 'gap11-empty',  // lowongan tanpa teks
               company: 'Acme',
               location: 'Jakarta, Indonesia',
               posted_at: hoursAgo(1),
               url: 'https://gap11.test/empty',
             },
-            {
+            {  // lowongan dengan teks
               id: 'gap11-scored',
               title: 'Backend Engineer',
               company: 'Acme',
               location: 'Jakarta, Indonesia',
               description: 'Node.js dan PostgreSQL',
-              posted_at: daysAgo(10),
+              posted_at: daysAgo(10),  // diposting 10 hari lalu
               url: 'https://gap11.test/scored',
             },
           ],
         },
       }
     }
-    async getJobDetails(): Promise<MCPResponse> {
+    async getJobDetails(): Promise<MCPResponse> {  // detail tidak dipakai
       return { success: false, error: 'n/a' }
     }
   }
   mcpRegistry.register('gap11-null', new Gap11Board())  // daftarkan portal
   const agg = await aggregateJobs({  // jalankan agregasi
-    keywords: 'backend engineer',
+    keywords: 'backend engineer',  // kata kunci uji
     skills: ['Node.js'],
     location: 'any',
-    platforms: ['gap11-null'],
+    platforms: ['gap11-null'],  // platform MCP palsu
     nowMs: NOW,
   })
   assert.equal(agg.jobs.length, 2)  // harapan: dua lowongan
@@ -334,11 +334,11 @@ test('GAP-11: agregasi mengurutkan lowongan berskor numerik di atas lowongan ber
 // ───────────────────────────────────────────── 47.3 P1-04: tanggal terbit dan tipe kerja kosong tidak dikarang
 
 const baseNoDates: JobPosting = {  // lowongan dasar tanpa tanggal
-  id: 'p104',
+  id: 'p104',  // lowongan kecil untuk uji batas
   title: 'Backend Engineer',
   company: 'Acme',
   location: 'Jakarta',
-  description: 'Node.js dan PostgreSQL',
+  description: 'Node.js dan PostgreSQL',  // deskripsi memuat keahlian
   url: 'https://example.test/p104',
 }
 const p104Ctx = { keywords: 'backend engineer', skills: ['Node.js'], location: 'Jakarta', nowMs: NOW }  // konteks dasar
