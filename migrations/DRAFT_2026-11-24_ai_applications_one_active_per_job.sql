@@ -19,15 +19,86 @@
 --   - Jalankan langkah 3 di jam sepi; CREATE UNIQUE INDEX biasa mengunci tulis tabel sebentar. Tabelnya kecil
 --     (38 baris saat dicek), jadi aman. Untuk tabel besar pakai CREATE UNIQUE INDEX CONCURRENTLY (di luar transaksi).
 
+-- ----------------------------------------------------------------------------
+-- RINGKASAN UNTUK SIDANG (komentar dokumentasi, ditambahkan 10 Desember 2026)
+--
+-- PERAN FILE
+--   Usulan migrasi tiga tahap untuk satu aturan: seorang pengguna hanya boleh punya SATU lamaran aktif per lowongan (tabel
+--   `ai_applications`, pasangan user_id dan job_id; aktif berarti status selain 'closed'). Tahap 1 hanya membaca (mencari
+--   pasangan kembar), tahap 2 mengubah data dan sengaja ditulis sebagai komentar supaya ditinjau pemilik dulu, tahap 3
+--   membuat indeks unik parsial. Bila berkas ini dijalankan apa adanya, yang berjalan hanya tahap 1 (SELECT) dan tahap 3
+--   (indeks); tahap 3 gagal selama masih ada pasangan kembar, dan kegagalan itu tidak mengubah data.
+--
+-- POSISI DI ALUR APPLIFY
+--   Penjaga pertama ada di kode, bukan di berkas ini: Edge Function generate-application memakai
+--   applify-smart-job-applications/supabase/functions/_shared/active-application.ts (CLOSED_STATUS = "closed",
+--   pickActiveApplication, isUniqueViolation) dan mengembalikan lamaran aktif yang sudah ada alih-alih membuat baris baru.
+--   Indeks di berkas ini penjaga kedua di database untuk dua permintaan yang datang bersamaan: yang kalah ditolak dengan kode
+--   galat 23505 (unique_violation), lalu Edge Function mengembalikan baris pemenang. Papan Lamaran Saya di frontend memakai
+--   definisi aktif yang sama (src/lib/activeApplication.ts). Komentar tabel ai_applications di database/schema.sql sudah
+--   menyebut rancangan ini, tetapi pernyataan CREATE TABLE di sana belum memuat indeksnya.
+--   Tes backend/tests/draft-sql-one-active-per-job.test.ts memeriksa isi berkas ini: baris pertama bertanda belum dijalankan,
+--   tidak ada perintah yang menghapus data, tahap 2 hanya berupa komentar, dan aturan "aktif" sama dengan Edge Function.
+--
+-- STATUS DAN SALINAN
+--   Judul berkas dan daftar status di database/PANDUAN-POSTGRES-UNTUK-PENGGUNA-MYSQL.md menyebut migrasi ini belum dijalankan.
+--   Berkas ini tidak mencatat eksekusinya. Angka production di komentar (12 pasangan, 24 baris, 11 baris yang akan ditutup,
+--   1 baris manual, 38 baris tabel) adalah hasil pembacaan penulis berkas pada 24 November 2026; angka itu tidak bisa
+--   diperiksa ulang dari berkas ini dan mungkin sudah berubah.
+--   Berkas ini punya dua salinan yang isinya HARUS sama persis byte demi byte: database/migrations/ (versi kanonik menurut
+--   tes) dan backend/migrations/. Tes backend/tests/gel7-cross-repo-contracts.test.ts (nomor 48.3) membandingkan keduanya dan
+--   dilewati bila folder database tidak ada di samping backend. Ubah satu, salin ke yang lain. Backend dan database adalah dua
+--   repositori yang dideploy sendiri-sendiri, jadi tidak ada satu tempat yang bisa diimpor bersama. Alasan pasti kenapa
+--   salinan di backend dipertahankan tidak tercatat di berkas; kemungkinan karena draf ditulis bersama kode backend.
+--   Tes draft-sql-one-active-per-job.test.ts hanya membaca salinan di backend/migrations/. Ia mengandalkan dua hal: dua baris
+--   judul tahap 1 dan tahap 2 harus tetap ada dengan urutan yang sama sebelum perintah indeks, dan semua komentar harus
+--   berupa baris utuh yang diawali dua tanda minus (komentar di ujung baris kode ikut dianggap perintah oleh tes itu).
+--
+-- ANALOGI LARAVEL
+--   Pada Laravel ini setara `$table->unique(['user_id', 'job_id'])`, tetapi BERSYARAT: hanya baris yang bukan 'closed' yang
+--   dihitung. Schema builder Laravel tidak punya indeks unik parsial, jadi memakai `DB::statement('CREATE UNIQUE INDEX ...
+--   WHERE ...')`. MySQL tidak punya indeks parsial (jalan pintasnya kolom generated yang di-unique-kan), PostgreSQL punya.
+--   Penjaga di kode setara `firstOrCreate` (kembalikan yang lama bila ada), dan penangkapan kode 23505 setara menangkap
+--   `QueryException` duplicate entry (kode 23000 di MySQL).
+--
+-- DAFTAR ISI
+--   1. Tahap 1: SELECT pasangan aktif kembar (hanya baca).
+--   2. Tahap 2 (komentar): menutup kembaran yang lebih lama dengan UPDATE dan window function.
+--   3. Tahap 3: indeks unik parsial ai_applications_one_active_per_job.
+--   4. Rollback.
+--
+-- PERTANYAAN PENGUJI
+--   T: Kode sudah memeriksa lamaran aktif. Kenapa masih perlu indeks unik?
+--   J: Pemeriksaan di kode berbentuk baca lalu tulis. Dua permintaan serentak bisa sama-sama tidak menemukan baris, lalu
+--      sama-sama menyisipkan. Hanya constraint di database yang atomik, jadi indeks ini menutup celah balapan itu.
+--   T: Kenapa indeksnya parsial (WHERE status <> 'closed'), bukan unik biasa?
+--   J: Lamaran yang ditutup pengguna tidak boleh menghalangi draf baru untuk lowongan yang sama. Baris 'closed' boleh banyak.
+--   T: Kenapa tahap 2 tidak dijalankan otomatis?
+--   J: Tahap 2 mengubah data production, jadi pemilik meninjaunya dulu. Ia hanya menutup (status closed), tidak menghapus
+--      apa pun, dan tidak menyentuh baris yang submitted_at-nya terisi, karena Lamaran Saya menghitung closed dengan
+--      submitted_at sebagai terkirim; menutupnya bisa mengubah hitungan terkirim.
+--   T: Apa yang terjadi bila tahap 3 dijalankan sebelum tahap 2?
+--   J: CREATE UNIQUE INDEX gagal dengan kode 23505 karena masih ada pasangan kembar. Data tidak berubah.
+--   T: Kalau dua baris kembar punya status sama dan waktu buat sama persis?
+--   J: Nomor urut row_number tetap berbeda, jadi tetap hanya satu baris yang bernomor 1, tetapi baris mana yang menang tidak
+--      ditentukan oleh kueri. Peluangnya kecil dan kasus seperti itu sebaiknya dicek manual dari hasil tahap 1.
 -- ---------------------------------------------------------------------------------------------
 -- Langkah 1 (hanya baca): pasangan aktif kembar yang menghalangi indeks.
 -- ---------------------------------------------------------------------------------------------
+-- Cara membaca kueri: kelompokkan lamaran aktif per pasangan (user_id, job_id), lalu tampilkan hanya kelompok yang isinya
+-- lebih dari satu baris. Setara Laravel: `AiApplication::where('status', '<>', 'closed')->groupBy('user_id', 'job_id')
+-- ->havingRaw('count(*) > 1')`. `array_agg(... order by created_at)` mengumpulkan nilai tiap kelompok menjadi satu larik
+-- berurutan waktu buat; di MySQL padanannya GROUP_CONCAT.
 select user_id, job_id, count(*) as jumlah, array_agg(id order by created_at) as ids,
+       -- statuses: urutan status baris kembar, untuk melihat mana yang paling maju.
        array_agg(status order by created_at) as statuses,
+       -- ada_submitted_at: true bila baris itu pernah ditandai terkirim. Tahap 2 tidak menutup baris seperti itu.
        array_agg(submitted_at is not null order by created_at) as ada_submitted_at
 from public.ai_applications
+-- Hanya lamaran aktif yang dihitung. 'closed' dikecualikan, sama dengan CLOSED_STATUS di Edge Function.
 where status <> 'closed'
 group by user_id, job_id
+-- HAVING menyaring SESUDAH pengelompokan (WHERE menyaring sebelumnya). Hasil kosong berarti tahap 3 aman dijalankan.
 having count(*) > 1
 order by jumlah desc;
 
@@ -38,6 +109,18 @@ order by jumlah desc;
 -- Hapus tanda komentar setelah daftar dari langkah 1 diperiksa.
 -- Dicek hanya-baca pada 24 November 2026: 12 pasangan, 11 baris akan ditutup, 1 baris perlu keputusan manual (lihat di bawah).
 -- ---------------------------------------------------------------------------------------------
+-- Cara membaca kueri di bawah (barisnya masih komentar; hapus tanda komentar hanya setelah hasil tahap 1 diperiksa pemilik).
+-- Penjelasan sengaja ditaruh di sini, bukan di tengah kueri, supaya menghapus tanda komentar tidak menyisakan teks yang
+-- bukan SQL.
+-- 1. `with ranked as (...)` adalah CTE: tabel sementara bernama yang hanya hidup selama satu perintah, seperti subquery
+--    yang diberi nama (MySQL 8 juga punya WITH).
+-- 2. `row_number() over (partition by user_id, job_id order by ...)` adalah window function. Ia memberi nomor 1, 2, 3 di
+--    dalam tiap pasangan (user_id, job_id) tanpa meringkas baris seperti GROUP BY.
+-- 3. Urutan nomor: status yang paling maju lebih dulu (responded 5, follow_up 4, submitted 3, ready 2, selain itu, yaitu
+--    draft, 1), lalu yang paling baru dibuat. Nomor 1 adalah baris yang dipertahankan.
+-- 4. `update ... from ranked r` menggabungkan tabel dengan hasil CTE (sintaks khas PostgreSQL; MySQL memakai UPDATE ... JOIN).
+--    Baris bernomor lebih dari 1 dan submitted_at-nya kosong diubah menjadi 'closed', dan updated_at diisi now().
+--    Tidak ada DELETE: barisnya tetap ada dan bisa dibuka lagi.
 -- with ranked as (
 --   select id, submitted_at,
 --          row_number() over (
@@ -62,10 +145,17 @@ order by jumlah desc;
 -- ---------------------------------------------------------------------------------------------
 -- Langkah 3: indeks unik parsial. Gagal bila langkah 1 masih mengembalikan baris.
 -- ---------------------------------------------------------------------------------------------
+-- Indeks unik PARSIAL: kombinasi (user_id, job_id) harus unik, tetapi hanya untuk baris yang lolos syarat WHERE di bawah.
+-- Dua permintaan serentak yang mencoba menyisipkan pasangan aktif yang sama tidak bisa sama-sama berhasil; yang kedua ditolak
+-- dengan kode 23505 (unique_violation).
 create unique index if not exists ai_applications_one_active_per_job
   on public.ai_applications (user_id, job_id)
+  -- Syarat parsial: sama dengan definisi aktif di kode (status selain 'closed'). Baris 'closed' tidak ikut diindeks dan boleh
+  -- banyak untuk pasangan yang sama.
   where status <> 'closed';
 
+-- Cara membatalkan: buang indeksnya. Itu tidak menyentuh data. Baris yang sudah ditutup pada tahap 2 tidak terbuka lagi
+-- dengan sendirinya, jadi catat id-nya dari hasil tahap 1 sebelum tahap 2 dijalankan.
 -- Rollback:
 -- drop index if exists public.ai_applications_one_active_per_job;
 -- (Baris yang ditutup di langkah 2 dapat dibuka lagi dengan: update public.ai_applications set status = 'draft' where id = '<id>';
