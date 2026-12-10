@@ -8,12 +8,12 @@ import { FakeDb } from './helpers/fakeDb.ts'  // DB palsu in-memory
 import { aiPipelineService } from '../services/ai-pipeline.service.ts'  // pipeline AI (generateAnswer diganti)
 import { formAutofillService } from '../services/form-autofill.service.ts'  // layanan isian formulir
 import {  // fungsi penyusun jawaban yang diuji
-  buildApprovalAnswers,
-  confidenceLevel,
-  coverLetterFromApplication,
-  prepareApprovalAnswers,
-  sanitizeClientAnswers,
-} from '../services/approval-answers.service.ts'
+  buildApprovalAnswers,  // Impor buildApprovalAnswers
+  confidenceLevel,  // Impor confidenceLevel
+  coverLetterFromApplication,  // Impor coverLetterFromApplication
+  prepareApprovalAnswers,  // Impor prepareApprovalAnswers
+  sanitizeClientAnswers,  // Impor sanitizeClientAnswers
+} from '../services/approval-answers.service.ts'  // Sumber impor: ../services/approval-answers.service.ts
 
 // AI is always replaced: no OpenRouter or Groq request leaves the machine in these tests. Outside a test
 // that installs its own mock, a call to the real AI throws instead of going to the network.
@@ -30,7 +30,7 @@ const mockAI = (impl: () => Promise<string>) => {  // pembantu: pasang tiruan AI
   }
 }
 afterEach(() => {  // sesudah tiap tes pulihkan pemblokir
-  ;(aiPipelineService as any).generateAnswer = blockRealAI
+  ;(aiPipelineService as any).generateAnswer = blockRealAI  // Ganti aiPipelineService.generateAnswer dengan versi palsu (mock)
 })
 
 const fullSettings = {  // pengaturan pengguna lengkap uji
