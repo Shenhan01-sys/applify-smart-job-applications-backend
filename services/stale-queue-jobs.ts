@@ -1,3 +1,41 @@
+/*
+ * =====================================================================================================
+ * services/stale-queue-jobs.ts  |  MENUTUP TUGAS ANTREAN YANG SUDAH MATI
+ * =====================================================================================================
+ *
+ * PERAN FILE
+ *   Tugas di tabel `automation_queue` kadang tertinggal berstatus `processing` (ekstensi atau worker berhenti di tengah jalan).
+ *   Selama itu, semua tombol kartu Persetujuan dijawab 409 "Agent is already working on this application". File ini mengenali
+ *   tugas yang sudah mati (tak ada tanda hidup melebihi batasnya) lalu menandainya `failed` agar pengguna bisa bertindak lagi.
+ *
+ * POSISI DI ALUR APPLIFY
+ *   Dipanggil oleh api/routes/approval.ts (prefix /api/approvals) lewat retireStaleApprovalJobsSafe: POST /:id/extension-consent,
+ *   POST /:id/mark-sent, POST /:id/not-sent, dan POST /:id/close; serta oleh services/rerun-guard.ts (rerunApproval, rute
+ *   POST /:id/rerun). File ini memanggil services/extension-sweep.ts (batas waktu ekstensi dan aturan tugas pending usang) dan memakai
+ *   tipe GuardDb dari services/queue-guard.ts. Tes: tests/stale-queue-jobs.test.ts.
+ *
+ * ANALOGI LARAVEL
+ *   Mirip scheduled command "queue:prune-stuck" / pembersih job yang macet (`php artisan queue:retry` atau pemulihan reserved jobs),
+ *   tetapi dijalankan sesuai kebutuhan saat pengguna menekan tombol.
+ *
+ * DAFTAR ISI
+ *   EXTENSION_PROCESSING_STALE_MS, WORKER_PROCESSING_STALE_MS   batas waktu mati (5 menit dan 30 menit)
+ *   STALE_EXTENSION_MESSAGE, STALE_WORKER_MESSAGE               pesan galat yang disimpan
+ *   ProcessingJobRow                tipe satu baris antrean
+ *   parseMs(), lastSignOfLifeMs(), staleLimitMs(), isStaleProcessingJob()   penilai "mati atau hidup"
+ *   isMissingHeartbeatColumn()      mengenali galat kolom heartbeat_at belum ada
+ *   retireStaleApprovalJobs()       menutup tugas mati milik satu persetujuan
+ *   retireStaleApprovalJobsSafe()   versi yang tidak melempar galat
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ *   T: Bagaimana mencegah tugas yang sebenarnya masih hidup ikut dimatikan?
+ *   J: Update hanya berlaku bila status masih sama dan tanda waktu (processed_at, heartbeat_at) belum berubah sejak dibaca
+ *      (compare-and-set). Heartbeat yang tiba di antaranya membuat update tidak mengenai baris itu.
+ *   T: Mengapa baris tanpa tanda waktu dianggap hidup?
+ *   J: Fail closed: data rusak tidak boleh menyebabkan tugas dimatikan. lastSignOfLifeMs null -> isStaleProcessingJob false.
+ *   T: Apa yang terjadi pada kunci kirim (approval_submit_claims)?
+ *   J: Tidak disentuh, jadi aturan satu persetujuan satu kiriman tetap utuh walau tugasnya dimatikan.
+ */
 /**
  * Tugas antrean `processing` yang sudah mati tidak boleh menahan tindakan pengguna di kartu Persetujuan.
  *
@@ -18,19 +56,27 @@
  * (heartbeat yang tiba di antaranya menyelamatkan barisnya). Kunci kirim (`approval_submit_claims`) tidak disentuh, jadi
  * pengaman satu-persetujuan-satu-kiriman tetap utuh: ekstensi yang sempat menekan Submit tetap meninggalkan klaim.
  */
+// GuardDb = tipe klien database minimal yang dipakai penjaga antrean (queue-guard.ts), mirip kontrak interface agar mudah ditukar tiruan saat tes.
 import type { GuardDb } from './queue-guard.js'
+// Dari extension-sweep.ts: EXTENSION_STALE_MS (batas 5 menit tanpa heartbeat), isStalePendingExtensionJob (tugas extension_apply pending yang usang),
+// matchPendingExtensionSnapshot (menambahkan syarat "baris belum berubah" ke update), stalePendingExtensionMessage (pesan galat untuk yang pending).
 import { EXTENSION_STALE_MS, isStalePendingExtensionJob, matchPendingExtensionSnapshot, stalePendingExtensionMessage } from './extension-sweep.js'
 
 /** Sama dengan EXTENSION_STALE_MS dan `claim_extension_apply_job`: heartbeat lebih tua dari ini = tugas ekstensi tidak aktif. */
+// (Konstanta) Alias EXTENSION_STALE_MS agar batas ekstensi di sini selalu sama dengan sapuan dan RPC klaim.
 export const EXTENSION_PROCESSING_STALE_MS = EXTENSION_STALE_MS
 /** Sama dengan bawaan WORKER_STALE_MS di worker (reclaimStaleJobs). */
+// 30 * 60 * 1000 = 30 menit dalam milidetik. Kalau diubah: harus tetap sinkron dengan WORKER_STALE_MS di worker (reclaimStaleJobs), kalau tidak
+// satu pihak mengambil alih tugas yang masih dipegang pihak lain.
 export const WORKER_PROCESSING_STALE_MS = 30 * 60 * 1000
 
+// Pesan yang disimpan di error_message baris yang ditutup (ditampilkan ke pengguna di kartu). Dua versi: ekstensi (5 menit) dan worker (30 menit).
 export const STALE_EXTENSION_MESSAGE =
   'Ekstensi tidak merespons lebih dari 5 menit, jadi tugas ini dihentikan saat kamu memakai tombol di halaman Persetujuan.'
 export const STALE_WORKER_MESSAGE =
   'Agen tidak merespons lebih dari 30 menit, jadi tugas ini dihentikan saat kamu memakai tombol di halaman Persetujuan.'
 
+// Kolom baris automation_queue yang dibaca: id, job_type ('apply' atau 'extension_apply'), status, processed_at, heartbeat_at, created_at, dst. Semua opsional/nullable.
 export interface ProcessingJobRow {
   id?: string | null
   job_type?: string | null
@@ -44,6 +90,7 @@ export interface ProcessingJobRow {
   max_retries?: number | null
 }
 
+// Mengubah teks tanggal ISO menjadi milidetik (`Date.parse`); bukan string, kosong, atau tidak terbaca -> null.
 function parseMs(raw: unknown): number | null {
   if (typeof raw !== 'string' || !raw) return null
   const t = Date.parse(raw)
@@ -51,15 +98,19 @@ function parseMs(raw: unknown): number | null {
 }
 
 /** Tanda hidup terakhir: heartbeat_at, lalu processed_at, lalu created_at. null bila tidak satu pun terbaca. */
+// `a ?? b ?? c`: ambil nilai pertama yang tidak null (heartbeat, lalu waktu diproses, lalu waktu dibuat).
 export function lastSignOfLifeMs(row: ProcessingJobRow): number | null {
   return parseMs(row.heartbeat_at) ?? parseMs(row.processed_at) ?? parseMs(row.created_at)
 }
 
+// Batas mati menurut jenis tugas: extension_apply = 5 menit, selain itu (apply worker) = 30 menit.
 export function staleLimitMs(jobType: string | null | undefined): number {
   return jobType === 'extension_apply' ? EXTENSION_PROCESSING_STALE_MS : WORKER_PROCESSING_STALE_MS
 }
 
 /** Tugas `processing` tanpa tanda hidup lebih lama dari batas jenisnya. Selain `processing` selalu false. */
+// Langkah: bukan `processing` -> false; tanpa tanda waktu -> false (dianggap hidup); selain itu true bila (sekarang - tanda hidup terakhir) > batas jenisnya.
+// Kalau diubah: mengganti `>` menjadi `<` membalik arti dan mematikan tugas yang masih sehat.
 export function isStaleProcessingJob(row: ProcessingJobRow, nowMs: number): boolean {
   if (row.status !== 'processing') return false
   const last = lastSignOfLifeMs(row)
@@ -67,9 +118,22 @@ export function isStaleProcessingJob(row: ProcessingJobRow, nowMs: number): bool
   return nowMs - last > staleLimitMs(row.job_type)
 }
 
+// Galat kolom heartbeat_at belum ada: kode Postgres '42703' (undefined_column), PostgREST 'PGRST204', atau pesan menyebut heartbeat_at. `!!err &&` memastikan hasil boolean.
 const isMissingHeartbeatColumn = (err: { code?: string; message?: string } | null | undefined): boolean =>
   !!err && (err.code === '42703' || err.code === 'PGRST204' || /heartbeat_at/i.test(String(err.message ?? '')))
 
+// Langkah kerja retireStaleApprovalJobs:
+//   1. Baca tugas (padanan SQL):
+//        SELECT id, job_type, status, processed_at, heartbeat_at, created_at, error_message, scheduled_at, retry_count, max_retries
+//        FROM automation_queue
+//        WHERE user_id = :user AND job_type IN ('apply','extension_apply') AND status IN ('pending','processing')
+//          AND payload->>'approval_request_id' = :approval
+//      (`->>` = operator JSON Postgres yang mengambil bidang sebagai teks.) Bila kolom heartbeat_at belum ada, ulangi tanpa kolom itu.
+//   2. Saring tugas yang mati: `processing` dengan tanda hidup basi, atau extension_apply `pending` yang usang.
+//   3. Untuk tiap tugas mati, update ke status 'failed' dengan completed_at dan error_message, DENGAN syarat baris belum berubah
+//      (status sama, processed_at sama, heartbeat_at sama): padanan `UPDATE ... WHERE id=? AND user_id=? AND status=? AND processed_at=? AND heartbeat_at=? RETURNING id`.
+//   4. Hitung baris yang benar-benar terupdate (`done.data.length > 0`) dan kembalikan jumlahnya.
+// Efek samping: menulis ke automation_queue. Kalau diubah: bila syarat tanda waktu dihapus dari update, heartbeat yang tiba di antaranya tidak menyelamatkan tugas.
 // STATUS BL-008: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/stale-queue-jobs.test.ts, tests/approval-rerun.test.ts, tests/integration/approvals.test.ts) | E2E BELUM
 /**
  * Tandai `failed` semua tugas apply/extension_apply milik pengguna untuk persetujuan ini yang sudah mati:
@@ -84,6 +148,7 @@ export async function retireStaleApprovalJobs(
   approvalId: string,
   now: Date = new Date()
 ): Promise<number> {
+  // `read(columns)` membangun query baca yang sama dengan kolom berbeda, supaya fallback tanpa heartbeat_at tinggal memanggilnya lagi.
   const read = (columns: string) =>
     db
       .from('automation_queue')
@@ -113,6 +178,8 @@ export async function retireStaleApprovalJobs(
   for (const row of stale) {
     const isPendingExt = row.status === 'pending' && row.job_type === 'extension_apply'
     // Tanpa updated_at: kolom itu tidak ada di automation_queue production (dicek 2 Des 2026).
+    // Isi pembaruan: status 'failed', completed_at sekarang, dan pesan galat menurut jenis tugas (ternary bersarang: pending ekstensi, ekstensi, worker).
+    // Kolom updated_at sengaja tidak ditulis karena tidak ada di tabel produksi (menurut komentar di atas).
     const patch = {
       status: 'failed',
       completed_at: iso,
@@ -122,6 +189,7 @@ export async function retireStaleApprovalJobs(
           ? STALE_EXTENSION_MESSAGE
           : STALE_WORKER_MESSAGE,
     }
+    // Query update dibangun bertahap: `q = ...` menambah syarat. `.is('kolom', null)` = `IS NULL`; `.eq('kolom', nilai)` = `= nilai`.
     let q = db
       .from('automation_queue')
       .update(patch)
@@ -143,6 +211,7 @@ export async function retireStaleApprovalJobs(
 }
 
 /** Seperti retireStaleApprovalJobs, tetapi galat hanya dicatat: tindakan pengguna lalu diputuskan penjaganya seperti sebelumnya. */
+// Membungkus retireStaleApprovalJobs dengan try/catch: galat hanya dicatat lewat console.warn dan hasilnya 0, supaya tindakan pengguna tetap diproses penjaga biasa.
 export async function retireStaleApprovalJobsSafe(
   db: GuardDb,
   userId: string,

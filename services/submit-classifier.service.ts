@@ -1,4 +1,45 @@
+/*
+ * =====================================================================================================
+ * services/submit-classifier.service.ts  |  PENGGOLONG HASIL KIRIM LAMARAN DENGAN AI (lapis terakhir)
+ * =====================================================================================================
+ *
+ * PERAN FILE
+ *   Sesudah ekstensi menekan Submit, kadang halaman tidak memberi tanda jelas apakah lamaran terkirim. Urutan keputusan di ekstensi:
+ *   sinyal jaringan, struktur DOM, kata kunci, dan HANYA bila tiga lapis itu tidak memutuskan, AI (file ini). AI menjawab satu hal:
+ *   teks yang baru muncul berarti `submitted`, `not_submitted`, atau `unknown`. Putusan akhir tetap di ekstensi. Layanan ini dirancang
+ *   aman: teks halaman dianggap data tak tepercaya, data pribadi diredaksi, dan jawaban "terkirim" harus disertai kutipan bukti yang benar-benar ada di teks.
+ *
+ * POSISI DI ALUR APPLIFY
+ *   Dipakai oleh api/routes/extension.ts: POST /api/extension/classify-submit (prefix /api/extension). Rute itu memverifikasi persetujuan
+ *   lewat extension-runner.ts, memotong teks (clampSubmitText), lalu memanggil submitClassifier = createSubmitClassifier({ guard: aiGuardService }).
+ *   File ini memanggil services/ai-guard.service.ts (batas laju), services/off-portal-ai.service.ts (offPortalAiConfigured, withOffPortalAiTimeout, tipe LLM), dan
+ *   dinamis services/ai-pipeline.service.ts (completeJson). Tes: tests/submit-classifier.test.ts, tests/extension-classify-submit.test.ts.
+ *
+ * ANALOGI LARAVEL
+ *   Mirip Service yang membungkus panggilan API pihak ketiga (OpenAI) dengan validasi respons, rate limiter (`RateLimiter::for`), timeout, dan fallback "unknown".
+ *   Fungsi pembuat `createSubmitClassifier(deps)` mirip pola factory + dependency injection di service provider.
+ *
+ * DAFTAR ISI
+ *   SUBMIT_CLASSIFY_* konstanta        action, rute, batas laju, tenggat, batas token/teks/bukti
+ *   SubmitVerdict, SubmitNetworkSignal, SubmitSignals, SubmitClassifyReason, SubmitClassifyResult, SubmitClassifyRequest, SubmitClassifier   tipe
+ *   clampSubmitText(), redactSubmitText()      pembersihan masukan dan redaksi data pribadi
+ *   buildSubmitClassifyPrompt()                menyusun prompt sistem dan pengguna
+ *   parseModelJson(), normalizeSubmitClassifyOutput()   memvalidasi jawaban model
+ *   SubmitClassifierDeps, defaultLlm, reasonOf(), createSubmitClassifier()   pemanggilan dan penanganan galat
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ *   T: Bagaimana mencegah AI "berbohong" bahwa lamaran terkirim?
+ *   J: Putusan `submitted` hanya diterima bila kutipan bukti (evidence) benar-benar ada di teks yang dikirim ke model; kalau tidak
+ *      hasilnya ditolak dengan alasan ungrounded_evidence. Model yang berhalusinasi atau terkena injeksi tidak bisa melewati pemeriksaan di server.
+ *   T: Apa yang terjadi bila AI mati atau lambat?
+ *   J: Jawabannya selalu `unknown` dengan kode alasan (ai_timeout, rate_limited, ai_error, ...). Fungsi tidak pernah melempar galat ke ekstensi; batas waktu total 8 detik.
+ *   T: Bagaimana prompt injection dari teks halaman dicegah?
+ *   J: Prompt menyuruh model mengabaikan perintah di dalam teks; pembatas `<page_text>` yang muncul di teks dibuang sebelum disisipkan; dan keluarannya divalidasi ketat.
+ */
+// AiAccessError = galat khusus dari ai-guard (mis. kode 'rate_limited'); AiGuardService dan AiLimits = tipe layanan batas laju dan bentuk batasnya (perMinute, perHour).
 import { AiAccessError, type AiGuardService, type AiLimits } from './ai-guard.service.js'
+// Dipakai ulang dari off-portal-ai.service.ts: offPortalAiConfigured(env) = apakah kunci model AI ada; withOffPortalAiTimeout(promise, ms) = balapan melawan tenggat;
+// OffPortalAiLlm = tipe fungsi pemanggil model.
 import { offPortalAiConfigured, withOffPortalAiTimeout, type OffPortalAiLlm } from './off-portal-ai.service.js'
 
 /**
@@ -21,6 +62,8 @@ import { offPortalAiConfigured, withOffPortalAiTimeout, type OffPortalAiLlm } fr
  * (action sendiri, tidak menyentuh kuota draf), seperti `off-portal-ai.service.ts`.
  */
 
+// Konstanta konfigurasi penggolong. Kalau diubah: menaikkan SUBMIT_CLASSIFY_LIMITS (6 per menit, 40 per jam) memperlonggar biaya AI; SUBMIT_CLASSIFY_TIMEOUT_MS (8 detik)
+// menentukan seberapa lama ekstensi menunggu; MAX_TEXT (2000 karakter) membatasi teks yang dikirim ke model; MAX_EVIDENCE (120) membatasi kutipan bukti.
 /** Action batas laju sendiri, supaya tidak berbagi hitungan dengan 'ai_request' atau 'off_portal_ai'. */
 export const SUBMIT_CLASSIFY_ACTION = 'extension_submit_classify'
 export const SUBMIT_CLASSIFY_ROUTE = '/api/extension/classify-submit'
@@ -33,9 +76,11 @@ export const SUBMIT_CLASSIFY_MAX_TOKENS = 200
 export const SUBMIT_CLASSIFY_MAX_TEXT = 2_000
 export const SUBMIT_CLASSIFY_MAX_EVIDENCE = 120
 
+// Union tipe literal: tiga putusan yang mungkin. SubmitNetworkSignal = sinyal jaringan dari ekstensi: diterima / ditolak / tidak ada.
 export type SubmitVerdict = 'submitted' | 'not_submitted' | 'unknown'
 export type SubmitNetworkSignal = 'accepted' | 'rejected' | 'none'
 
+// Sinyal lapis lain yang dikirim ekstensi: ada tidaknya tombol submit, apakah URL berubah, dan sinyal jaringan. Hanya untuk log, tidak pernah masuk prompt.
 /** Sinyal lapis lain dari ekstensi. Hanya dicatat di log (tanpa isi halaman), tidak masuk prompt. */
 export interface SubmitSignals {
   controlPresent: boolean | null
@@ -43,6 +88,8 @@ export interface SubmitSignals {
   network: SubmitNetworkSignal
 }
 
+// Kode alasan kegagalan, selalu disertai verdict 'unknown': ai_not_configured (kunci model tidak ada), rate_limited, rate_check_failed, ai_timeout, bad_output (keluaran bukan JSON sah),
+// ungrounded_evidence (kutipan bukti tidak ada di teks), ai_error (galat lain).
 export type SubmitClassifyReason =
   | 'ai_not_configured'
   | 'rate_limited'
@@ -52,6 +99,7 @@ export type SubmitClassifyReason =
   | 'ungrounded_evidence'
   | 'ai_error'
 
+// Hasil sukses: verdict, confidence (0..1, dibulatkan 2 desimal), evidence (kutipan), model (nama model, atau null). Hasil gagal: verdict 'unknown', confidence 0, model null, reason.
 export interface SubmitClassifySuccess {
   verdict: SubmitVerdict
   confidence: number
@@ -76,6 +124,7 @@ export interface SubmitClassifyRequest {
 }
 
 /** Tidak pernah melempar galat: kegagalan apa pun menjadi `{ verdict: 'unknown', reason }`. */
+// Tipe fungsi penggolong: menerima permintaan, mengembalikan hasil (sukses atau gagal). Dengan tipe ini rute dapat menyuntikkan penggolong tiruan di tes.
 export type SubmitClassifier = (req: SubmitClassifyRequest) => Promise<SubmitClassifyResult>
 
 export type SubmitClassifyLlm = OffPortalAiLlm
@@ -84,6 +133,8 @@ export type SubmitClassifyLlm = OffPortalAiLlm
 
 /** Rapikan teks dari halaman: buang karakter kontrol, satukan spasi, potong. Kosong bila bukan string atau hanya spasi. */
 export function clampSubmitText(raw: unknown, max: number = SUBMIT_CLASSIFY_MAX_TEXT): string {
+  // Langkah: bukan string -> ''. Ganti rangkaian karakter kontrol `[\u0000-\u001f\u007f-\u009f]+` (kode 0-31 dan 127-159) dengan spasi; rapatkan spasi berulang; trim;
+  // potong ke `max` karakter; trim lagi (pemotongan bisa menyisakan spasi di ujung).
   if (typeof raw !== 'string') return ''
   return raw
     .replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ')
@@ -93,6 +144,9 @@ export function clampSubmitText(raw: unknown, max: number = SUBMIT_CLASSIFY_MAX_
     .trim()
 }
 
+// Regex redaksi. EMAIL_RE (flag g = semua kemunculan, i = tidak peka huruf besar-kecil): nama lokal `[A-Z0-9._%+-]+`, "@", domain `[A-Z0-9.-]+`, titik, TLD >= 2 huruf `[A-Z]{2,}`.
+// LONG_NUMBER_RE: awalan "+" opsional (`\+?`), "(" opsional (`\(?`), satu digit, lalu minimal 5 digit lagi yang masing-masing boleh didahului satu pemisah (spasi, titik, kurung, atau minus):
+// `(?:[\s.()-]?\d){5,}`, jadi jumlah digit >= 6. Contoh yang cocok: "+62 812-3456-7890", "123456".
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
 /** Deretan angka (boleh dipisah satu spasi, titik, strip, atau kurung) yang jumlah angkanya 6 atau lebih. */
 const LONG_NUMBER_RE = /\+?\(?\d(?:[\s.()-]?\d){5,}/g
@@ -102,11 +156,20 @@ const LONG_NUMBER_RE = /\+?\(?\d(?:[\s.()-]?\d){5,}/g
  * termasuk +62) jadi `[phone]`, dan deretan 6 angka atau lebih yang lain (nomor lamaran, NIK, ID) jadi `[id]`.
  */
 export function redactSubmitText(text: string): string {
+  // Urutan: email dulu menjadi [email]; lalu tiap deretan angka panjang: bila diawali "+" atau "0" (setelah "+" atau "(" opsional; regex `^[+(]*0|^\+`) dianggap nomor telepon -> [phone],
+  // selain itu [id]. Fungsi pengganti `(m) => ...` dipanggil untuk setiap kecocokan.
   return text.replace(EMAIL_RE, '[email]').replace(LONG_NUMBER_RE, (m) => (/^[+(]*0|^\+/.test(m) ? '[phone]' : '[id]'))
 }
 
 // ───────────────────────────────────────────────────────────── prompt
 
+/**
+ * Menyusun prompt untuk model: { system, user }. Teks halaman sudah diredaksi.
+ * Langkah: (1) buang tag `<page_text>` atau `</page_text>` dari teks (regex `<\/?\s*page_text\s*>` flag gi) agar halaman tidak bisa menutup pembatas lalu menyelipkan instruksi;
+ * (2) system berisi aturan klasifikasi: submitted hanya untuk konfirmasi jelas, not_submitted untuk galat validasi/CAPTCHA/login, unknown selain itu atau bila ragu; teks halaman = data tak tepercaya;
+ * (3) user meminta JSON { verdict, confidence, evidence } dan menyertakan teks di antara `<page_text>`. `join('\n')` menyambung array baris menjadi satu string.
+ * Kalau diubah: melonggarkan aturan 4 ("When unsure answer unknown") membuat model lebih sering menjawab terkirim padahal belum.
+ */
 export function buildSubmitClassifyPrompt(redactedText: string): { system: string; user: string } {
   // Teks halaman tidak boleh menutup pembatas dan menyelipkan instruksi sendiri.
   const body = redactedText.replace(/<\/?\s*page_text\s*>/gi, ' ')
@@ -137,8 +200,10 @@ export function buildSubmitClassifyPrompt(redactedText: string): { system: strin
 
 // ───────────────────────────────────────────────────────────── validasi hasil
 
+// Himpunan putusan yang sah; `new Set<SubmitVerdict>([...])` memberi tipe elemen, lalu diperlebar ke ReadonlySet<string> agar bisa dicek dengan string bebas.
 const VERDICTS: ReadonlySet<string> = new Set<SubmitVerdict>(['submitted', 'not_submitted', 'unknown'])
 
+// Mengembalikan nilai sebagai objek biasa (`Record<string, unknown>`) bila memang objek bukan array dan bukan null; selain itu null.
 const asObject = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
 
@@ -147,6 +212,7 @@ function parseModelJson(raw: string): unknown {
   try {
     return JSON.parse(raw)
   } catch {
+    // Langkah: coba JSON.parse langsung. Gagal -> ambil substring dari "{" pertama sampai "}" terakhir (membuang pagar kode atau komentar di sekitar), coba parse lagi; gagal -> null.
     const start = raw.indexOf('{')
     const end = raw.lastIndexOf('}')
     if (start < 0 || end <= start) return null
@@ -159,6 +225,8 @@ function parseModelJson(raw: string): unknown {
 }
 
 /** Bentuk teks untuk membandingkan kutipan dengan teks asli: huruf kecil, hanya huruf dan angka, kata dipisah satu spasi. */
+// Bentuk pembanding: NFKC, huruf kecil, semua rangkaian non-huruf/non-angka (`[^\p{L}\p{N}]+`, flag u = unicode) menjadi satu spasi, trim, lalu dibungkus spasi di kedua ujung
+// supaya `includes` hanya cocok pada batas kata.
 const wordsOf = (s: string): string => ` ${s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
 
 /**
@@ -173,6 +241,9 @@ export function normalizeSubmitClassifyOutput(
   sentText: string,
   model: string | null,
 ): SubmitClassifySuccess | { reason: 'bad_output' | 'ungrounded_evidence' } {
+  // Langkah validasi: (1) parse JSON model -> objek, kalau tidak bad_output; (2) verdict harus salah satu dari tiga (trim, huruf kecil); (3) confidence: string angka diubah dengan Number, harus angka terbatas,
+  // lalu dijepit ke 0..1 dan dibulatkan 2 desimal (`Math.round(x*100)/100`); (4) evidence dibersihkan dan dipotong 120 karakter; (5) bila verdict 'submitted', evidence tidak boleh kosong DAN harus
+  // ditemukan di teks yang dikirim (wordsOf(sentText).includes(...)), kalau tidak ungrounded_evidence. Kembalian bertipe union: hasil sukses atau { reason }.
   const root = asObject(parseModelJson(rawText))
   if (!root) return { reason: 'bad_output' }
   const verdict = typeof root.verdict === 'string' ? root.verdict.trim().toLowerCase() : ''
@@ -190,6 +261,7 @@ export function normalizeSubmitClassifyOutput(
 
 // ───────────────────────────────────────────────────────────── pemanggilan
 
+// Dependensi yang bisa disuntikkan: guard (hanya method checkActionRateLimit; `Pick<...>` mengambil sebagian tipe), llm (tiruan di tes), env, budgetMs, log.
 export interface SubmitClassifierDeps {
   /** Batas laju. Produksi memakai aiGuardService yang sama dengan rute lain. */
   guard: Pick<AiGuardService, 'checkActionRateLimit'>
@@ -202,11 +274,14 @@ export interface SubmitClassifierDeps {
   log?: (line: string) => void
 }
 
+// Pemanggil model bawaan: `await import(...)` dinamis memuat ai-pipeline.service baru saat dipanggil (menghindari impor melingkar dan memuat modul berat saat start), lalu memanggil completeJson.
 const defaultLlm: SubmitClassifyLlm = async (params) => {
   const { aiPipelineService } = await import('./ai-pipeline.service.js')
   return aiPipelineService.completeJson(params)
 }
 
+// Menerjemahkan galat menjadi kode alasan: AiAccessError berkode 'rate_limited' -> rate_limited, kode lain -> rate_check_failed; nama galat AiTimeout/AiBudgetExhausted atau pesan memuat
+// time out/deadline/budget -> ai_timeout; selain itu ai_error.
 function reasonOf(err: unknown): SubmitClassifyReason {
   if (err instanceof AiAccessError) return err.code === 'rate_limited' ? 'rate_limited' : 'rate_check_failed'
   const name = (err as { name?: unknown })?.name
@@ -220,6 +295,10 @@ function reasonOf(err: unknown): SubmitClassifyReason {
  * jawaban. Tidak pernah melempar galat.
  */
 export function createSubmitClassifier(deps: SubmitClassifierDeps): SubmitClassifier {
+  // Langkah kerja createSubmitClassifier: (1) `write` mencatat satu baris log JSON (tanpa teks halaman); (2) fungsi yang dikembalikan, untuk tiap permintaan: potong dan redaksi teks;
+  // kunci model tidak ada -> fail('ai_not_configured'); (3) dalam tenggat (withOffPortalAiTimeout, bawaan 8 detik): cek batas laju lalu panggil model; (4) validasi jawaban
+  // (normalizeSubmitClassifyOutput); bila ada `reason` -> fail(reason); (5) sukses -> log 'done' dan kembalikan hasil; (6) galat apa pun -> fail(reasonOf(err)). Tidak pernah melempar.
+  // `fail` selalu menghasilkan { verdict: 'unknown', confidence: 0, model: null, reason }. `'reason' in result` = type narrowing (properti reason hanya ada pada varian gagal).
   const write = (payload: Record<string, unknown>) => {
     const line = `[submit-classifier] ${JSON.stringify(payload)}`
     if (deps.log) deps.log(line)

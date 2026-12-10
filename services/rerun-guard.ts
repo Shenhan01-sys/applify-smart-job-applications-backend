@@ -1,3 +1,41 @@
+/*
+ * =====================================================================================================
+ * services/rerun-guard.ts  |  PENJAGA "COBA LAGI" (RERUN) UNTUK PERSETUJUAN YANG SUDAH DISETUJUI
+ * =====================================================================================================
+ *
+ * PERAN FILE
+ *   Worker kadang berhenti tanpa mengirim lamaran karena formulir punya pertanyaan wajib yang tak bisa dijawab profil. Pengguna
+ *   menjawabnya di aplikasi lalu menekan "Coba lagi". Rerun memasukkan tugas apply yang SAMA ke antrean sekali lagi tanpa persetujuan baru.
+ *   Karena itu ada aturan ketat (decideRerun, fungsi murni): persetujuan harus masih berlaku dan belum terpakai, dan pengguna tidak boleh membanjiri antrean.
+ *
+ * POSISI DI ALUR APPLIFY
+ *   Dipanggil oleh api/routes/approval.ts: POST /api/approvals/:id/rerun memanggil rerunApproval(). services/extension-consent.ts
+ *   (rute POST /api/approvals/:id/extension-consent) memakai fetchRerunFacts dan MAX_RUNS_PER_APPROVAL. File ini memanggil
+ *   services/stale-queue-jobs.ts (menutup tugas mati dulu), services/duplicate-application-guard.ts (cegah lamaran ganda),
+ *   services/apply-channel.ts (pilih jalur ekstensi atau worker), dan queue-guard.ts (clientErrorReply). Worker mengulang pemeriksaannya sendiri
+ *   sebelum mengirim (worker/src/lib/approval.ts), jadi file ini hanya menjaga antrean dari tugas sia-sia atau penyalahgunaan.
+ *   Tes: tests/approval-rerun.test.ts, tests/extension-consent.test.ts.
+ *
+ * ANALOGI LARAVEL
+ *   Mirip Policy + FormRequest untuk aksi "retry job": decideRerun = aturan otorisasi (kembalikan kode HTTP), fetchRerunFacts = query
+ *   pengumpul fakta, rerunApproval = controller action yang menyusun semuanya.
+ *
+ * DAFTAR ISI
+ *   MAX_RUNS_PER_APPROVAL         batas total percobaan (20)
+ *   RerunApproval, RerunFacts, RerunVerdict   tipe data
+ *   decideRerun()                 aturan murni: boleh atau ditolak dengan status HTTP
+ *   RerunDb, fetchRerunFacts()    pengumpul fakta dari database
+ *   RerunQueue, RerunReply, rerunApproval()   alur lengkap di balik rute
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ *   T: Bagaimana mencegah lamaran terkirim dua kali lewat rerun?
+ *   J: Berlapis: ditolak bila sudah ada log sukses (`usedCount > 0`), bila ada tugas aktif, bila persetujuan ditutup/diganti, dan melewati
+ *      duplicateReplyForApproval (lowongan atau perusahaan yang sama).
+ *   T: Mengapa persetujuan tanpa expires_at dianggap kedaluwarsa?
+ *   J: Sama dengan aturan worker: fail closed. Kadaluwarsa yang hilang atau tak terbaca (NaN) diperlakukan seolah sudah lewat.
+ *   T: Mengapa logika dipisah menjadi decideRerun yang murni?
+ *   J: Supaya semua aturan bisa diuji tanpa database; rute dan rerunApproval hanya mengumpulkan fakta lalu memasukkan ke antrean.
+ */
 /**
  * Rerun of an approved application (POST /api/approvals/:id/rerun).
  *
@@ -10,15 +48,23 @@
  * The worker repeats its own checks before it sends anything (worker/src/lib/approval.ts verifyApproval),
  * so this guard only keeps useless or abusive jobs out of the queue.
  */
+// resolveApplyChannel(db, jobId) = tentukan kanal lamaran lowongan; routesToExtension(kanal) = apakah dikirim lewat ekstensi Chrome (apply-channel.ts).
 import { resolveApplyChannel, routesToExtension } from './apply-channel.js'
+// clientErrorReply(err) = ubah galat yang dikenal menjadi balasan 4xx (null bila bukan galat klien); GuardDb = tipe klien database minimal (queue-guard.ts).
 import { clientErrorReply, type GuardDb } from './queue-guard.js'
+// RESOLVED_UNSENT_REASONS = himpunan alasan log 'incomplete' yang berarti pengguna menutup atau mengganti persetujuan (approval-shared.ts).
 import { RESOLVED_UNSENT_REASONS } from './approval-shared.js'
+// duplicateReplyForApproval = pemeriksaan lamaran ganda; mengembalikan balasan HTTP bila lowongan/perusahaan yang sama sudah dilamar (duplicate-application-guard.ts).
 import { duplicateReplyForApproval } from './duplicate-application-guard.js'
+// retireStaleApprovalJobsSafe = menutup tugas antrean yang sudah mati sebelum rerun (stale-queue-jobs.ts).
 import { retireStaleApprovalJobsSafe } from './stale-queue-jobs.js'
 
 /** One original run plus nineteen reruns so multi-wave user answers do not hit 429. */
+// 20 = satu jalan awal ditambah sembilan belas rerun (menurut komentar di atas). Kalau diubah: dinaikkan memperbolehkan lebih banyak percobaan
+// berturut-turut; diturunkan membuat pengguna dengan banyak gelombang jawaban kena 429 lebih cepat.
 export const MAX_RUNS_PER_APPROVAL = 20
 
+// Bagian baris approval_requests yang dibaca: status, expires_at, job_id, apply_channel, application_id, company (opsional/nullable).
 export interface RerunApproval {
   status?: string | null
   expires_at?: string | null
@@ -29,6 +75,8 @@ export interface RerunApproval {
   company?: string | null
 }
 
+// "Fakta" yang dikumpulkan fetchRerunFacts dan dinilai decideRerun: approval (baris milik pengguna atau null), now, usedCount (log sukses),
+// activeCount (tugas pending/processing), totalCount (semua tugas), existingJobType, resolvedCount (log penutupan).
 export interface RerunFacts {
   /** The approval row of this user, or null when there is none. */
   approval: RerunApproval | null
@@ -45,11 +93,18 @@ export interface RerunFacts {
   resolvedCount?: number
 }
 
+// Union terbedakan: { ok: true } atau { ok: false, status: kode HTTP (404/409/410/422/429), error: pesan }.
 export type RerunVerdict =
   | { ok: true }
   | { ok: false; status: 404 | 409 | 410 | 422 | 429; error: string }
 
 /** First rule that fails wins, in the order of the HTTP statuses the route answers. */
+// Urutan aturan (yang pertama gagal menang, sesuai urutan status HTTP):
+//   404 persetujuan tidak ada; 409 status bukan 'approved'; 410 kedaluwarsa (expires_at kosong/tak terbaca atau <= sekarang);
+//   422 tanpa job_id; 409 sudah terkirim (usedCount > 0); 409 agen masih bekerja (activeCount > 0); 409 ditutup atau diganti
+//   (resolvedCount > 0); 429 terlalu banyak percobaan (totalCount >= MAX_RUNS_PER_APPROVAL); selain itu ok.
+// `facts.resolvedCount ?? 0` = anggap 0 bila properti opsional itu tidak ada. Kalau diubah: memindahkan aturan "sudah terkirim" ke bawah tidak
+// mengubah hasil akhir, tetapi mengganti urutan mengubah status HTTP yang dilihat klien.
 export function decideRerun(facts: RerunFacts): RerunVerdict {
   const { approval, now, usedCount, activeCount, totalCount } = facts
   if (!approval) return { ok: false, status: 404, error: 'Approval request not found' }
@@ -80,6 +135,7 @@ export function decideRerun(facts: RerunFacts): RerunVerdict {
   return { ok: true }
 }
 
+// Alias GuardDb: klien database minimal yang cukup untuk query rerun.
 export type RerunDb = GuardDb
 
 /** Read the facts decideRerun needs. Throws on a database error (the route answers 500). */
@@ -89,6 +145,15 @@ export async function fetchRerunFacts(
   approvalId: string,
   now: Date = new Date()
 ): Promise<RerunFacts> {
+  // Langkah kerja fetchRerunFacts (padanan SQL):
+  //   1. SELECT id, user_id, job_id, application_id, job_title, company, status, expires_at, apply_channel FROM approval_requests WHERE id=? AND user_id=? LIMIT 1.
+  //      Bila kolom apply_channel belum ada (kode 42703/PGRST204 atau pesan menyebutnya), ulangi tanpa kolom itu. Tidak ketemu -> fakta "tanpa persetujuan".
+  //   2. usedCount: SELECT id FROM application_logs WHERE user_id=? AND status IN ('success','submit_unverified') AND details @> {approval_request_id} LIMIT 1
+  //      (`contains` = operator JSONB `@>`: kolom details memuat objek itu).
+  //   3. resolvedCount: log berstatus 'incomplete' untuk persetujuan ini yang alasannya ada di RESOLVED_UNSENT_REASONS.
+  //   4. Tugas antrean: SELECT id, status, job_type FROM automation_queue WHERE user_id=? AND job_type IN ('apply','extension_apply') AND payload->>'approval_request_id'=?;
+  //      activeCount = pending/processing; totalCount = semuanya; existingJobType = jenis pertama yang ditemukan.
+  // Galat database dilempar (rute menjawab 500).
   let appRes = await db
     .from('approval_requests')
     .select('id, user_id, job_id, application_id, job_title, company, status, expires_at, apply_channel')
@@ -167,6 +232,10 @@ export async function rerunApproval(
   now: Date = new Date()
 ): Promise<RerunReply> {
   try {
+    // Alur rerunApproval (di dalam try): (1) tutup tugas mati; (2) kumpulkan fakta; (3) decideRerun, bila `'error' in verdict` kembalikan status itu
+    // (`'error' in verdict` = type narrowing: properti error hanya ada pada varian ok: false); (4) cek lamaran ganda; (5) pilih jalur: ekstensi bila
+    // persetujuan berkanal 'extension' atau tugas sebelumnya extension_apply, atau (bila tidak ada petunjuk lain) hasil resolveApplyChannel mengarah ke
+    // ekstensi; selain itu worker; (6) masukkan ke antrean lewat addApprovedExtensionApplyJob atau addApprovedApplyJob dan jawab 200 dengan queue_job_id.
     // STATUS BL-001: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/stale-queue-jobs.test.ts, tests/approval-rerun.test.ts) | E2E BELUM
     // Tugas `processing` yang sudah mati (ekstensi tanpa heartbeat > 5 menit, worker > 30 menit) ditutup dulu, supaya "Coba lagi"
     // tidak dijawab 409 "Agent is already working" sampai sapuan antrean berikutnya. Aturan: services/stale-queue-jobs.ts.
@@ -195,6 +264,8 @@ export async function rerunApproval(
         ? await queue.addApprovedExtensionApplyJob(userId, approvalId)
         : await queue.addApprovedApplyJob(userId, approvalId)
     return { status: 200, body: { success: true, queue_job_id: queued.id } }
+  // Galat yang termasuk galat klien (mis. persetujuan kedaluwarsa di antara pemeriksaan dan penambahan ke antrean) dijawab 4xx lewat clientErrorReply.
+  // Galat lain: pesan database/antrean hanya masuk log server, klien menerima pesan generik 'Failed to queue rerun' (kode rerun_failed).
   } catch (err: any) {
     // Consent that lapsed between the checks above and the enqueue is a client-side condition (403).
     const client = clientErrorReply(err)

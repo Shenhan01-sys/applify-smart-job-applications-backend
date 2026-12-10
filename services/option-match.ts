@@ -1,3 +1,45 @@
+/*
+ * =====================================================================================================
+ * services/option-match.ts  |  PENCOCOKAN JAWABAN KE PILIHAN SELECT/RADIO TANPA MENEBAK
+ * =====================================================================================================
+ *
+ * PERAN FILE
+ *   Saat Applify mengisi formulir yang punya daftar pilihan (dropdown atau radio), jawaban pengguna ("Ya", "S1",
+ *   "Januari") harus dipetakan ke pilihan yang tertulis di halaman ("Yes", "Bachelor's Degree", "January"). File ini
+ *   menyediakan pencocokan yang KETAT: hanya cocok persis, berawalan pada batas kata, atau lewat tabel padanan
+ *   Indonesia-Inggris yang pasti. Bila ragu atau ambigu hasilnya null sehingga pengguna ditanya, bukan ditebak.
+ *
+ * POSISI DI ALUR APPLIFY
+ *   Dipanggil oleh services/extension-planner.ts (POST /api/extension/plan-form di api/routes/extension.ts),
+ *   services/form-autofill.service.ts (POST /api/ai/fill-form di api/routes/ai.ts dan jalur kartu persetujuan),
+ *   services/notice-period.ts, dan services/degree-facts.ts. Tes: tests/option-match.test.ts,
+ *   tests/option-match-alias.test.ts, tests/option-match-question.test.ts. Tidak menyentuh database atau jaringan.
+ *
+ * ANALOGI LARAVEL
+ *   Mirip helper `Str::` untuk pencocokan nilai ke enum: tapi dengan aturan ketat, tanpa fuzzy match.
+ *
+ * DAFTAR ISI
+ *   normalizeOptionText()    menormalkan teks (huruf kecil, spasi rapi, tanda baca akhir dibuang)
+ *   isBoundaryChar()         apakah karakter berada di batas kata
+ *   ALIAS_GROUPS, ALIASES    tabel padanan Indonesia-Inggris dan indeks pencariannya
+ *   questionCore()           bentuk inti teks (tanpa huruf besar, aksen, tanda baca)
+ *   stripQuestionPrefix()    membuang awalan pertanyaan dari "<pertanyaan> <pilihan>"
+ *   optionAliases()          padanan sebuah jawaban
+ *   matchOne()               aturan 1 dan 2 (persis, atau tepat satu berawalan)
+ *   matchOptionStrict()      fungsi utama pencocokan
+ *   matchOptionForQuestion() pencocokan untuk jawaban/pilihan yang memuat judul pertanyaan
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ *   T: Mengapa "No" tidak cocok dengan "None" atau "Non-binary"?
+ *   J: Pencocokan berawalan hanya diterima bila karakter berikutnya adalah batas kata (bukan huruf/angka). Setelah
+ *      "no" pada "none" ada huruf "n", jadi ditolak. "Yes" tetap cocok dengan "Yes, I am authorized".
+ *   T: Kenapa tidak ada cadangan "pilihan pertama" atau pencocokan "mengandung"?
+ *   J: Mengisi pilihan yang salah (mis. gender atau status visa) lebih berbahaya daripada bertanya ke pengguna.
+ *      Pemanggil mengosongkan jawaban dengan keyakinan 0 bila hasilnya null.
+ *   T: Bagaimana "Sarjana" menjadi "Bachelor"?
+ *   J: Lewat ALIAS_GROUPS: kelompok ['s1','sarjana','bachelor',...]. Semua padanan dicoba, dan hanya diterima bila
+ *      semuanya menunjuk TEPAT SATU pilihan yang sama.
+ */
 /**
  * Mencocokkan jawaban dengan daftar pilihan (select/radio) tanpa menebak. Dipakai FormAutofillService dan planner
  * ekstensi, supaya jawaban yang tidak punya pilihan padanan tidak pernah berubah menjadi pilihan lain.
@@ -17,6 +59,11 @@
  * lebih panjang dari pilihan).
  */
 
+/**
+ * Menormalkan teks pilihan/jawaban agar bisa dibandingkan: String(raw ?? '') (null jadi ''), `normalize('NFKC')`
+ * (menyatukan bentuk unicode setara, mis. huruf lebar penuh jadi huruf biasa), huruf kecil, spasi berulang jadi satu,
+ * trim, lalu buang tanda baca dan spasi di akhir (`/[.!:;,\s]+$/`). Contoh: "Yes. " -> "yes".
+ */
 export function normalizeOptionText(raw: unknown): string {
   return String(raw ?? '')
     .normalize('NFKC')
@@ -26,12 +73,17 @@ export function normalizeOptionText(raw: unknown): string {
     .replace(/[.!:;,\s]+$/, '')
 }
 
+// Batas kata = karakter yang BUKAN huruf atau angka. `\p{L}` = properti unicode "huruf apa pun", `\p{N}` = "angka apa pun"; flag `u` wajib
+// agar `\p{...}` dikenali. Dipakai di matchOne agar "no" tidak cocok dengan "none".
 const isBoundaryChar = (ch: string): boolean => !/[\p{L}\p{N}]/u.test(ch)
 
 /**
  * Kelompok padanan yang maknanya sama persis. Hanya kata tunggal atau frasa baku; tidak ada sinonim longgar.
  * Bulan memakai nama lengkap dan singkatan tiga huruf.
  */
+// Tiap baris = satu kelompok kata bermakna SAMA PERSIS (huruf kecil). Dipakai untuk mencocokkan jawaban Indonesia ke pilihan Inggris
+// dan sebaliknya (ya/yes, tidak/no, pria/male, sarjana/bachelor, nama bulan, tipe kerja, ...). Kalau diubah: menambah sinonim longgar
+// (mis. "mungkin" dengan "maybe") boleh asal maknanya pasti sama; kelompok yang terlalu longgar membuat jawaban terpetakan salah.
 const ALIAS_GROUPS: readonly (readonly string[])[] = [
   ['indonesia', 'indonesian', 'wni'],
   ['ya', 'yes', 'y'],
@@ -70,10 +122,14 @@ const ALIAS_GROUPS: readonly (readonly string[])[] = [
   ['desember', 'december', 'des', 'dec'],
 ]
 
+// Indeks pencarian: untuk setiap kata di setiap kelompok, simpan kelompoknya (kata -> seluruh kelompok). Loop `for ... for ...` bersarang
+// tanpa kurung kurawal: baris di bawahnya adalah isi loop dalam. Bila satu kata muncul di dua kelompok, kelompok terakhir yang dipakai.
 const ALIASES = new Map<string, readonly string[]>()
 for (const group of ALIAS_GROUPS) for (const word of group) ALIASES.set(word, group)
 
 /** Teks dibandingkan tanpa huruf besar, aksen, dan tanda baca ("company?No" dan "company? no" sama). */
+// Bentuk inti teks: NFKC, huruf kecil, semua deretan karakter BUKAN huruf/angka (`/[^\p{L}\p{N}]+/gu`) diganti satu spasi, lalu trim.
+// Sehingga "company?No" dan "company? no" sama-sama menjadi "company no".
 const questionCore = (raw: unknown): string =>
   String(raw ?? '')
     .normalize('NFKC')
@@ -90,6 +146,9 @@ const questionCore = (raw: unknown): string =>
  * pada markup ARIA (Workable: `aria-labelledby="<judul> <label>"`) teks itu berbentuk "<pertanyaan> <pilihan>".
  */
 export function stripQuestionPrefix(text: string, questions: readonly string[]): string {
+  // Langkah: untuk tiap pertanyaan q (bentuk intinya qc): bila teks lebih panjang dari qc dan diawali "qc " (dengan spasi, sehingga hanya
+  // cocok pada batas kata), kembalikan sisa teks (tanpa awalan, sudah dinormalkan). Tidak ada yang cocok -> teks asli.
+  // Kalau diubah: bila `core.length > qc.length` dihapus, teks yang persis sama dengan pertanyaan menjadi string kosong.
   const core = questionCore(text)
   for (const q of questions) {
     const qc = questionCore(q)
@@ -100,12 +159,18 @@ export function stripQuestionPrefix(text: string, questions: readonly string[]):
 
 /** Padanan jawaban (tanpa jawaban itu sendiri), atau daftar kosong. */
 export function optionAliases(answer: unknown): string[] {
+  // Padanan jawaban = isi kelompok ALIASES milik jawaban itu, tanpa jawaban itu sendiri (`filter((w) => w !== wanted)`).
+  // Tidak ada kelompok -> `?? []` memberi daftar kosong.
   const wanted = normalizeOptionText(answer)
   return (ALIASES.get(wanted) ?? []).filter((w) => w !== wanted)
 }
 
 /** Aturan 1 dan 2 untuk satu jawaban yang sudah dinormalkan: pilihan tunggal, 'ambiguous', atau null. */
 function matchOne(wanted: string, list: string[]): string | 'ambiguous' | null {
+  // Aturan 1 dan 2. Pertama: pilihan yang sama persis (sesudah normalisasi): satu -> kembalikan; lebih dari satu -> 'ambiguous'
+  // (pilihan duplikat). Kedua: pilihan yang BERAWALAN jawaban dan sesudah awalan itu sampai akhir atau ada batas kata
+  // (isBoundaryChar). Satu -> kembalikan; lebih dari satu -> 'ambiguous'; nol -> null. Tipe `string | 'ambiguous' | null` memakai
+  // literal 'ambiguous' sebagai tanda khusus.
   const exact = list.filter((o) => normalizeOptionText(o) === wanted)
   if (exact.length === 1) return exact[0]
   if (exact.length > 1) return 'ambiguous' // pilihan duplikat
@@ -119,6 +184,12 @@ function matchOne(wanted: string, list: string[]): string | 'ambiguous' | null {
 
 /** Pilihan yang cocok dengan `answer`, atau null (tidak ada, kosong, atau ambigu). `options` kosong tidak ditangani di sini. */
 export function matchOptionStrict(answer: unknown, options: readonly unknown[]): string | null {
+  // Langkah kerja:
+  //   1. Normalkan jawaban; kosong -> null. Bersihkan daftar pilihan (ke string, buang kosong).
+  //   2. matchOne(jawaban, daftar): 'ambiguous' -> null; ada -> kembalikan pilihan aslinya (bukan teks normalisasi).
+  //   3. Tidak ada: coba SEMUA padanan jawaban (ID-EN). Salah satu ambigu -> null. Kumpulkan pilihan yang cocok di Set (`hits`).
+  //   4. Hanya bila `hits` berisi TEPAT SATU pilihan -> kembalikan; nol atau lebih dari satu -> null.
+  // Kalau diubah: mengganti `hits.size === 1` menjadi `>= 1` membuat jawaban ambigu terpetakan ke pilihan acak pertama.
   const wanted = normalizeOptionText(answer)
   if (!wanted) return null
   const list = options.map((o) => String(o ?? '')).filter((o) => o.trim() !== '')
@@ -145,6 +216,10 @@ export function matchOptionStrict(answer: unknown, options: readonly unknown[]):
  * supaya pengguna ditanya), tidak pernah menebak. Pilihan yang dikembalikan selalu salinan persis dari `options`.
  */
 export function matchOptionForQuestion(answer: unknown, options: readonly unknown[], questions: readonly string[]): string | null {
+  // Langkah: (1) coba pencocokan penuh dulu (matchOptionStrict); ada hasil atau tak ada pertanyaan -> selesai. (2) Buang awalan
+  // pertanyaan dari jawaban DAN dari setiap pilihan (stripQuestionPrefix); bila tidak ada yang berubah -> null. (3) Cocokkan sisa
+  // dengan matchOptionStrict. (4) Pulihkan pilihan ASLI (rawOptions) berdasarkan indeksnya; hanya bila tepat satu pilihan
+  // menghasilkan teks itu (`flatMap` mengumpulkan indeks yang cocok), kalau tidak null.
   const direct = matchOptionStrict(answer, options)
   if (direct !== null || questions.length === 0) return direct
 

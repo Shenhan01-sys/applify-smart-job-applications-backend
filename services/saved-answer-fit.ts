@@ -1,3 +1,47 @@
+/*
+ * =====================================================================================================
+ * services/saved-answer-fit.ts  |  PENJAGA KELAYAKAN JAWABAN TERSIMPAN TERHADAP KOLOM FORMULIR
+ * =====================================================================================================
+ *
+ * PERAN FILE
+ *   Jawaban tersimpan pengguna (tabel user_form_answers) dulu dipakai apa adanya begitu labelnya cocok. Akibatnya kolom Facebook bisa terisi "N/A", kolom City bisa terisi
+ *   headline profil, dan surat minat untuk perusahaan A bisa terkirim ke perusahaan B. File ini berisi fungsi MURNI (tidak menyentuh database, tidak ada efek samping) yang
+ *   menjawab satu pertanyaan: "apakah jawaban tersimpan ini layak diketik ke kolom ini?". Bila tidak layak, hasilnya berisi alasan (reason), keterangan (detail), dan apakah
+ *   kolomnya sebaiknya dibiarkan kosong (leaveEmpty, berlaku untuk kolom opsional).
+ *
+ * POSISI DI ALUR APPLIFY
+ *   Route yang memakai file ini lewat service lain:
+ *     - POST /api/extension/plan-form (api/routes/extension.ts) -> services/extension-planner.ts memanggil savedAnswerFits (jawaban tersimpan di langkah 1 dan token {{saved_answer_N}}),
+ *       profileLinkAnswerFits (alamat profil buatan model), dan isSocialNetworkControl.
+ *     - PATCH /api/approvals/:id/answers (api/routes/approval.ts) -> services/approval-answer-edit.ts memakai isJobSpecificMotivation untuk mengenali pertanyaan minat yang boleh diedit pengguna.
+ *   File ini memanggil services/extension-field-guards.ts (isUrlValue, isUrlishControl). Tes: tests/saved-answer-fit.test.ts, tests/saved-answer-fit-social-uat029.test.ts,
+ *   tests/saved-answer-fit-job-aware-uat030.test.ts.
+ *
+ * ANALOGI LARAVEL
+ *   Mirip class Validation Rule kustom (implements Rule) yang dipanggil sebelum nilai disimpan ke form, atau Form Request dengan metode rules(): tiap aturan menolak nilai yang tidak
+ *   cocok untuk kolomnya. Bedanya, di sini yang divalidasi adalah jawaban yang akan diketik ke formulir pihak ketiga, bukan input pengguna ke aplikasi sendiri.
+ *
+ * DAFTAR ISI
+ *   FitControl, SavedAnswerRejection, SavedAnswerFit, FitContext                      tipe
+ *   reject(), normalize(), wordCount(), NULL_LIKE_RE, isNullLikeAnswer(), sentenceCount()   pembantu dasar
+ *   isProfileLinkControl(), looksLikeWebUrl(), isBareHandle(), PROFILE_SITES, hostOf(), isWrongProfileSite(), isSocialNetworkControl(), canonicalLink()   aturan 2 dan 7: tautan profil
+ *   LOCATION_RE, SHORT_IDENTITY_RE                                                    aturan 3 dan 4: kota dan kolom pendek
+ *   MOTIVATION_RE, isJobSpecificMotivation()                                          aturan 5: motivasi khusus lowongan
+ *   NAME_WORD, NAME_AFTER_CUE, EMPLOYER_CUES, POSSESSIVE_NAME, NOT_A_NAME, nameTokens(), employerMentions(), otherJobMention()   aturan 6: menyebut perusahaan lain
+ *   savedAnswerFits(), profileLinkAnswerFits()                                        pintu masuk utama
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ *   T: Mengapa jawaban tersimpan tidak punya id lowongan, dan apa dampaknya?
+ *   J: Tabel user_form_answers hanya menyimpan kunci, label, dan isi. Karena itu surat minat yang ditulis untuk satu perusahaan bisa terpakai ulang di perusahaan lain. Aturan 5 dan 6 menutup celah ini
+ *      dengan mengenali pertanyaan motivasi dari labelnya dan mendeteksi nama perusahaan atau peran lain di dalam isi jawaban.
+ *   T: Mengapa nilai seperti "N/A" tidak diketik ke kolom?
+ *   J: Portal sering memvalidasi bentuk (misalnya wajib berupa URL), sehingga "N/A" membuat lamaran ditolak. Kolom opsional dibiarkan kosong, kolom wajib diteruskan ke langkah berikutnya (ditanyakan ke pengguna).
+ *   T: Mengapa alamat profil buatan model ditolak kecuali ada di profil pengguna?
+ *   J: Model tidak tahu alamat Facebook atau Instagram pengguna. Yang ia ketik pasti karangan, dan klaim tanpa dasar tidak boleh masuk lamaran. Satu-satunya yang sah adalah alamat yang persis ada di profil atau jawaban tersimpan (profileLinkAnswerFits).
+ *   T: Apa arti "gagal ke aman" pada fungsi-fungsi ini?
+ *   J: Bila ragu, jawaban ditolak lalu kolom dikosongkan atau ditanyakan ke pengguna. Mengosongkan lebih aman daripada mengirim jawaban yang salah tempat.
+ */
+// extension-field-guards.ts: isUrlValue (apakah nilai seluruhnya satu URL) dan isUrlishControl (apakah kolom menanyakan URL), dipakai untuk mengenali kolom tautan dan alamat web.
 import { isUrlValue, isUrlishControl } from './extension-field-guards.js'
 
 /**
@@ -25,7 +69,9 @@ export interface FitControl {
   inputType?: string
   inputMode?: string
   required?: boolean
+  // Daftar pilihan untuk dropdown atau radio. Kosong atau tidak ada = kolom teks bebas. `readonly string[]` = array yang tidak boleh diubah isinya.
   options?: readonly string[]
+  // Batas panjang karakter dari atribut maxlength kolom. Kolom dengan maxLength 100 atau kurang dianggap kolom pendek (aturan 4).
   maxLength?: number
   searchable?: boolean
   role?: string
@@ -35,6 +81,7 @@ export interface FitControl {
   errorText?: string
 }
 
+// Union type (satu dari beberapa nilai teks tetap): alasan jawaban tersimpan ditolak. Tiap alasan dijelaskan pada komentar di atas anggotanya.
 export type SavedAnswerRejection =
   /** "N/A", "-", "none", kosong: bukan jawaban, tidak pernah diketik. */
   | 'null_like'
@@ -51,6 +98,8 @@ export type SavedAnswerRejection =
   /** Alamat yang diketik model tidak berasal dari profil atau jawaban tersimpan pengguna: karangan, tidak boleh dipakai. */
   | 'unverified_link'
 
+// Hasil pemeriksaan berupa discriminated union: { ok: true } (layak) atau { ok: false, reason, detail, leaveEmpty } (tidak layak). Pemanggil cukup memeriksa `ok` lebih dulu,
+// TypeScript lalu tahu properti reason/detail/leaveEmpty ada pada cabang gagal. leaveEmpty = true berarti kolom opsional sebaiknya dibiarkan kosong, bukan ditanyakan.
 export type SavedAnswerFit = { ok: true } | { ok: false; reason: SavedAnswerRejection; detail: string; leaveEmpty: boolean }
 
 /**
@@ -64,25 +113,48 @@ export interface FitContext {
   ownOrgs?: readonly string[]
 }
 
+/**
+ * Pembuat hasil penolakan agar semua aturan memakai bentuk yang sama.
+ * Parameter: reason (alasan), detail (keterangan singkat untuk log), leaveEmpty (bawaan false). Nilai kembali: { ok: false, reason, detail, leaveEmpty }.
+ */
 const reject = (reason: SavedAnswerRejection, detail: string, leaveEmpty = false): SavedAnswerFit => ({ ok: false, reason, detail, leaveEmpty })
 
+/**
+ * Menyeragamkan teks untuk dicocokkan dengan regex: hilangkan aksen, huruf kecil, ganti tanda baca dengan spasi.
+ * Parameter: text (nilai apa pun; null/undefined menjadi string kosong). Nilai kembali: teks hanya berisi a-z, 0-9, "@", dan spasi tunggal, tanpa spasi di ujung.
+ * Contoh: "Café, Ünit-2" menjadi "cafe unit 2".
+ */
 const normalize = (text: unknown): string =>
   String(text ?? '')
+    // Langkah rantai: (1) normalize('NFKD') memecah huruf beraksen jadi huruf dasar + tanda aksen terpisah ("é" menjadi "e" dan aksen); (2) regex pertama membuang tanda aksen itu
+    // (rentang karakter gabung Unicode U+0300 sampai U+036F); (3) huruf kecil; (4) regex /[^a-z0-9@]+/g mengganti setiap deretan karakter selain huruf, angka, dan "@" dengan satu spasi; (5) trim.
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9@]+/g, ' ')
     .trim()
 
+/**
+ * Jumlah kata: pecah di spasi (regex /\s+/ = satu atau lebih spasi, tab, baris baru), buang potongan kosong (filter(Boolean)), hitung.
+ */
 const wordCount = (text: string): number => text.trim().split(/\s+/).filter(Boolean).length
 
+// NULL_LIKE_RE: seluruh teks harus salah satu dari kata berikut (anchor ^ dan $, grup non-capturing (?: ... ) dengan alternatif dipisah "|"): "n/a" dalam berbagai tulisan
+// (n[ ./]{0,3}a = huruf n, nol sampai tiga spasi/titik/garis miring, lalu a: "n/a", "n.a", "n a"), nil, nihil, null, undefined, none, not applicable, not available, empty, blank,
+// dan padanan Indonesia (tidak ada, tdk ada, tidak berlaku, belum ada, kosong).
 /** Nilai yang bukan jawaban. Tanda baca dan huruf besar diabaikan: "N/A.", "n.a", "None", "—", "Tidak ada". */
 const NULL_LIKE_RE = /^(?:n[ ./]{0,3}a|nil|nihil|null|undefined|none|not applicable|not available|empty|blank|tidak ada|tdk ada|tidak berlaku|belum ada|kosong)$/
 
+/**
+ * Apakah jawaban sebenarnya bukan jawaban ("N/A", "-", "none", "tidak ada", kosong).
+ * Parameter: answer (nilai apa pun). Nilai kembali: true bila kosong, hanya tanda baca, atau cocok NULL_LIKE_RE setelah dibersihkan.
+ */
 export function isNullLikeAnswer(answer: unknown): boolean {
   const raw = String(answer ?? '').trim()
   // Kosong, atau hanya tanda baca dan garis: "-", "--", "—", "...", "/".
   if (!raw || !/[\p{L}\p{N}]/u.test(raw)) return true
+  // Pembersihan sebelum dicocokkan: huruf kecil; regex pertama membuang tanda kutip, kurung buka, atau spasi di AWAL dan tanda kutip, kurung tutup, titik, atau tanda seru di AKHIR
+  // (/^[...]+|[...]+$/g, dua alternatif dengan flag g agar keduanya berlaku); regex kedua memadatkan spasi berderet menjadi satu. Contoh: "(N/A)." menjadi "n/a".
   const n = raw
     .toLowerCase()
     .replace(/^[\s"'`([{]+|[\s"'`)\]}.!]+$/g, '')
@@ -95,12 +167,16 @@ export function sentenceCount(text: string): number {
   const t = String(text ?? '').trim()
   if (!t) return 0
   let count = 1
+  // Regex batas kalimat dengan tiga bagian: ([^\s.!?]+) = kata sebelum tanda akhir (grup 1); [.!?]+ = tanda akhir kalimat; (\s+)(?=[\p{L}\p{N}"'(]) = spasi lalu "lookahead" (cek ke depan tanpa
+  // menghabiskan karakter) bahwa kata berikutnya diawali huruf, angka, kutip, atau kurung buka. Flag g = cari semua, u = dukung Unicode (\p{L} = huruf dari bahasa apa pun).
   const boundary = /([^\s.!?]+)[.!?]+(\s+)(?=[\p{L}\p{N}"'(])/gu
   for (const m of t.matchAll(boundary)) {
     const token = m[1]
+    // Kata pendek (kurang dari 3 huruf, mis. "St", "Dr", "Jl") atau yang sudah mengandung titik ("e.g") dianggap singkatan, bukan akhir kalimat.
     if (token.length < 3 || token.includes('.')) continue
     count++
   }
+  // Baris baru juga dihitung sebagai pemisah kalimat: regex /\s*\n\s*(?=\S)/g = baris baru (dengan spasi di sekitarnya) yang diikuti karakter bukan spasi. `?? []` menangani hasil match null (tidak ada kecocokan).
   count += (t.match(/\s*\n\s*(?=\S)/g) ?? []).length
   return count
 }
@@ -108,17 +184,27 @@ export function sentenceCount(text: string): number {
 // ---------------------------------------------------------------------------------------------------------------------
 // Aturan 2: tautan profil
 
+// SOCIAL_RE: nama jejaring atau situs profil di label ("stack ?overflow" = "stackoverflow" atau "stack overflow"). \b = batas kata, agar "xfacebook" tidak ikut.
 const SOCIAL_RE = /\b(?:facebook|instagram|tiktok|youtube|twitter|fka twitter|telegram|discord|medium|behance|dribbble|kaggle|stack ?overflow|gitlab|bitbucket)\b/
+// TWITTER_RE: Twitter atau X. Karena "x" satu huruf terlalu ambigu, hanya diterima bila label hanya "x" (^x$) atau diikuti kata pendukung (profile, handle, account, url, link, username).
 const TWITTER_RE = /\btwitter\b|^x$|^x (?:profile|handle|account|url|link|username)\b/
+// QUESTION_START_RE: label diawali kata tanya Inggris atau Indonesia. Label berupa pertanyaan ("Do you have a LinkedIn profile?") bukan kolom tautan.
 const QUESTION_START_RE = /^(?:do|did|does|have|has|are|is|will|would|can|could|should|which|what|when|where|how|why|apakah|pernah|pernahkah|dimana|di mana|kapan|mengapa)\b/
+// GENERIC_LABEL_RE: label yang terlalu umum untuk menentukan jenis kolom (mis. "Profile", "Handle", "Other"); isi teks bantuan yang akan menentukan.
 const GENERIC_LABEL_RE = /^(?:profile|profil|account|akun|username|user name|handle|other|lainnya|custom|additional|extra|input|field|text)$/
 
+/**
+ * Label kolom yang sudah dinormalisasi. Memakai label; bila kosong, placeholder, lalu name, lalu elementId (`||` = ambil yang pertama tidak kosong).
+ */
 function ownLabel(c: FitControl): string {
   return normalize(c.label || c.placeholder || c.name || c.elementId || '')
 }
 
 /** Kolom teks satu baris yang meminta tautan atau alamat profil. Pertanyaan ("Do you have a LinkedIn profile?") bukan kolom tautan. */
 export function isProfileLinkControl(c: FitControl): boolean {
+  // Langkah isProfileLinkControl: (1) hanya kolom teks; (2) type=url pasti kolom tautan; (3) label berupa pertanyaan (ada "?", diawali kata tanya, atau lebih dari 8 kata) -> bukan kolom tautan;
+  // (4) label menyebut jejaring sosial atau Twitter/X -> kolom tautan; (5) isUrlishControl dari extension-field-guards (kata kunci url/link di label, name, id) -> kolom tautan;
+  // (6) label kosong atau terlalu umum -> lihat teks bantuan untuk kata url, link, tautan, atau profile; (7) selain itu bukan.
   if (c.kind !== 'text') return false
   if (String(c.inputType ?? '').toLowerCase() === 'url') return true
   const own = ownLabel(c)
@@ -144,10 +230,15 @@ export function isProfileLinkControl(c: FitControl): boolean {
   return false
 }
 
+/**
+ * Apakah kolom ini kolom Twitter/X (dari label atau atribut name). Hanya kolom ini yang menerima nama pengguna polos ("@budi") sebagai pengganti URL.
+ */
 const isTwitterControl = (c: FitControl): boolean => TWITTER_RE.test(ownLabel(c)) || /^x fka/.test(ownLabel(c)) || /\btwitter\b/.test(normalize(c.name ?? ''))
 
 /** Satu alamat web: berskema http(s), atau tanpa skema tetapi berbentuk domain ("hans-porto-web.vercel.app", "www.x.com/budi"). */
 export function looksLikeWebUrl(value: string): boolean {
+  // Langkah looksLikeWebUrl: (1) kosong atau mengandung spasi -> bukan URL; (2) berskema http(s): harus bisa di-parse `new URL` dan hostname-nya berakhir titik + minimal 2 huruf (TLD);
+  // (3) tanpa skema: dianggap URL bila lolos isUrlValue atau berbentuk domain (regex: label-label domain berakhir titik, TLD 2+ huruf, port opsional, path/query/fragment opsional).
   const v = value.trim()
   if (!v || /\s/.test(v)) return false
   if (/^https?:\/\//i.test(v)) {
@@ -158,9 +249,11 @@ export function looksLikeWebUrl(value: string): boolean {
       return false
     }
   }
+  // Regex domain tanpa skema: ^(?:[a-z0-9-]+\.)+ = satu atau lebih label domain berakhir titik; [a-z]{2,} = TLD; (?::\d+)? = port opsional; (?:[/?#]\S*)? = path, query, atau fragment opsional; flag i = abaikan huruf besar-kecil.
   return isUrlValue(v) || /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(v)
 }
 
+// Regex nama pengguna: ^@?[A-Za-z0-9_]{1,15}$ = tanda @ opsional diikuti 1 sampai 15 huruf, angka, atau garis bawah (batas panjang nama pengguna X).
 /** Nama pengguna X atau Twitter tanpa tautan: "HGunawan07" atau "@HGunawan07" (1 sampai 15 huruf, angka, garis bawah). */
 const isBareHandle = (value: string): boolean => /^@?[A-Za-z0-9_]{1,15}$/.test(value.trim())
 
@@ -168,6 +261,7 @@ const isBareHandle = (value: string): boolean => /^@?[A-Za-z0-9_]{1,15}$/.test(v
 // Situs profil yang dikenal: label kolom menyebut situsnya dan alamat yang diketik harus milik situs itu. SmartRecruiters menolak
 // "Please enter a valid Facebook profile URL." untuk alamat LinkedIn di kolom Facebook.
 const PROFILE_SITES: ReadonlyArray<{ label: RegExp; host: RegExp }> = [
+  // Pasangan: pola label kolom (mis. kolom menyebut "Facebook") dan pola hostname yang sah untuk situs itu. (?:^|\.) = awal teks atau titik, supaya "m.facebook.com" cocok tetapi "notfacebook.com" tidak.
   { label: /\bfacebook\b/, host: /(?:^|\.)(?:facebook\.com|fb\.com|fb\.me)$/ },
   { label: /\binstagram\b/, host: /(?:^|\.)instagram\.com$/ },
   { label: /\btiktok\b/, host: /(?:^|\.)tiktok\.com$/ },
@@ -182,7 +276,11 @@ const PROFILE_SITES: ReadonlyArray<{ label: RegExp; host: RegExp }> = [
   { label: /\bkaggle\b/, host: /(?:^|\.)kaggle\.com$/ },
 ]
 
+/**
+ * Mengambil hostname dari alamat (alamat tanpa skema diberi https:// dulu). Nilai kembali: hostname huruf kecil, atau null bila kosong, mengandung spasi, atau tidak bisa di-parse.
+ */
 function hostOf(value: string): string | null {
+  // Spasi berarti bukan satu alamat. Alamat tanpa skema diberi "https://" supaya `new URL` bisa mem-parse-nya.
   const v = value.trim()
   if (!v || /\s/.test(v)) return null
   try {
@@ -195,6 +293,8 @@ function hostOf(value: string): string | null {
 /** true bila label kolom menyebut satu atau lebih situs profil dan alamat `value` milik situs lain yang dikenal. Label tanpa situs ("Website") tidak pernah bentrok. */
 export function isWrongProfileSite(c: FitControl, value: string): boolean {
   const own = ownLabel(c)
+  // Logika isWrongProfileSite: ambil situs-situs yang disebut label; label tanpa situs (mis. "Website") -> false. Cari situs pemilik hostname alamat. Salah tempat bila hostname itu milik situs
+  // yang dikenal tetapi BUKAN salah satu situs yang disebut label (alamat LinkedIn di kolom Facebook). Hostname yang tidak dikenal tidak dianggap salah tempat.
   const named = PROFILE_SITES.filter((s) => s.label.test(own))
   if (named.length === 0) return false
   const host = hostOf(value)
@@ -206,6 +306,10 @@ export function isWrongProfileSite(c: FitControl, value: string): boolean {
 /** Jejaring sosial pribadi (bukan LinkedIn, GitHub, atau situs portofolio): tidak ada token profil untuknya, jadi tanpa jawaban tersimpan kolomnya kosong. */
 const PERSONAL_SOCIAL_RE = /\b(?:facebook|instagram|tiktok|youtube|snapchat|pinterest|threads|telegram|discord|whatsapp)\b/
 
+/**
+ * Apakah kolom ini meminta tautan jejaring sosial pribadi (Facebook, Instagram, TikTok, X, dst.) yang tidak punya token profil.
+ * Dipakai extension-planner untuk mengosongkan kolom bila tidak ada jawaban tersimpan. LinkedIn, GitHub, dan portofolio sengaja tidak termasuk (PERSONAL_SOCIAL_RE).
+ */
 export function isSocialNetworkControl(c: FitControl): boolean {
   if (c.kind !== 'text' || !isProfileLinkControl(c)) return false
   const own = ownLabel(c)
@@ -217,6 +321,8 @@ export function canonicalLink(value: string): string {
   return String(value ?? '')
     .trim()
     .toLowerCase()
+    // Rantai membentuk kunci perbandingan: buang skema http(s)://, awalan www., tanda @ di depan, dan garis miring, tanda tanya, atau pagar di akhir (regex /[/?#]+$/).
+    // Contoh: "https://www.Facebook.com/budi/" dan "facebook.com/budi" menjadi "facebook.com/budi".
     .replace(/^https?:\/\//, '')
     .replace(/^www\./, '')
     .replace(/^@/, '')
@@ -226,13 +332,18 @@ export function canonicalLink(value: string): string {
 // ---------------------------------------------------------------------------------------------------------------------
 // Aturan 3 dan 4: kota dan kolom pendek
 
+// LOCATION_RE: kata yang menandai kolom kota atau lokasi (Inggris dan Indonesia).
 const LOCATION_RE = /\b(?:city|kota|kabupaten|location|lokasi|domisili|town)\b/
+// SHORT_IDENTITY_RE: kolom identitas yang isinya pendek: nama (depan, belakang, lengkap, panggilan), telepon, email, kode pos, kota. Terdiri dari beberapa alternatif dipisah "|"; "?" membuat
+// bagian sebelumnya opsional (mis. "first ?name" = "firstname" atau "first name").
 const SHORT_IDENTITY_RE =
   /(?:\b(?:first|last|full|given|family|sur|nick|middle|preferred) ?name\b|^(?:your |applicant )?name$|^nama(?: lengkap| depan| belakang| panggilan)?$|\b(?:phone|telephone|telepon|mobile|whatsapp|handphone|no hp|email|e mail)\b|\b(?:zip|postal|postcode|kode pos)\b|\b(?:city|kota)\b)/
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Aturan 5: motivasi khusus lowongan
 
+// MOTIVATION_RE dibangun dari daftar pola teks yang digabung dengan "|" (atau). String.raw membuat backslash apa adanya (tidak perlu ditulis dua kali). Pola mengenali pertanyaan motivasi atau minat
+// pada satu lowongan, mis. "why do you want to join", "motivation", "cover letter", "let us know about your interest", "mengapa tertarik melamar". `.{0,60}` = sampai 60 karakter apa saja di antara kata kunci.
 const MOTIVATION_RE = new RegExp(
   [
     String.raw`\bwhy\b.{0,60}\b(?:interested|interest|apply|applying|join|joining|want|work|working|choose|chose|excited|us|this (?:role|position|job|company|team|opportunity))\b`,
@@ -261,6 +372,7 @@ const MOTIVATION_RE = new RegExp(
 
 /** Teks yang menandai pertanyaan motivasi atau minat pada satu lowongan. Dipakai juga untuk label jawaban tersimpan. */
 export function isJobSpecificMotivation(text: unknown): boolean {
+  // Teks dinormalisasi dulu (huruf kecil, tanda baca jadi spasi) lalu dicocokkan. Dipakai untuk label kolom, label jawaban tersimpan, dan judul bagian formulir.
   return MOTIVATION_RE.test(normalize(text))
 }
 
@@ -274,9 +386,12 @@ export function isJobSpecificMotivation(text: unknown): boolean {
 // Indonesia"), jawaban itu ditulis untuk lowongan lain dan tidak dipakai ulang. Hanya pola yang jelas menunjuk majikan atau peran
 // yang dipakai (sapaan, milik-perusahaan, "join", "apply to", "work at"); nama teknologi atau proyek pengguna tidak ikut.
 const NAME_WORD = String.raw`[A-Z][\p{L}\p{N}&.'’-]*`
+// NAME_WORD (di atas): satu kata nama, diawali huruf besar lalu huruf/angka Unicode atau karakter &, titik, apostrof, tanda hubung. NAME_AFTER_CUE: nama majikan = 1 sampai 4 kata nama berurutan
+// (opsional didahului "the"), dicocokkan tepat di awal potongan teks (^). Flag u = dukung Unicode.
 const NAME_AFTER_CUE = new RegExp(String.raw`^(?:the\s+)?(${NAME_WORD}(?:\s+${NAME_WORD}){0,3})`, 'u')
 /** Pola pembuka (huruf besar atau kecil) yang diikuti nama perusahaan atau peran. */
 const EMPLOYER_CUES: readonly RegExp[] = [
+  // Setiap pola menangkap bagian PEMBUKA saja (sapaan, "join", "apply to", "work at", "melamar di", dst.); nama majikan dibaca dari teks sesudahnya oleh employerMentions. Flag g = semua kemunculan, i = abaikan huruf besar-kecil.
   /\b(?:dear|hi|hello)\s+/gi,
   /\bjoin(?:ing)?\s+/gi,
   /\bapply(?:ing)?\s+(?:to|for|at|with)\s+/gi,
@@ -285,17 +400,22 @@ const EMPLOYER_CUES: readonly RegExp[] = [
   /\b(?:career|careers|role|position|internship|opportunity|job|vacancy)\s+(?:at|with)\s+/gi,
   /\b(?:melamar|bergabung|bekerja|tertarik)\s+(?:di|pada|dengan|ke)\s+/gi,
 ]
+// POSSESSIVE_NAME: nama + 's + kata milik-perusahaan, mis. "Decathlon's mission" (mission, vision, values, culture, team, products, platform, dst.). Grup 1 = nama. Flag g (semua) dan u (Unicode).
 const POSSESSIVE_NAME = new RegExp(
   String.raw`(${NAME_WORD}(?:\s+${NAME_WORD}){0,2})['’]s\s+(?:mission|vision|values|culture|team|teams|products?|platform|commitment|journey|impact|story)\b`,
   'gu'
 )
 /** Kata yang bukan nama perusahaan: sapaan umum, nama peran generik, dan kata hukum. */
 const NOT_A_NAME = new Set([
+  // Daftar kata hukum dan kata umum yang sering muncul di sapaan tetapi bukan nama perusahaan ("Dear Hiring Team"), atau akhiran badan usaha (pt, tbk, inc, ltd). Set dipakai agar pencarian kata cepat (has).
   'hiring', 'recruiting', 'recruitment', 'recruiter', 'talent', 'hr', 'human', 'resources', 'manager', 'team', 'committee', 'company',
   'organization', 'organisation', 'sir', 'madam', 'there', 'all', 'everyone', 'i', 'we', 'my', 'this', 'your', 'our', 'the', 'a', 'an',
   'pt', 'cv', 'tbk', 'inc', 'llc', 'ltd', 'corp', 'co', 'group', 'indonesia', 'id', 'and', 'of', 'in', 'at', 'for', 'to',
 ])
 
+/**
+ * Memecah nama menjadi kata-kata kunci: normalisasi, pecah di spasi, buang kata satu huruf dan kata di NOT_A_NAME. Dipakai untuk membandingkan "Decathlon Indonesia" dengan "decathlon".
+ */
 const nameTokens = (text: unknown): string[] =>
   normalize(text)
     .split(' ')
@@ -303,12 +423,17 @@ const nameTokens = (text: unknown): string[] =>
 
 /** Nama perusahaan atau peran yang disebut `text` lewat pola yang jelas (huruf besar kecil dibedakan hanya untuk namanya). */
 export function employerMentions(text: unknown): string[] {
+  // Langkah employerMentions: (1) untuk tiap pola pembuka, cari semua kemunculannya di teks dan baca nama sesudahnya; (2) cari pola milik-perusahaan ("X's mission"); (3) buang nama yang seluruh katanya
+  // termasuk kata umum (nameTokens kosong). Nilai kembali: daftar nama majikan yang disebut, mungkin kosong.
   const raw = String(text ?? '')
   const found: string[] = []
   for (const cue of EMPLOYER_CUES) {
+    // Regex berflag g menyimpan posisi (lastIndex) antar-pemakaian; direset ke 0 supaya hasil tidak bergantung pemanggilan sebelumnya (fungsi murni).
     cue.lastIndex = 0
     for (const m of raw.matchAll(cue)) {
+      // Ambil sampai 120 karakter sesudah pembuka, lalu baca nama majikan di awalnya. `m.index ?? 0` = posisi kecocokan (undefined dianggap 0).
       const rest = raw.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 120)
+      // exec memberi array hasil atau null; `?.[1]` = ambil grup 1 bila ada. Tanda baca di ujung nama dibuang (regex /[.'’&-]+$/).
       const name = NAME_AFTER_CUE.exec(rest)?.[1]
       if (name) found.push(name.replace(/[.'’&-]+$/, ''))
     }
@@ -322,7 +447,10 @@ export function employerMentions(text: unknown): string[] {
 function otherJobMention(texts: readonly string[], ctx: FitContext): string | null {
   const company = String(ctx.job?.company ?? '').trim()
   if (!company) return null
+  // Kumpulan kata milik lowongan ini: nama perusahaan, judul posisi, dan organisasi milik pengguna sendiri (tempat kerja, kampus). Spread `...` menggabung tiga array menjadi satu Set.
   const mine = new Set([...nameTokens(company), ...nameTokens(ctx.job?.title ?? ''), ...(ctx.ownOrgs ?? []).flatMap((o) => nameTokens(o))])
+  // Untuk tiap teks (label tersimpan dan isi jawaban), tiap nama majikan yang disebut diperiksa: bila TIDAK ada satu pun katanya yang termasuk kumpulan milik lowongan ini, nama itu dianggap perusahaan atau peran lain
+  // dan dikembalikan sebagai bukti penolakan. `some` = true bila minimal satu elemen memenuhi syarat.
   for (const text of texts) {
     for (const mention of employerMentions(text)) {
       const tokens = nameTokens(mention)
@@ -350,11 +478,14 @@ export function savedAnswerFits(control: FitControl, answer: string, ctx: FitCon
   const value = String(answer ?? '').trim()
   const kind = control.kind
   const hasOptions = (control.options?.length ?? 0) > 0
+  // Jenis kolom: freeText = kolom teks, textarea, atau select tanpa pilihan (diketik bebas). Kolom dengan daftar pilihan dicocokkan lewat option-match di tempat lain, jadi aturan teks tidak berlaku.
   const freeText = kind === 'text' || kind === 'textarea' || (kind === 'select' && !hasOptions)
   const required = control.required === true
 
+  // Aturan 1: nilai kosong atau "N/A" tidak pernah diketik. Detail dipotong 20 karakter agar log tetap pendek. leaveEmpty = !required: kolom opsional dibiarkan kosong, kolom wajib lanjut ke langkah lain.
   if (freeText && isNullLikeAnswer(value)) return reject('null_like', `"${value.slice(0, 20)}" bukan jawaban`, !required)
 
+  // Aturan 5 dan 6 hanya untuk teks bebas. Aturan 5: label atau placeholder (atau judul bagian untuk textarea) menandai pertanyaan motivasi -> ditolak karena jawaban tersimpan tidak punya id lowongan.
   if (kind === 'text' || kind === 'textarea') {
     const motivationText = [control.label, control.placeholder].join(' ')
     const inMotivationSection = kind === 'textarea' && isJobSpecificMotivation([control.sectionHeading, control.groupHeading].filter(Boolean).join(' '))
@@ -364,11 +495,13 @@ export function savedAnswerFits(control: FitControl, answer: string, ctx: FitCon
     // STATUS UAT-030: DIPERBAIKI 2026-12-04 | unit+integrasi LOLOS (tests/saved-answer-fit-job-aware-uat030.test.ts) | E2E BELUM
     // Teks bebas yang ditulis untuk perusahaan atau peran lain ("Dear Grab hiring team", "Decathlon's mission"): bukan untuk lowongan ini.
     if (!isProfileLinkControl(control)) {
+      // Aturan 6: label tersimpan dan isi jawaban diperiksa; bila menyebut perusahaan atau peran selain lowongan ini, jawaban ditolak. Kolom tautan profil dikecualikan karena isinya URL, bukan teks bebas.
       const other = otherJobMention([ctx.savedLabel ?? '', value], ctx)
       if (other) return reject('job_specific', `jawaban tersimpan menyebut perusahaan atau peran lain: ${other.slice(0, 40)}`)
     }
   }
 
+  // Aturan 2: kolom tautan profil hanya menerima URL web (atau nama pengguna polos untuk X/Twitter). Selain itu ditolak (not_a_url); kolom opsional dikosongkan.
   if (kind === 'text' && isProfileLinkControl(control)) {
     const ok = looksLikeWebUrl(value) || (isTwitterControl(control) && isBareHandle(value))
     if (!ok) return reject('not_a_url', 'kolom tautan profil, nilainya bukan URL', !required)
@@ -376,6 +509,7 @@ export function savedAnswerFits(control: FitControl, answer: string, ctx: FitCon
     if (isWrongProfileSite(control, value)) return reject('wrong_site', 'kolom tautan satu situs, nilainya alamat situs lain', !required)
   }
 
+  // Aturan 3: kolom kota atau lokasi (label pendek, bukan pertanyaan, bukan textarea) harus berupa tempat: paling banyak 6 kata, 60 huruf, satu kalimat, tanpa baris baru. Kalau tidak -> not_a_place.
   const own = ownLabel(control)
   if (freeText && kind !== 'textarea' && LOCATION_RE.test(own) && wordCount(own) <= 6 && !QUESTION_START_RE.test(own)) {
     const words = wordCount(value)
@@ -384,16 +518,19 @@ export function savedAnswerFits(control: FitControl, answer: string, ctx: FitCon
     }
   }
 
+  // Aturan 4: kolom pendek = kolom identitas (nama, telepon, email, kode pos, kota, atau inputType tel/email) dengan label pendek yang bukan pertanyaan.
   const shortIdentity =
     (kind === 'text' || (kind === 'select' && !hasOptions)) &&
     (SHORT_IDENTITY_RE.test(own) || control.inputType === 'tel' || control.inputType === 'email') &&
     wordCount(own) <= 6 &&
     !QUESTION_START_RE.test(own)
+  // Kolom pendek juga bila maxLength-nya 100 atau kurang. Isi yang lebih dari 100 huruf atau lebih dari satu kalimat tidak muat -> too_long_for_short_field.
   const shortField = (kind === 'text' || kind === 'textarea') && control.maxLength !== undefined && control.maxLength <= 100
   if ((shortIdentity || shortField) && (value.length > 100 || sentenceCount(value) > 1)) {
     return reject('too_long_for_short_field', `kolom pendek, nilainya ${value.length} huruf dan ${sentenceCount(value)} kalimat`)
   }
 
+  // Lolos semua aturan: jawaban dipakai persis seperti sebelumnya.
   return { ok: true }
 }
 
@@ -405,6 +542,9 @@ export function savedAnswerFits(control: FitControl, answer: string, ctx: FitCon
  * kolom situs yang sama. Kolom opsional yang ditolak dibiarkan kosong (`leaveEmpty`); kolom wajib menjadi pertanyaan.
  */
 export function profileLinkAnswerFits(control: FitControl, answer: string, knownLinks: Iterable<string>): SavedAnswerFit {
+  // Langkah profileLinkAnswerFits: (1) bukan kolom tautan profil -> layak (bukan urusan fungsi ini); (2) nilai kosong atau "N/A" -> ditolak; (3) bukan URL (atau nama pengguna X) -> ditolak;
+  // (4) alamat situs lain di kolom ini -> ditolak; (5) bandingkan bentuk baku alamat dengan setiap alamat yang diketahui (profil dan jawaban tersimpan); tidak ada yang sama -> ditolak (unverified_link).
+  // Model tidak punya alamat sosial pengguna, jadi alamat yang tidak ada di sumber tepercaya dianggap karangan.
   const value = String(answer ?? '').trim()
   const required = control.required === true
   if (control.kind !== 'text' || !isProfileLinkControl(control)) return { ok: true }
@@ -413,6 +553,7 @@ export function profileLinkAnswerFits(control: FitControl, answer: string, known
   if (!urlOk) return reject('not_a_url', 'kolom tautan profil, nilainya bukan URL', !required)
   if (isWrongProfileSite(control, value)) return reject('wrong_site', 'kolom tautan satu situs, nilainya alamat situs lain', !required)
   const wanted = canonicalLink(value)
+  // `knownLinks` bertipe Iterable (bisa array atau Set); for...of menelusurinya. Perbandingan memakai canonicalLink supaya skema, www, dan garis miring akhir tidak mempengaruhi.
   for (const known of knownLinks) if (canonicalLink(known) === wanted) return { ok: true }
   return reject('unverified_link', 'alamat tidak ada di profil atau jawaban tersimpan', !required)
 }

@@ -1,3 +1,46 @@
+/*
+ * =====================================================================================================
+ * services/queue-guard.ts  |  PENJAGA ISI ANTREAN (automation_queue) DARI KLIEN
+ * =====================================================================================================
+ *
+ * PERAN FILE
+ *   Siapa pun yang memanggil API antrean mengendalikan isi payload-nya, jadi isian `approved: true` dari klien TIDAK BOLEH dipercaya
+ *   sebagai persetujuan. File ini memastikan tugas yang bisa mengirim lamaran (job_type 'apply' dengan persetujuan, atau 'email_apply')
+ *   hanya mendapat `approved: true` dari SERVER, dan hanya sesudah membaca baris `approval_requests` milik pengguna yang statusnya
+ *   'approved' dan belum kedaluwarsa. File ini juga memvalidasi alamat email tujuan (cegah header injection) dan mendefinisikan kelas-kelas
+ *   galat bisnis beserta kode HTTP-nya. Ini inti human-in-the-loop: lamaran tidak pernah masuk antrean tanpa persetujuan sah.
+ *
+ * POSISI DI ALUR APPLIFY
+ *   Dipanggil oleh services/queue.service.ts (guardQueuePayload dan requireApprovedRow di setiap addXxxJob) dan banyak service lain
+ *   (rerun-guard, extension-queue, extension-runner, dst.). Rute yang memakainya: api/routes/queue.ts (POST /api/queue/apply) dan
+ *   api/routes/automation.ts (POST /api/automation/queue) lewat clientErrorReply; api/routes/approval.ts (POST /api/approvals/:id/approve
+ *   dan lainnya) lewat ApprovalChannelConflictError dan PlatformLimitReachedError; api/routes/notifications.ts memakai tipe GuardDb.
+ *   Worker mengulang pemeriksaan sendiri sebelum mengirim (worker/src/lib/approval.ts); guard ini menjaga agar payload palsu tidak
+ *   masuk antrean sejak awal. Tes: tests/queue-guard.test.ts, tests/queue-user-job.test.ts.
+ *
+ * ANALOGI LARAVEL
+ *   Mirip FormRequest + Policy untuk aksi "dispatch job": rules() memvalidasi payload, authorize() memeriksa persetujuan. Kelas galatnya
+ *   mirip exception khusus dengan render() yang menetapkan status HTTP.
+ *
+ * DAFTAR ISI
+ *   GuardDb                          tipe klien database minimal
+ *   ApprovalRequiredError (403), ApprovalChannelConflictError (409), MissingCvUnconfirmedError (409),
+ *   JobNotAccessibleError (404), PlatformLimitReachedError (429), InvalidPayloadError (400)   galat bisnis
+ *   clientErrorReply()               galat bisnis -> balasan HTTP (atau null)
+ *   ApprovedRow, requireApprovedRow()  membaca dan memeriksa persetujuan
+ *   syncApprovedRowResume()          menyelaraskan CV pada persetujuan dengan CV profil terkini
+ *   guardQueuePayload()              fungsi utama
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ *   T: Bagaimana mencegah klien memalsukan persetujuan?
+ *   J: `approved` dari klien selalu dibuang (`delete payload.approved`). Server membaca baris approval_requests milik pengguna
+ *      (filter user_id dari token), memeriksa status dan kedaluwarsa, lalu sendiri yang mengisi `approved = true`.
+ *   T: Mengapa email_apply wajib punya persetujuan, sedangkan apply boleh tanpa?
+ *   J: apply tanpa persetujuan hanya mengisi formulir (worker tidak pernah mengirimnya). email_apply mengirim email sungguhan,
+ *      jadi persetujuan wajib (needsApproval).
+ *   T: Apa gunanya JobNotAccessibleError?
+ *   J: Worker membaca tabel jobs lewat service role (melewati RLS); tanpa pemeriksaan, job_id lowongan privat milik orang lain bisa diteruskan. 404 dipakai agar keberadaan baris tidak bocor.
+ */
 /**
  * Guard for rows that clients put into automation_queue.
  *
@@ -8,15 +51,28 @@
  * (worker/src/lib/approval.ts); this guard keeps forged payloads out of the queue in the first place.
  * The same guard checks the shape of the recipient address of an email_apply job (header injection).
  */
+// isValidApplyEmail(teks) = true hanya bila tepat SATU alamat email polos (tanpa CR/LF, kontrol, daftar, nama tampilan, maks 254 karakter).
 import { isValidApplyEmail } from './email-address.js'
+// currentResumeUrlForApproval = mencari URL CV profil terkini untuk persetujuan (CV bisa berganti sesudah draf dibuat).
 import { currentResumeUrlForApproval } from './resume-file.service.js'
+// Penjaga lowongan privat (private-job-access.ts): selectJobWithVisibility mengambil baris jobs beserta kolom visibilitas; isJobAccessibleToUser memeriksa pemilik.
 import { isJobAccessibleToUser, selectJobWithVisibility } from './private-job-access.js'
 
+// Antarmuka klien database yang diminta guard: cukup method `from(tabel)` yang mengembalikan query builder. Dengan antarmuka sekecil ini, tes dapat memberi
+// tiruan (fake) tanpa Supabase asli (analog Laravel: mengganti Eloquent dengan repository tiruan).
 /** Minimal shape of the Supabase client used here (a fake is passed in tests). */
 export interface GuardDb {
   from(table: string): any
 }
 
+// ---- Kelas galat bisnis. Pola yang sama dipakai semuanya: `extends Error` + properti `readonly statusCode` / `readonly code` (field kelas TypeScript
+// yang tidak bisa diubah) + `this.name` agar log menampilkan nama kelas. clientErrorReply() memetakan instance-nya menjadi balasan HTTP:
+//   ApprovalRequiredError 403 approval_required        persetujuan palsu, tidak ada, belum 'approved', atau kedaluwarsa
+//   ApprovalChannelConflictError 409 channel_conflict  persetujuan sudah aktif di antrean lain atau di kanal berbeda
+//   MissingCvUnconfirmedError 409 missing_cv_unconfirmed  email_apply tanpa CV dan belum dikonfirmasi pengguna
+//   JobNotAccessibleError 404 job_not_found            lowongan privat milik orang lain
+//   PlatformLimitReachedError 429 platform_limit_reached  batas lamaran per jam per platform tercapai
+//   InvalidPayloadError 400 invalid_payload            payload tidak diterima antrean (kode bisa diganti lewat argumen)
 export class ApprovalRequiredError extends Error {
   readonly statusCode = 403
   readonly code = 'approval_required'
@@ -90,6 +146,8 @@ export class InvalidPayloadError extends Error {
  */
 export function clientErrorReply(error: unknown): { statusCode: number; body: { error: string; code: string } } | null {
   if (
+    // `instanceof` memeriksa apakah galat berasal dari salah satu kelas di atas. Bila ya, bentuk balasan: statusCode dari kelasnya dan body { error: pesan, code }.
+    // Galat selain itu (mis. galat database) tidak dikenali -> null, dan pemanggil menjawab 500 (jangan membocorkan pesan internal ke klien).
     error instanceof ApprovalRequiredError ||
     error instanceof ApprovalChannelConflictError ||
     error instanceof MissingCvUnconfirmedError ||
@@ -102,6 +160,7 @@ export function clientErrorReply(error: unknown): { statusCode: number; body: { 
   return null
 }
 
+// Bagian baris approval_requests yang dibutuhkan guard: id, user_id, job_id, application_id, status, expires_at, apply_channel (kanal: worker/extension), resume_url (CV).
 export interface ApprovedRow {
   id: string
   user_id: string
@@ -120,6 +179,15 @@ export async function requireApprovedRow(
   approvalId: unknown,
   now: Date = new Date()
 ): Promise<ApprovedRow> {
+  // Langkah kerja requireApprovedRow:
+  //   1. approvalId harus string tidak kosong, kalau tidak ApprovalRequiredError.
+  //   2. Query (padanan SQL): SELECT id, user_id, job_id, application_id, status, expires_at, apply_channel, resume_url FROM approval_requests
+  //      WHERE id = :approvalId AND user_id = :userId LIMIT 1. Filter user_id memastikan pengguna hanya bisa memakai persetujuan miliknya.
+  //   3. Bila kolom baru belum ada di database lama (kode galat 42703 = undefined_column, PGRST204, atau pesan menyebut kolom itu), query diulang
+  //      dengan kolom lebih sedikit (dua tingkat cadangan: tanpa apply_channel, lalu tanpa resume_url).
+  //   4. Galat lain -> Error biasa (jadi 500). Baris tidak ada -> ApprovalRequiredError('not found'); status bukan 'approved' -> galat; kedaluwarsa
+  //      (expires_at kosong, tidak terbaca, atau <= sekarang) -> galat. Hanya sesudah semua lolos CV diselaraskan dan baris dikembalikan.
+  // Kalau diubah: bila cek `expires <= now` dihapus, persetujuan basi bisa dipakai kembali untuk mengirim lamaran.
   if (typeof approvalId !== 'string' || !approvalId) {
     throw new ApprovalRequiredError('approval_request_id is required')
   }
@@ -167,6 +235,9 @@ export async function requireApprovedRow(
  * Klien database tanpa `storage` (fake tes) dilewati.
  */
 async function syncApprovedRowResume(db: GuardDb, userId: string, row: ApprovedRow): Promise<void> {
+  // `(db as any).storage` = klien Supabase asli punya properti storage (penyimpanan berkas); tiruan di tes tidak punya, jadi dilewati.
+  // Langkah: cari URL CV terkini; tidak berubah -> selesai; berubah -> UPDATE approval_requests SET resume_url = :url WHERE id AND user_id AND status='approved'.
+  // Galat apa pun hanya dicatat (console.warn) dan nilai lama dipakai, supaya urusan CV tidak menggagalkan antrean.
   if (!(db as any).storage) return
   try {
     const next = await currentResumeUrlForApproval(db as any, userId, row.resume_url)
@@ -205,6 +276,14 @@ export async function guardQueuePayload(
   clientPayload: unknown,
   now: Date = new Date()
 ): Promise<Record<string, any>> {
+  // Langkah kerja guardQueuePayload:
+  //   1. Salin payload klien (bila berupa objek biasa, bukan array) dengan spread `{ ...obj }`; selain itu objek kosong. Buang `approved` dari klien.
+  //   2. needsApproval = job_type 'email_apply'; mayCarryApproval = 'apply' atau 'email_apply'. Jenis lain: buang approval_request_id, kembalikan.
+  //   3. 'apply' tanpa approval_request_id (jalur isi-saja, tidak pernah mengirim): bila ada job_id, pastikan lowongan tidak privat milik orang lain
+  //      (JobNotAccessibleError), lalu kembalikan payload.
+  //   4. Selain itu: requireApprovedRow memverifikasi persetujuan. job_id klien harus sama dengan job_id persetujuan. email_apply wajib punya
+  //      apply_email valid dan punya CV (atau klien menyatakan allow_without_cv === true). Lalu server mengisi job_id, application_id, dan approved = true.
+  // Kalau diubah: menghapus `delete payload.approved` membuat klien bisa menyisipkan approved:true dan melompati persetujuan.
   const payload: Record<string, any> =
     clientPayload && typeof clientPayload === 'object' && !Array.isArray(clientPayload)
       ? { ...(clientPayload as Record<string, any>) }
@@ -219,6 +298,7 @@ export async function guardQueuePayload(
     return payload
   }
 
+  // `== null` (longgar) benar untuk null dan undefined. Jalur ini = tugas isi-formulir tanpa persetujuan.
   if (payload.approval_request_id == null && !needsApproval) {
     delete payload.approval_request_id
     // Jalur isi-saja tanpa persetujuan: `job_id` dari klien tidak boleh menunjuk lowongan privat milik orang lain,
@@ -231,6 +311,7 @@ export async function guardQueuePayload(
     return payload
   }
 
+  // Dari sini payload membawa persetujuan: baris persetujuan diverifikasi (milik pengguna, 'approved', belum kedaluwarsa).
   const row = await requireApprovedRow(db, userId, payload.approval_request_id, now)
   if (payload.job_id && row.job_id && payload.job_id !== row.job_id) {
     throw new ApprovalRequiredError('approval request belongs to a different job')

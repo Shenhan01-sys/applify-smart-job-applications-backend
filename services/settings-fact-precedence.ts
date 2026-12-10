@@ -1,6 +1,49 @@
+/*
+ * =====================================================================================================
+ * services/settings-fact-precedence.ts  |  PENGATURAN MENANG ATAS JAWABAN TERSIMPAN (gaji dan notice period)
+ * =====================================================================================================
+ *
+ * PERAN FILE
+ *   Ada dua sumber nilai untuk pertanyaan formulir: Pengaturan Otomasi pengguna (`user_automation_settings`: gaji
+ *   harapan `desired_salary`, gaji saat ini `current_ctc`, masa pemberitahuan `notice_period`) dan jawaban tersimpan
+ *   per pertanyaan (`user_form_answers`). File ini menetapkan aturannya: nilai Pengaturan TERBARU menang atas jawaban
+ *   tersimpan yang mungkin sudah usang. Jawaban tersimpan hanya dipakai bila Pengaturan kosong.
+ *
+ * POSISI DI ALUR APPLIFY
+ *   Dipanggil oleh services/extension-planner.ts (rute POST /api/extension/plan-form di api/routes/extension.ts) lewat
+ *   settingsFactOverride(), dan oleh services/notice-saved-answer.ts (noticeAnswerForControl). File ini memanggil
+ *   services/form-autofill.service.ts (positiveSettingNumber), notice-period.ts, personal-fact-concepts.ts,
+ *   dan salary-currency.ts. Tes: tests/settings-fact-precedence-uat054.test.ts.
+ *
+ * ANALOGI LARAVEL
+ *   Mirip logika "setting menimpa nilai cache" di Service: urutan prioritas sumber data, tanpa akses database.
+ *
+ * DAFTAR ISI
+ *   SettingsFactConcept, SettingsFactControl, SettingsFactOverride   tipe data
+ *   settingsFactConcept()     label pertanyaan -> konsep (expected_salary, current_salary, notice_period) atau null
+ *   noticeAnswerForControl()  jawaban masa pemberitahuan menurut bentuk kontrol
+ *   onlySettingsCurrency()    mata uang kolom/jawaban sesuai mata uang pengaturan
+ *   settingsFactOverride()    fungsi utama: pakai nilai Pengaturan menggantikan jawaban tersimpan atau tidak
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ *   T: Kenapa Pengaturan lebih diutamakan daripada jawaban tersimpan?
+ *   J: Kasus UAT-054: kartu persetujuan menampilkan nilai dari Pengaturan (10000000, "Immediately"), tetapi formulir
+ *      terisi 6000000 dan "Bisa segera" dari jawaban tersimpan lama. Kedua tempat harus konsisten.
+ *   T: Apa arti `{ value: null }` dari settingsFactOverride?
+ *   J: Pengaturan terisi dan menang, tetapi tidak bisa menjawab kontrol ini (mis. tidak ada pilihan yang padan). Jawaban
+ *      tersimpan lama TIDAK dipakai; kontrol dijadikan pertanyaan untuk pengguna.
+ *   T: Mengapa gaji hanya untuk kolom teks?
+ *   J: Select/radio (rentang gaji, ya/tidak) bentuknya berbeda dari satu angka; untuk itu jawaban tersimpan tetap dipakai.
+ */
+// positiveSettingNumber(nilai) = angka > 0 atau null (kosong, NaN, 0, dan negatif dianggap "belum diisi"). Dari form-autofill.service.ts.
 import { positiveSettingNumber } from './form-autofill.service.js'
+// notice-period.ts: isNoticePeriodQuestion = label menanyakan masa pemberitahuan; noticePeriodAnswer = jawaban sesuai tipe kolom;
+// noticePeriodDays = kolom notice_period dibaca sebagai hari (null bila belum diisi, 0 sah berarti bisa langsung).
 import { isNoticePeriodQuestion, noticePeriodAnswer, noticePeriodDays } from './notice-period.js'
+// personal-fact-concepts.ts: currenciesIn = himpunan kode mata uang yang disebut dalam teks; sensitiveConcept = konsep fakta pribadi suatu label.
 import { currenciesIn, sensitiveConcept } from './personal-fact-concepts.js'
+// salary-currency.ts: salaryFieldCurrencies = mata uang yang disebut kolom; savedSalaryCurrency = mata uang gaji tersimpan;
+// SalaryFieldText = tipe teks-teks kolom (dipakai sebagai induk SettingsFactControl).
 import { salaryFieldCurrencies, savedSalaryCurrency, type SalaryFieldText } from './salary-currency.js'
 
 // STATUS UAT-054: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
@@ -11,9 +54,12 @@ import { salaryFieldCurrencies, savedSalaryCurrency, type SalaryFieldText } from
 // 10000000 dan "Immediately", tetapi formulir terisi 6000000 dan "Bisa segera" dari jawaban tersimpan lama. Jawaban tersimpan untuk
 // konsep ini hanya dipakai bila nilai pengaturannya kosong (null, kosong, atau gaji 0).
 
+// Tiga konsep fakta yang bersumber dari Pengaturan: ekspektasi gaji, gaji saat ini, dan masa pemberitahuan.
 export type SettingsFactConcept = 'expected_salary' | 'current_salary' | 'notice_period'
 
 /** Bagian kontrol yang dibaca aturan ini. `SanitizedExtControl` di perencana memenuhinya. */
+// `extends SalaryFieldText` = mewarisi properti teks kolom (label, placeholder, dst.). Tambahan: kind (text/select/radio/checkbox...),
+// inputType (type atribut input), options (pilihan), role (ARIA), inputMode (keyboard).
 export interface SettingsFactControl extends SalaryFieldText {
   kind: string
   inputType: string
@@ -22,6 +68,7 @@ export interface SettingsFactControl extends SalaryFieldText {
   inputMode?: string
 }
 
+// Hasil keputusan: concept = konsep yang menang; value = teks pengganti, atau null bila Pengaturan menang tetapi tidak bisa menjawab kontrol ini.
 export interface SettingsFactOverride {
   concept: SettingsFactConcept
   /** Jawaban dari pengaturan untuk kontrol ini, atau null bila pengaturan menang tetapi tidak bisa menjawab kontrol ini (tanpa pilihan yang padan, di luar batas panjang). */
@@ -35,6 +82,8 @@ export interface SettingsFactOverride {
  */
 export function settingsFactConcept(label: unknown): SettingsFactConcept | null {
   if (isNoticePeriodQuestion(label)) return 'notice_period'
+  // Pemetaan: salary_current -> current_salary; salary_expected atau salary (tanpa penanda "saat ini") -> expected_salary; selain itu null.
+  // Gaji ambigu dihitung ekspektasi gaji agar sama dengan kartu persetujuan (form-autofill.service.ts).
   const concept = sensitiveConcept(label)
   if (concept === 'salary_current') return 'current_salary'
   if (concept === 'salary_expected' || concept === 'salary') return 'expected_salary'
@@ -47,6 +96,9 @@ export function settingsFactConcept(label: unknown): SettingsFactConcept | null 
  * fakta langsung dan jalur pengganti jawaban tersimpan di perencana.
  */
 export function noticeAnswerForControl(control: SettingsFactControl, questionLabel: string, noticePeriod: unknown): string | null {
+  // Kolom hanya-angka: type=number, role spinbutton, atau inputMode numeric/decimal. Kolom seperti itu hanya menerima angka,
+  // jadi jawaban berupa kata ("Immediately") ditolak portal. Opsi `phraseWhenUnitless: true` membuat kolom teks tanpa satuan di label
+  // dijawab dengan satuan ("30 days"). `notice.value || null` mengubah teks kosong menjadi null.
   const numericField = control.inputType === 'number' || control.role === 'spinbutton' || control.inputMode === 'numeric' || control.inputMode === 'decimal'
   const notice = noticePeriodAnswer(questionLabel.toLowerCase(), noticePeriod, {
     type: numericField ? 'number' : control.inputType,
@@ -56,6 +108,8 @@ export function noticeAnswerForControl(control: SettingsFactControl, questionLab
   return notice.value || null
 }
 
+// true bila himpunan mata uang kosong (tidak menyebut mata uang) atau hanya berisi mata uang pengaturan (`code`). Dipakai
+// agar kolom/jawaban bermata uang lain (mis. USD) tidak ditimpa angka rupiah.
 const onlySettingsCurrency = (found: ReadonlySet<string>, code: string): boolean => found.size === 0 || (found.size === 1 && found.has(code))
 
 /**
@@ -74,6 +128,16 @@ export function settingsFactOverride(
   savedAnswer: string,
   settings: Record<string, any> | null | undefined
 ): SettingsFactOverride | null {
+  // Langkah kerja:
+  //   1. Tanpa pengaturan atau kontrol kotak centang -> null (aturan tidak berlaku).
+  //   2. Tentukan konsep dari label; bukan konsep pengaturan -> null.
+  //   3. notice_period: bila kolom di Pengaturan belum diisi (noticePeriodDays null) -> null (pakai jawaban tersimpan);
+  //      bila diisi -> { concept, value: noticeAnswerForControl(...) } (value bisa null bila tak ada padanan).
+  //   4. Gaji: ambil angka positif dari current_ctc (gaji saat ini) atau desired_salary lalu expected_salary (ekspektasi;
+  //      `a ?? b` memakai b hanya bila a null/undefined). Tanpa angka, atau kontrol bukan kolom teks -> null.
+  //   5. Cek mata uang: kolom dan jawaban tersimpan tidak boleh menyebut mata uang selain mata uang gaji tersimpan.
+  //   6. Hasil: { concept, value: String(angka) }.
+  // Kalau diubah: menghapus cek mata uang membuat angka rupiah masuk ke kolom bertanda USD.
   if (!settings || control.kind === 'checkbox') return null
   const concept = settingsFactConcept(questionLabel)
   if (!concept) return null
@@ -81,6 +145,8 @@ export function settingsFactOverride(
     if (noticePeriodDays(settings.notice_period) === null) return null
     return { concept, value: noticeAnswerForControl(control, questionLabel, settings.notice_period) }
   }
+  // Operator ternary `cond ? a : b ?? c` dibaca `cond ? a : (b ?? c)`: untuk gaji saat ini pakai current_ctc; untuk
+  // ekspektasi pakai desired_salary, dan bila itu kosong pakai expected_salary (nama kolom lama/alternatif).
   const amount = positiveSettingNumber(concept === 'current_salary' ? settings.current_ctc : settings.desired_salary ?? settings.expected_salary)
   if (amount === null || control.kind !== 'text') return null
   const code = savedSalaryCurrency(settings).code

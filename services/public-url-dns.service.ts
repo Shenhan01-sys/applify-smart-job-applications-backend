@@ -1,3 +1,41 @@
+/*
+ * =====================================================================================================
+ * services/public-url-dns.service.ts  |  PROTEKSI DNS REBINDING / SSRF UNTUK URL LOWONGAN
+ * =====================================================================================================
+ *
+ * PERAN FILE
+ *   Backend kadang membuka URL yang diberikan pihak luar (halaman lowongan hasil pencarian atau tempelan pengguna). Penyerang
+ *   dapat membuat nama domain yang menunjuk ke alamat internal (mis. 127.0.0.1 atau 169.254.169.254, alamat metadata cloud)
+ *   supaya server membuka sumber daya internal: serangan SSRF/DNS rebinding. File ini meresolusi nama host lewat DNS dan
+ *   MENOLAK URL bila salah satu alamat IP hasilnya privat, loopback, link-local, CGNAT, ULA IPv6, atau IPv4-mapped privat.
+ *
+ * POSISI DI ALUR APPLIFY
+ *   Dipanggil oleh services/job-ingest.service.ts (publicUrlsNoDnsRebind; rute POST /api/automation/search lewat
+ *   automation.service.ts), services/job-detail.service.ts (enrichJob; rute POST /api/jobs/:id/enrich di api/routes/jobs.ts),
+ *   dan services/off-portal-page-fetch.ts (pembaca halaman tempelan; rute POST /api/jobs/off-portal/parse). File ini memanggil
+ *   isPublicHttpUrl() dari services/apply-channel.ts untuk cek teks URL. Tes: tests/public-url-dns.test.ts.
+ *
+ * ANALOGI LARAVEL
+ *   Mirip rule validasi `url` + custom rule "bukan alamat internal" yang meresolusi DNS (seperti paket pencegah SSRF),
+ *   dipanggil sebelum `Http::get($url)`.
+ *
+ * DAFTAR ISI
+ *   DnsAddressRecord, DnsLookupFn, defaultLookup   bentuk hasil DNS dan fungsi resolver (bisa diganti saat tes)
+ *   parseIpv4(), isPrivateIpv4()                  pemeriksaan IPv4
+ *   isPrivateOrReservedIp()                       pemeriksaan IPv4 dan IPv6
+ *   DnsCheckResult                                bentuk hasil
+ *   verifyPublicUrlDns()                          fungsi utama
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ *   T: Kenapa cukup satu alamat privat untuk menolak?
+ *   J: Satu nama bisa punya beberapa alamat A/AAAA; penyerang bisa menyelipkan satu alamat internal. Menolak bila SATU SAJA privat
+ *      menutup celah itu (`addresses.some(...)`).
+ *   T: Mengapa DNS diperiksa padahal teks URL sudah dicek?
+ *   J: isPublicHttpUrl hanya melihat teks (bukan IP literal, bukan .local). Nama domain yang tampak publik tetap bisa
+ *      di-resolve ke IP privat; hanya resolusi DNS yang membuktikannya.
+ *   T: Bagaimana bila DNS lambat?
+ *   J: Dibatasi timeout (bawaan 4 detik) lewat Promise.race; lewat batas -> hasil dns_lookup_failed (ditolak).
+ */
 /**
  * Proteksi DNS rebinding untuk URL lowongan publik (47.3 P1-06 & 48.4 BS-P3-09).
  *
@@ -7,22 +45,33 @@
  * CGNAT, ULA IPv6, atau IPv4-mapped privat (`::ffff:127.0.0.1`), URL ditolak.
  */
 
+// Modul bawaan Node.js: `dns/promises` = resolusi DNS berbasis Promise (`lookup` diberi alias dnsLookup); `net.isIP(teks)` mengembalikan 4, 6,
+// atau 0 (bukan IP). isPublicHttpUrl = pemeriksaan teks URL dasar (bukan IP literal, bukan .local/.internal) dari apply-channel.ts.
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import { isPublicHttpUrl } from './apply-channel.js'
 
+// Satu catatan hasil DNS: address = alamat IP (string), family = 4 atau 6 (opsional).
 export interface DnsAddressRecord {
   address: string
   family?: number
 }
 
+// Tipe fungsi resolver: menerima hostname, mengembalikan Promise daftar catatan. Tipe ini ada supaya tes bisa menyuntikkan resolver palsu
+// tanpa jaringan (dependency injection).
 export type DnsLookupFn = (hostname: string) => Promise<DnsAddressRecord[]>
 
+// Resolver bawaan: `dnsLookup(host, { all: true, verbatim: true })`. `all: true` = kembalikan SEMUA alamat (bukan hanya satu);
+// `verbatim: true` = urutan persis seperti dari DNS (tanpa menaruh IPv4 di depan). Hasilnya dipetakan ke { address, family }.
 const defaultLookup: DnsLookupFn = async (hostname: string) => {
   const rows = await dnsLookup(hostname, { all: true, verbatim: true })
   return rows.map((r) => ({ address: r.address, family: r.family }))
 }
 
+/**
+ * Memecah IPv4 menjadi empat angka. Nilai kembali: tuple [a, b, c, d] atau null bila bentuknya tidak valid (bukan 4 bagian, atau bagian
+ * bukan bilangan bulat 0-255). `nums as [number, number, number, number]` = pernyataan tipe tuple.
+ */
 function parseIpv4(ip: string): [number, number, number, number] | null {
   const parts = ip.split('.')
   if (parts.length !== 4) return null
@@ -31,6 +80,12 @@ function parseIpv4(ip: string): [number, number, number, number] | null {
   return nums as [number, number, number, number]
 }
 
+/**
+ * Apakah IPv4 termasuk rentang yang tidak boleh diakses dari luar: 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10 (CGNAT), 127.0.0.0/8 (loopback),
+ * 169.254.0.0/16 (link-local dan metadata cloud), 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24,
+ * 203.0.113.0/24, serta 224.0.0.0 ke atas (multicast dan cadangan). Notasi /8, /12, dst. = jumlah bit awal yang tetap.
+ * IPv4 yang tidak bisa diparse dianggap privat (fail closed). Kalau diubah: menghapus satu baris membuka satu rentang internal untuk diakses.
+ */
 function isPrivateIpv4(ip: string): boolean {
   const oct = parseIpv4(ip)
   if (!oct) return true
@@ -53,6 +108,12 @@ function isPrivateIpv4(ip: string): boolean {
 
 /** True bila alamat IP (IPv4 atau IPv6) termasuk privat, loopback, link-local, atau cadangan non-publik. */
 export function isPrivateOrReservedIp(rawIp: string): boolean {
+  // Langkah: (1) bersihkan teks: huruf kecil, buang kurung siku IPv6 di tepi (`/^\[|\]$/g`), buang zona "%eth0" (`indexOf('%')`);
+  // (2) `isIP` menentukan jenis: 4 -> isPrivateIpv4; bukan 6 -> true (tidak valid dianggap privat); (3) IPv6: "::" dan "::1" privat;
+  // (4) IPv4-mapped (`::ffff:...`): bentuk titik ("::ffff:127.0.0.1") diperiksa sebagai IPv4; bentuk heksa ("::ffff:7f00:1") dua kelompok
+  // dikonversi ke 4 byte (`>> 8` geser 8 bit, `& 0xff` ambil 8 bit terbawah) lalu diperiksa sebagai IPv4; selain itu privat;
+  // (5) ambil kelompok heksa pertama dan periksa dengan topeng bit: `& 0xfe00 === 0xfc00` = fc00::/7 (Unique Local), `& 0xffc0 === 0xfe80` =
+  // fe80::/10 (link-local), `& 0xff00 === 0xff00` = ff00::/8 (multicast), serta awalan 2001:db8: (rentang dokumentasi). Selain itu publik.
   const ip = String(rawIp ?? '').trim().toLowerCase().replace(/^\[|\]$/g, '')
   const zoneIdx = ip.indexOf('%')
   const clean = zoneIdx >= 0 ? ip.slice(0, zoneIdx) : ip
@@ -87,6 +148,8 @@ export function isPrivateOrReservedIp(rawIp: string): boolean {
   return false
 }
 
+// Hasil verifikasi: ok (boleh/tidak), reason (alasan penolakan: invalid_url, dns_lookup_failed, dns_empty, private_ip_resolved), addresses
+// (alamat yang ditemukan, berguna untuk log).
 export interface DnsCheckResult {
   ok: boolean
   reason?: 'invalid_url' | 'dns_lookup_failed' | 'dns_empty' | 'private_ip_resolved'
@@ -103,16 +166,26 @@ export async function verifyPublicUrlDns(
   if (!isPublicHttpUrl(rawUrl)) {
     return { ok: false, reason: 'invalid_url', addresses: [] }
   }
+  // Langkah kerja verifyPublicUrlDns:
+  //   1. Teks URL tidak lolos isPublicHttpUrl -> invalid_url. Ambil hostname huruf kecil, buang titik penutup (`/\.+$/`).
+  //   2. Resolusi DNS dengan batas waktu: `Promise.race([lookup, janjiTimeout])` mengambil yang selesai lebih dulu. Galat atau timeout ->
+  //      dns_lookup_failed (ditolak). Blok `finally` membersihkan timer agar tidak menahan event loop.
+  //   3. Ubah catatan jadi daftar alamat (buang yang kosong). Kosong -> dns_empty.
+  //   4. Bila ada SATU SAJA alamat privat -> private_ip_resolved (ditolak, addresses tetap dikembalikan). Selain itu ok: true.
+  // Efek samping: permintaan DNS keluar. Kalau diubah: mengganti `.some` menjadi `.every` hanya menolak bila SEMUA alamat privat, sehingga
+  // satu alamat internal yang diselipkan penyerang lolos.
   const host = new URL(String(rawUrl)).hostname.toLowerCase().replace(/\.+$/, '')
   const lookupFn = opts.lookup ?? defaultLookup
   const timeoutMs = opts.timeoutMs ?? 4_000
 
   let records: DnsAddressRecord[]
   // Pewaktu dibersihkan setelah balapan selesai: tanpa ini setiap cek menahan event loop hingga timeoutMs.
+  // `ReturnType<typeof setTimeout>` = tipe apa pun yang dikembalikan setTimeout (berbeda di Node dan browser). `| undefined` = belum diisi.
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     records = await Promise.race([
       lookupFn(host),
+      // Promise<never> = Promise yang tidak pernah berhasil (hanya menolak): berfungsi sebagai "pewaktu" yang menolak setelah timeoutMs.
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('dns_timeout')), timeoutMs)
       }),

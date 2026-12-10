@@ -1,3 +1,44 @@
+/*
+ * =====================================================================================================
+ * services/queue.service.ts  |  ANTREAN TUGAS BERBASIS DATABASE (tabel automation_queue)
+ * =====================================================================================================
+ *
+ * PERAN FILE
+ *   Satu-satunya pintu backend untuk memasukkan tugas ke antrean yang dikerjakan worker atau ekstensi. "Antrean" di sini adalah tabel
+ *   `automation_queue` di Supabase (bukan Redis/BullMQ): backend menulis baris berstatus 'pending', worker mengklaimnya lewat fungsi database
+ *   `claim_automation_jobs`. Setiap jalur masuk memanggil guard (queue-guard.ts) agar persetujuan tidak bisa dipalsukan, dan setelah baris
+ *   untuk worker masuk, host worker tambahan dibangunkan (worker-wake.ts).
+ *
+ * POSISI DI ALUR APPLIFY
+ *   Rute yang memakai: api/routes/queue.ts (POST /api/queue/scan -> addScanJob, POST /api/queue/apply -> addApplyJob, POST /api/queue/analyze ->
+ *   addAnalyzeJob (selalu 501), GET /api/queue/status -> getQueueStatus); api/routes/automation.ts (POST /api/automation/queue -> addUserJob);
+ *   api/routes/approval.ts (POST /api/approvals/:id/approve dan /rerun -> addApprovedApplyJob atau addApprovedExtensionApplyJob). File ini memanggil
+ *   services/queue-guard.ts, services/rate-limit.service.ts (batas per platform), dan services/worker-wake.ts. Tes: tests/queue-user-job.test.ts,
+ *   tests/queue-platform-limit.test.ts, tests/worker-wake.test.ts.
+ *
+ * ANALOGI LARAVEL
+ *   Seperti `Queue::push()` dengan driver `database` (tabel `jobs`): backend hanya menaruh baris, proses terpisah (`queue:work`, di sini worker
+ *   Playwright) yang mengerjakannya. Method addUserJob mirip dispatch() dengan daftar job yang boleh dipicu pengguna.
+ *
+ * DAFTAR ISI
+ *   PlatformLimiter                 antarmuka pembatas laju per platform (bisa diganti tiruan di tes)
+ *   JOB, USER_JOB_PRIORITY, UserJobType, userJobPriority()   jenis tugas dan prioritas bawaan server
+ *   UnsupportedJobTypeError         galat untuk analyze (tidak ada handler)
+ *   WORKER_WAKE_JOB_TYPES           jenis tugas yang membangunkan host worker tambahan
+ *   QueueService                    class: addScanJob, addApplyJob, addApprovedApplyJob, addApprovedExtensionApplyJob, addUserJob, addGenericJob, addAnalyzeJob, getQueueStatus
+ *   initializeWorkers(), queueService   kompatibilitas dan instance tunggal
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ *   T: Mengapa pakai tabel Postgres sebagai antrean, bukan Redis?
+ *   J: Menurut komentar di file ini (Phase 2, 3 Agustus 2026), implementasi lama memuat BullMQ+Redis saat modul di-import sehingga backend tak bisa start tanpa
+ *      Redis lokal, sementara pipeline aktif sudah memakai tabel lewat worker. Memakai tabel menghilangkan satu layanan tambahan.
+ *   T: Mengapa prioritas tidak diambil dari klien?
+ *   J: Worker mengklaim tugas berdasarkan `priority desc`; prioritas dari klien bisa dipakai menyerobot antrean. USER_JOB_PRIORITY menetapkan nilainya di server.
+ *   T: Bagaimana mencegah satu persetujuan dikerjakan dua kanal (worker dan ekstensi) sekaligus?
+ *   J: ensureMutualExclusion memeriksa kanal persetujuan, klaim kirim (approval_submit_claims), dan tugas aktif; indeks unik di database (galat 23505) menjadi
+ *      lapis terakhir bila dua permintaan datang bersamaan.
+ */
+// queue-guard.ts: guardQueuePayload (memvalidasi payload klien), requireApprovedRow (memastikan persetujuan sah), kelas galat bisnis (409/400/429), GuardDb (tipe klien database minimal).
 import {
   ApprovalChannelConflictError,
   guardQueuePayload,
@@ -6,9 +47,12 @@ import {
   requireApprovedRow,
   type GuardDb,
 } from './queue-guard.js'
+// rateLimitService = objek tunggal pembatas laju (checkPlatformLimit: batas lamaran per jam per platform).
 import { rateLimitService } from './rate-limit.service.js'
+// triggerWorkerWake = membangunkan host worker tambahan (InstaBox, Simular) lewat panggilan jaringan "tembak dan lupakan"; WorkerWakeTrigger = tipe fungsinya.
 import { triggerWorkerWake, type WorkerWakeTrigger } from './worker-wake.js'
 
+// Antarmuka kecil yang cukup untuk memeriksa batas platform: memudahkan tes memberi pembatas tiruan (dependency injection lewat konstruktor).
 /** Bagian RateLimitService yang dipakai antrean apply (diganti di tes). */
 export interface PlatformLimiter {
   checkPlatformLimit(platform: string, userId: string): Promise<{ allowed: boolean; remaining: number; resetAt: Date }>
@@ -33,6 +77,8 @@ export interface PlatformLimiter {
  * ditolak worker sebagai "unknown job_type".
  */
 
+// Daftar nama job_type yang dipahami worker. `as const` membuat objek ini read-only dengan tipe literal ('search', 'apply', ...), bukan sekadar string,
+// sehingga `typeof JOB.apply` bisa dipakai sebagai tipe. Titik koma di akhir adalah gaya penulisan file ini (tidak mempengaruhi perilaku).
 const JOB = {
   search: 'search',
   apply: 'apply',
@@ -57,16 +103,22 @@ const JOB = {
  * global, hanya untuk sistem) dan `extension_apply` (hanya dibuat oleh addApprovedExtensionApplyJob setelah
  * persetujuan dan kanal diperiksa).
  */
+// Kunci bertanda kurung siku `[JOB.apply]` = "computed property name": kuncinya dihitung dari nilai JOB.apply ('apply'). Hanya tiga jenis ini yang boleh dipicu
+// pengguna; prioritas semuanya 0 (nilai ditetapkan server).
+// Kalau diubah: menambah 'company_insight' di sini membuka biaya LLM global ke pengguna; menambah 'extension_apply' melewati pemeriksaan persetujuan dan kanal.
 export const USER_JOB_PRIORITY = {
   [JOB.apply]: 0,
   [JOB.emailApply]: 0,
   [JOB.search]: 0,
 } as const
 
+// `keyof typeof USER_JOB_PRIORITY` = gabungan kunci objek itu: 'apply' | 'email_apply' | 'search'. Dipakai untuk menandai job type yang sah.
 export type UserJobType = keyof typeof USER_JOB_PRIORITY
 
 /** Prioritas bawaan server untuk job type milik pengguna; undefined bila job type tidak diizinkan. */
 function userJobPriority(jobType: unknown): number | undefined {
+  // `Object.hasOwn(obj, kunci)` = apakah kunci itu milik objek sendiri (bukan warisan prototype seperti "toString"). Mencegah jenis tugas semacam "__proto__" lolos.
+  // Jenis tidak diizinkan -> undefined, dan addUserJob menolak dengan InvalidPayloadError (400).
   if (typeof jobType !== 'string' || !Object.hasOwn(USER_JOB_PRIORITY, jobType)) return undefined
   return USER_JOB_PRIORITY[jobType as UserJobType]
 }
@@ -75,14 +127,23 @@ function userJobPriority(jobType: unknown): number | undefined {
 export class UnsupportedJobTypeError extends Error {}
 
 /** Job type yang dikerjakan worker (bukan ekstensi): baris baru bertipe ini membangunkan host worker tambahan. */
+// ReadonlySet = himpunan tak berubah. Tugas 'extension_apply' sengaja tidak ada: ia diklaim ekstensi di browser pengguna, bukan host worker.
 const WORKER_WAKE_JOB_TYPES: ReadonlySet<string> = new Set([JOB.apply, JOB.emailApply, JOB.search])
 
+/**
+ * Kelas inti antrean. Semua method `add...` melakukan: (1) guard/verifikasi, (2) INSERT ke automation_queue, (3) bangunkan worker (bila jenisnya worker).
+ *
+ * Parameter konstruktor memakai "parameter properties" TypeScript: `private readonly client?` otomatis menjadi properti kelas (mirip constructor property
+ * promotion di PHP 8). Di produksi tidak ada argumen: klien Supabase dimuat malas saat pertama dipakai (lihat db()).
+ * Kalau diubah: menghapus guard dari salah satu method membuka jalur memasukkan tugas tanpa verifikasi.
+ */
 export class QueueService {
   /**
    * `client` hanya diisi di tes. Tanpa itu, klien Supabase milik server dimuat saat pertama dipakai
    * (bukan saat modul di-import, supaya modul ini bisa di-import tanpa menyalakan server).
    */
   constructor(
+    // (1) client = klien database; hanya diisi di tes. (2) limiter = pembatas laju; bila `client` tiruan ada tanpa limiter, batas platform dilewati. (3) wake = fungsi pembangun worker.
     private readonly client?: GuardDb,
     /** Tanpa `client` (produksi) dipakai rateLimitService. Dengan `client` tiruan tanpa limiter, batas platform dilewati. */
     private readonly limiter: PlatformLimiter | null = client ? null : rateLimitService,
@@ -90,6 +151,7 @@ export class QueueService {
     private readonly wake: WorkerWakeTrigger = triggerWorkerWake
   ) {}
 
+  // wakeWorkers = bantuan "bangunkan host worker lain" sesudah INSERT berhasil. Tidak memengaruhi hasil: gagal pun ditelan, pemanggil tidak menunggu.
 // STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
   /**
    * Bangunkan host worker tambahan (InstaBox, Simular) tanpa menunggu. Dipanggil hanya setelah insert berhasil dan hanya
@@ -104,6 +166,8 @@ export class QueueService {
     }
   }
 
+  // Klien database dimuat MALAS: `await import('../api/index.js')` baru dijalankan saat pertama dipakai. Bila di-import di atas file, modul ini menyalakan
+  // server saat di-import (dan tes tak bisa memuatnya). `as unknown as GuardDb` = pernyataan tipe bertahap karena tipe klien asli lebih lebar dari GuardDb.
   private async db(): Promise<GuardDb> {
     return this.client ?? ((await import('../api/index.js')).supabase as unknown as GuardDb)
   }
@@ -111,6 +175,8 @@ export class QueueService {
   /**
    * @returns {Promise<{ id: string }>} id dari baris automation_queue yang dibuat.
    */
+  // addScanJob: menyimpan tugas 'search' (cari lowongan di latar). INSERT INTO automation_queue (user_id, job_type, payload, status) VALUES (:user, 'search', :params, 'pending')
+  // lalu `.select('id').single()` mengembalikan id baris baru (RETURNING id). Galat -> Error('addScanJob failed'). Efek samping: menulis tabel + membangunkan worker.
   async addScanJob(
     userId: string,
     params: { keywords?: string; location?: string; platforms?: string[] }
@@ -128,6 +194,7 @@ export class QueueService {
       .single();
 
     if (error) throw new Error(`addScanJob failed: ${error.message}`);
+    // Sesudah INSERT berhasil: bangunkan host worker tambahan (hanya untuk jenis tugas worker).
 // STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
     this.wakeWorkers(JOB.search);
     return { id: data.id };
@@ -138,6 +205,8 @@ export class QueueService {
    * dan `approval_request_id` hanya diterima bila baris persetujuannya sah (lihat queue-guard.ts).
    * Tanpa persetujuan, job tetap bisa masuk, tetapi hanya mengisi formulir dan tidak pernah mengirim.
    */
+  // addApplyJob: payload klien dibersihkan guardQueuePayload ('apply': tanpa persetujuan berarti isi-saja; dengan persetujuan diverifikasi dan server menetapkan approved:true),
+  // lalu INSERT job_type 'apply' status 'pending'. Kalau diubah: melewati guardQueuePayload membiarkan klien menentukan approved:true sendiri.
   async addApplyJob(userId: string, jobData: any) {
     const supabase = await this.db()
     const payload = await guardQueuePayload(supabase, userId, JOB.apply, jobData)
@@ -153,6 +222,7 @@ export class QueueService {
       .single();
 
     if (error) throw new Error(`addApplyJob failed: ${error.message}`);
+    // Sesudah INSERT berhasil: bangunkan host worker tambahan.
 // STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
     this.wakeWorkers(JOB.apply);
     return { id: data.id };
@@ -174,6 +244,11 @@ export class QueueService {
         `Approval belongs to channel '${rowChannel}', cannot queue to '${targetChannel}'`
       )
     }
+    // Kanal persetujuan berbeda dari tujuan -> konflik. Lalu DUA query dijalankan paralel (`Promise.all` = tunggu keduanya, lebih cepat dari berurutan):
+    //   (1) SELECT approval_request_id FROM approval_submit_claims WHERE approval_request_id = :id LIMIT 1   (sudah ada klaim kirim?)
+    //   (2) SELECT id, job_type FROM automation_queue WHERE user_id = :user AND job_type IN ('apply','extension_apply') AND status IN ('pending','processing')
+    //         AND payload->>'approval_request_id' = :id LIMIT 1   (sudah ada tugas aktif? `->>` = ambil bidang JSON sebagai teks)
+    // Tabel klaim yang belum ada (kode 42P01 / PGRST205) diabaikan. Ada klaim atau tugas aktif -> ApprovalChannelConflictError (409).
     const [claimRes, activeRes] = await Promise.all([
       supabase.from('approval_submit_claims').select('approval_request_id').eq('approval_request_id', approvalId).limit(1),
       supabase
@@ -205,6 +280,8 @@ export class QueueService {
    * Jalur non-apply (search, analisis) tidak lewat sini.
    */
   private async assertPlatformLimit(supabase: GuardDb, userId: string, approvalId: string): Promise<void> {
+    // Langkah: tanpa pembatas (tes) -> lewati. Baca platform dari baris persetujuan; kosong -> tidak dibatasi. checkPlatformLimit(platform, user): bila tidak
+    // diizinkan -> PlatformLimitReachedError (429) berisi waktu reset.
     if (!this.limiter) return
     const { data } = await supabase
       .from('approval_requests')
@@ -218,6 +295,13 @@ export class QueueService {
     if (!limit.allowed) throw new PlatformLimitReachedError(platform, limit.resetAt ?? null)
   }
 
+  /**
+   * Memasukkan tugas lamaran yang SUDAH disetujui (kanal worker 'apply' atau kanal ekstensi 'extension_apply').
+   * Langkah: (1) requireApprovedRow memastikan persetujuan sah milik pengguna; (2) ensureMutualExclusion; (3) assertPlatformLimit; (4) INSERT dengan payload
+   * disusun SERVER dari baris persetujuan (job_id, application_id, approval_request_id, approved: true), bukan dari klien; (5) galat 23505 (indeks unik terlanggar)
+   * dipetakan ke ApprovalChannelConflictError; (6) kanal worker membangunkan host worker. Mengembalikan { id }.
+   * Kalau diubah: payload dari klien di sini akan mengembalikan celah pemalsuan persetujuan.
+   */
   private async addApprovedChannelJob(
     userId: string,
     approvalId: string,
@@ -251,6 +335,7 @@ export class QueueService {
       }
       throw new Error(`${jobType === JOB.extensionApply ? 'addApprovedExtensionApplyJob' : 'addApprovedApplyJob'} failed: ${error.message}`)
     }
+    // Sesudah INSERT berhasil dan bukan galat duplikat.
 // STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
     // Hanya kanal worker: tugas `extension_apply` diklaim ekstensi di browser pengguna, bukan host worker.
     this.wakeWorkers(jobType)
@@ -277,6 +362,8 @@ export class QueueService {
    * diterima (selain itu InvalidPayloadError, jadi 400), dan `priority` kiriman klien diabaikan: yang dipakai
    * prioritas bawaan server per job type. Payload lalu lewat addGenericJob (guard persetujuan yang sama).
    */
+  // addUserJob: pintu untuk POST /api/automation/queue. Prioritas dicari lewat userJobPriority (server); jenis di luar daftar -> InvalidPayloadError 400 job_type_not_allowed.
+  // Parameter `_clientPriority` (awalan "_" = sengaja tidak dipakai) menerima kiriman klien tetapi mengabaikannya. Lalu addGenericJob menjalankan guard dan INSERT.
   async addUserJob(userId: string, jobType: unknown, payload: unknown, _clientPriority?: unknown) {
     const priority = userJobPriority(jobType)
     if (priority === undefined) {
@@ -297,6 +384,8 @@ export class QueueService {
    */
   async addGenericJob(userId: string, jobType: string, payload: unknown, priority = 0) {
     const supabase = await this.db()
+    // Padanan SQL: INSERT INTO automation_queue (user_id, job_type, payload, priority, status) VALUES (:user, :type, :safe, :priority, 'pending') RETURNING *.
+    // `.select()` tanpa argumen mengembalikan seluruh baris; `data?.[0]` = baris pertama (aman bila data null).
     const safe = await guardQueuePayload(supabase, userId, jobType, payload)
     const { data, error } = await supabase
       .from('automation_queue')
@@ -304,6 +393,7 @@ export class QueueService {
       .select()
 
     if (error) throw new Error(`addGenericJob failed: ${error.message}`);
+    // Sesudah INSERT berhasil.
 // STATUS REQ-054: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/worker-wake.test.ts) | E2E BELUM
     this.wakeWorkers(jobType)
     return data?.[0]
@@ -314,6 +404,7 @@ export class QueueService {
    * POST /api/ai/analyze-match. Menolak di sini lebih jujur daripada membuat baris antrean
    * yang pasti gagal.
    */
+  // Selalu melempar UnsupportedJobTypeError; rute POST /api/queue/analyze menjawab 501. Parameter berawalan "_" sengaja tidak dipakai (hanya menjaga bentuk lama).
   async addAnalyzeJob(_userId: string, _jobDescription: string, _userSkills: string[]): Promise<{ id: string }> {
     throw new UnsupportedJobTypeError('analyze jobs are not processed by the worker; use POST /api/ai/analyze-match');
   }
@@ -330,6 +421,8 @@ export class QueueService {
 
     if (error) throw new Error(`getQueueStatus failed: ${error.message}`);
 
+    // Dua fungsi pembantu: count = jumlah baris berjenis dan berstatus tertentu (`filter(...).length`); group = ringkasan 4 status (waiting=pending, active=processing,
+    // completed, failed). `scan` adalah alias `search` (nama lama yang masih dipakai frontend). Padanan SQL: SELECT job_type, status FROM automation_queue WHERE user_id = :user.
     const count = (rows: any[], type: string, status: string) =>
       rows.filter((r) => r.job_type === type && r.status === status).length;
 
@@ -360,4 +453,5 @@ export function initializeWorkers(): void {
   console.log('[queue.service] Workers dijalankan oleh proses Worker eksternal (DB-as-queue).');
 }
 
+// Instance tunggal (singleton) yang dipakai rute. Dibuat tanpa argumen: memakai rateLimitService, klien Supabase dimuat malas, dan triggerWorkerWake bawaan.
 export const queueService = new QueueService();
