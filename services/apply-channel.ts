@@ -1,6 +1,79 @@
+/**
+ * services/apply-channel.ts: penentu "kanal lamaran" sebuah lowongan, ditambah kumpulan pembantu URL dan email.
+ *
+ * PERAN FILE
+ * Untuk satu lowongan (baris tabel `jobs`), file ini memutuskan lewat jalur mana Applify melamar:
+ * - `public_ats`   : formulir ATS publik (Greenhouse, Lever, dan sejenisnya). Biasanya diisi worker headless (Playwright);
+ *                   ATS yang hampir selalu menampilkan CAPTCHA langsung diserahkan ke Ekstensi Browser.
+ * - `email_direct`: ada alamat email rekruter; dikirim lewat Gmail setelah persetujuan.
+ * - `auth_portal` : portal yang butuh login pelamar (JobStreet, Glints, Kalibrr, Dealls, LinkedIn, ...). Dikerjakan Ekstensi
+ *                   Browser di browser pengguna, atau manual (LinkedIn selalu manual).
+ * - `external_web`: sisanya (situs karier perusahaan, Google Form, WhatsApp, Portal Uji Applify).
+ * Hasilnya objek `ChannelClassification` (kanal + bendera boleh-tidaknya worker/ekstensi/email + alasan Bahasa Indonesia).
+ * Dari klasifikasi itu `approvalDispatchTarget` menurunkan target saat pengguna menekan Setujui: 'worker', 'extension',
+ * 'email_direct', atau 'manual'. Sisa isi file adalah pembantu kecil: sanitasi URL, pengenal host (LinkedIn, ATS, Google Form,
+ * WhatsApp, media sosial), serta pengambil URL dan email dari teks deskripsi lowongan.
+ *
+ * POSISI DI ALUR APPLIFY
+ * - api/routes/jobs.ts, rute GET /:id/channel (prefix /api/jobs): memanggil `resolveApplyChannel`, hasilnya dikirim ke frontend
+ *   untuk menampilkan jalur lamaran sebelum pengguna menekan Lamar.
+ * - api/routes/approval.ts (prefix /api/approvals): POST / (membuat persetujuan) memanggil `decideApprovalDispatch` lalu
+ *   `approvalChannelColumn` untuk mengisi kolom `approval_requests.apply_channel`; POST /:id/approve (Setujui) memanggil
+ *   `decideApprovalDispatch` untuk memutuskan antrean worker atau ekstensi.
+ * - Dipakai service lain: services/applied-status.ts (api/routes/jobs.ts), services/extension-consent.ts dan
+ *   services/rerun-guard.ts (api/routes/approval.ts), services/extension-queue.ts dan services/extension-runner.ts
+ *   (api/routes/extension.ts; extension-runner juga api/routes/extension-agent.ts), services/extension-planner.ts,
+ *   services/job-ingest.service.ts, services/job-safety.service.ts, services/page-host.ts, services/off-portal-*.ts,
+ *   services/public-url-dns.service.ts, services/qr-decoder.service.ts.
+ * - File ini memanggil: services/email-address.ts (`isValidApplyEmail`), services/private-job-access.ts (baca `jobs` dan
+ *   cek visibilitas), dan services/domain-manifest.generated.ts (daftar domain).
+ * - Daftar domain dihasilkan dari shared/domains.json lewat scripts/sync-domains.mjs (jangan diedit tangan); worker dan ekstensi
+ *   punya salinan yang dibangkitkan dari sumber yang sama. Frontend punya salinan logika di
+ *   applify-smart-job-applications/src/lib/applyChannel.ts (dijaga tests/extension-first-ats.test.ts).
+ * - Worker (../worker) dan ekstensi tidak mengimpor file ini; hanya komentar mereka yang menyebut namanya.
+ *
+ * ANALOGI LARAVEL
+ * Mirip sebuah Service/Strategy class yang menerima model `Job` dan mengembalikan DTO keputusan. `classifyJobChannel` adalah
+ * pohon if-else di dalam satu method; `resolveApplyChannel` adalah method yang query Eloquent dulu (`Job::find`) lalu memanggilnya.
+ * `GET /:id/channel` di Fastify setara `Route::get('/jobs/{id}/channel', ...)` di routes/api.php.
+ *
+ * DAFTAR ISI
+ * - Tipe: ApplyChannel, JobChannelInput, ChannelClassification, ApprovalDispatchTarget.
+ * - Daftar domain: EXTENSION_HOST_DOMAINS, CORPORATE_COMPLEX_ATS_DOMAINS, AUTH_PORTAL_DOMAINS, EXTENSION_FIRST_ATS.
+ * - Pembantu URL: sanitizeHttpUrl, isPublicHttpUrl, hostMatchesDomain, isLinkedInUrl, isExtensionUrl, isPublicAtsUrl, isWhatsAppUrl,
+ *   isGoogleFormUrl, isTestPortalUrl, detectSocialPostPlatform, extensionFirstPlatform.
+ * - Pengambil teks: extractUrlsFromText, extractPublicAtsUrl, extractApplyEmail.
+ * - Keputusan: classifyJobChannel, routesToExtension, approvalDispatchTarget, approvalChannelColumn.
+ * - Akses DB: resolveApplyChannel, priorCaptchaBlock, decideApprovalDispatch.
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ * 1. Kenapa urutan pengecekan di `classifyJobChannel` penting? Pengecekan dijalankan dari atas ke bawah dan yang pertama cocok
+ *    menang: LinkedIn, Portal Uji, ATS publik, email, portal login, WhatsApp, Google Form, lalu situs lain. Contoh akibatnya:
+ *    lowongan di portal login yang deskripsinya memuat email rekruter jatuh ke `email_direct`, bukan `auth_portal`, karena cek
+ *    email ada SEBELUM cek portal. Alasan pastinya tidak tercatat di kode; kemungkinan email dianggap jalur paling langsung (dugaan).
+ * 2. Kenapa ATS tertentu (Ashby, Lever, SmartRecruiters) langsung ke ekstensi? Keputusan Hans 3 Des 2026 (REQ-061): browser headless
+ *    worker sering terhenti CAPTCHA di sana, jadi browser asli pengguna dipakai dan pengguna menyelesaikan CAPTCHA sendiri. Tidak ada
+ *    penyelesai CAPTCHA di kode.
+ * 3. Kenapa LinkedIn manual-only? Kebijakan keamanan akun: worker dan ekstensi tidak dijalankan di domain LinkedIn.
+ * 4. Apa yang terjadi bila database error saat memutuskan target? `decideApprovalDispatch` menelan galat dan memilih 'worker'
+ *    (perilaku lama), supaya pembuatan persetujuan tidak gagal.
+ */
+// `isValidApplyEmail` (email-address.ts): pemeriksa alamat email ketat berbentuk type guard (`value is string`), mirip
+// aturan validasi `email` di Laravel.
 import { isValidApplyEmail } from './email-address.js'
+// private-job-access.ts: `selectJobWithVisibility` = query tabel `jobs` yang otomatis mengambil kolom `visibility, created_by`
+// bila ada; `isJobAccessibleToUser` = lowongan privat hanya boleh dibuka pembuatnya.
 import { isJobAccessibleToUser, selectJobWithVisibility } from './private-job-access.js'
 
+/**
+ * ApplyChannel: empat kanal lamaran (union type string literal, hanya salah satu nilai ini yang sah).
+ * - 'public_ats': formulir ATS publik (dapat diisi worker; atau langsung ekstensi untuk ATS rawan CAPTCHA).
+ * - 'email_direct': lamaran lewat email rekruter.
+ * - 'auth_portal': portal yang butuh login pengguna (ekstensi browser) termasuk LinkedIn (manual saja).
+ * - 'external_web': situs lain (karier perusahaan, Google Form, WhatsApp, Portal Uji).
+ * Kalau diubah: menambah nilai baru harus diikuti penanganan di `classifyJobChannel`, frontend (applyChannel.ts), dan tampilan
+ * yang membaca kanal.
+ */
 /**
  * Klasifikasi kanal lamaran untuk satu lowongan (`jobs` row).
  *
@@ -14,6 +87,14 @@ import { isJobAccessibleToUser, selectJobWithVisibility } from './private-job-ac
  */
 export type ApplyChannel = 'public_ats' | 'email_direct' | 'auth_portal' | 'external_web'
 
+/**
+ * Masukan `classifyJobChannel`: sebagian kolom baris `jobs`. Semua properti opsional (`?`) dan boleh null supaya fungsi
+ * tahan terhadap baris yang tidak lengkap. `platform` dan `platform_source` dua nama untuk label platform; `external_url`, `url`,
+ * `apply_url` tiga kemungkinan sumber URL lamaran; `resolved_apply_url` URL ATS yang pernah ditemukan; `apply_email` email rekruter.
+ * Catatan: `resolveApplyChannel` hanya mengambil kolom `id, platform_source, title, company, external_url, description` dari DB,
+ * jadi jalur DB tidak pernah mengisi `url`, `apply_url`, `apply_email`, atau `resolved_apply_url`. Properti itu hanya terisi bila
+ * pemanggil memberi baris sendiri ke `classifyJobChannel`.
+ */
 export interface JobChannelInput {
   id?: string | null
   platform?: string | null
@@ -26,6 +107,20 @@ export interface JobChannelInput {
   description?: string | null
 }
 
+/**
+ * Hasil klasifikasi (satu objek keputusan).
+ * - channel: salah satu ApplyChannel. platform: label platform (teks bebas, huruf kecil).
+ * - applyUrl: URL lamaran utama yang sudah disanitasi, atau null. resolvedApplyUrl: URL ATS publik yang ditemukan, atau null.
+ * - applyEmail: email rekruter bila ada.
+ * - autoWorkerSupported: worker headless boleh mengisi formulir ini sendiri.
+ * - emailApplySupported: bisa dikirim lewat Gmail. extensionSupported: host bisa dibuka Ekstensi Browser.
+ * - manualOnly: hanya boleh dilamar manual (tidak ada worker maupun ekstensi).
+ * - experimentalExtension?: ATS korporasi kompleks (Workday, iCIMS, Taleo, SuccessFactors) bersifat eksperimental di ekstensi.
+ * - extensionFirst?: true: ATS rawan CAPTCHA yang langsung ke ekstensi (tipe `true` = hanya boleh bernilai true atau tidak ada).
+ * - reason: penjelasan Bahasa Indonesia yang ditampilkan ke pengguna.
+ * Kalau diubah: bendera di sini yang dibaca `routesToExtension` dan `approvalDispatchTarget`; salah satunya keliru memindahkan
+ * lowongan ke jalur yang salah.
+ */
 export interface ChannelClassification {
   channel: ApplyChannel
   platform: string
@@ -46,6 +141,11 @@ export interface ChannelClassification {
   reason: string
 }
 
+// Impor ini berada di tengah file (bukan di atas). Di ES module, `import` selalu diangkat (hoisted) dan dijalankan lebih dulu,
+// jadi letaknya tidak berpengaruh pada perilaku, hanya pada keterbacaan.
+// Daftar domain dari domain-manifest.generated.ts (dibangkitkan dari shared/domains.json): `EXTENSION_LOGIN_PORTAL_DOMAINS` = portal
+// login yang diisi ekstensi, `KNOWN_ATS_DOMAINS` = semua ATS dikenal, `OTHER_AUTH_PORTAL_DOMAINS` = portal login lain yang tidak
+// didukung ekstensi, `PUBLIC_ATS_DOMAINS` = ATS publik.
 import {
   EXTENSION_LOGIN_PORTAL_DOMAINS,
   KNOWN_ATS_DOMAINS,
@@ -53,8 +153,15 @@ import {
   PUBLIC_ATS_DOMAINS,
 } from './domain-manifest.generated.js'
 
+// Re-export: meneruskan dua konstanta itu supaya file lain cukup mengimpor dari apply-channel.js.
 export { EXTENSION_LOGIN_PORTAL_DOMAINS, PUBLIC_ATS_DOMAINS }
 
+/**
+ * EXTENSION_HOST_DOMAINS: gabungan domain portal login dan ATS dikenal (spread `[...a, ...b]` menyalin isi dua array ke satu
+ * array baru). Tipe `readonly string[]` = array yang tidak boleh diubah isinya. Dipakai `isExtensionHost`/`isExtensionUrl`.
+ * Kalau diubah: host yang tidak ada di sini tidak bisa diberi izin oleh ekstensi, jadi lowongannya tidak akan diantre ke
+ * `extension_apply`.
+ */
 /**
  * Host yang benar-benar bisa dibuka dan diisi Ekstensi Browser: portal login (JobStreet, Glints, Kalibrr,
  * Dealls) dan ATS dikenal. Daftarnya sama dengan `optional_host_permissions` di extension/manifest.json (keduanya
@@ -63,6 +170,11 @@ export { EXTENSION_LOGIN_PORTAL_DOMAINS, PUBLIC_ATS_DOMAINS }
  */
 export const EXTENSION_HOST_DOMAINS: readonly string[] = [...EXTENSION_LOGIN_PORTAL_DOMAINS, ...KNOWN_ATS_DOMAINS]
 
+/**
+ * CORPORATE_COMPLEX_ATS_DOMAINS: ATS korporasi multi-langkah. `as const` membuat array menjadi tuple read-only dengan tipe
+ * literal ("myworkdayjobs.com" dan seterusnya), bukan sekadar string[]. Dipakai `isCorporateComplexAtsHost` untuk
+ * menandai lowongan sebagai eksperimental.
+ */
 /**
  * E2E-07: ATS korporasi multi-langkah / Shadow DOM tertutup yang tumpang tindih antara daftar ATS dikenal
  * dan portal autentikasi di shared/domains.json. Tetap didukung ekstensi, namun diberi tanda eksperimental
@@ -77,16 +189,28 @@ export const CORPORATE_COMPLEX_ATS_DOMAINS = [
   'successfactors.eu',
 ] as const
 
+/**
+ * Apakah `hostname` termasuk ATS korporasi kompleks (atau subdomainnya). Hostname kosong = false. `Boolean(hostname) && ...`
+ * memastikan hasil selalu boolean. Memanggil `hostMatchesDomain` yang didefinisikan lebih bawah (function declaration di-hoist).
+ */
 export function isCorporateComplexAtsHost(hostname: string): boolean {
   return Boolean(hostname) && hostMatchesDomain(hostname, CORPORATE_COMPLEX_ATS_DOMAINS)
 }
 
+/**
+ * Semua domain portal yang butuh login: linkedin.com, portal login yang diisi ekstensi, dan portal login lain. `...` = spread.
+ * Dipakai `classifyJobChannel` untuk mengenali portal lewat host.
+ */
 export const AUTH_PORTAL_DOMAINS = [
   'linkedin.com',
   ...EXTENSION_LOGIN_PORTAL_DOMAINS,
   ...OTHER_AUTH_PORTAL_DOMAINS,
 ] as const
 
+/**
+ * Label platform (kolom `platform`/`platform_source` di `jobs`) yang dianggap portal login. `Set` untuk pengecekan `.has()` cepat.
+ * Ini daftar LABEL, sedangkan AUTH_PORTAL_DOMAINS daftar HOST; `classifyJobChannel` memakai keduanya (cocok salah satu cukup).
+ */
 const AUTH_PORTAL_PLATFORMS = new Set([
   'linkedin',
   'jobstreet',
@@ -100,6 +224,11 @@ const AUTH_PORTAL_PLATFORMS = new Set([
   'glassdoor',
 ])
 
+/**
+ * Label platform ATS publik yang diisi worker. Teamtailor dan Manatal ditambahkan lewat REQ-059 (formulir publik tanpa login dan
+ * tanpa CAPTCHA terlihat); komentar STATUS di dalam daftar menjelaskannya. Label ini hanya dipakai bila URL belum dikenali sebagai
+ * ATS lewat host (lihat kondisi di `classifyJobChannel`).
+ */
 const PUBLIC_ATS_PLATFORMS = new Set([
   'greenhouse',
   'lever',
@@ -116,6 +245,10 @@ const PUBLIC_ATS_PLATFORMS = new Set([
   'manatal',
 ])
 
+/**
+ * Bagian lokal email (sebelum @) yang diabaikan karena bukan alamat rekruter: noreply, support, privacy, abuse, dan sejenisnya.
+ * Pencocokan memakai persis sama (bukan "mengandung"), huruf kecil.
+ */
 const IGNORED_EMAIL_LOCAL = new Set([
   'noreply',
   'no-reply',
@@ -130,6 +263,10 @@ const IGNORED_EMAIL_LOCAL = new Set([
   'abuse',
 ])
 
+/**
+ * Domain email yang diabaikan (contoh example.com, sentry.io, w3.org, schema.org): biasanya muncul sebagai contoh atau jejak
+ * teknis di deskripsi, bukan email rekruter. Subdomainnya juga diabaikan (lihat `extractApplyEmail`).
+ */
 const IGNORED_EMAIL_DOMAINS = [
   'example.com',
   'example.org',
@@ -140,6 +277,12 @@ const IGNORED_EMAIL_DOMAINS = [
   'schema.org',
 ]
 
+/**
+ * EXTENSION_FIRST_ATS: daftar ATS yang langsung ke ekstensi. Tiap elemen `{ platform, label, hosts }`; `hosts` adalah NAMA HOST
+ * persis (bukan pencocokan akhiran). Tipe `ReadonlyArray<{ ... }>` = array read-only berisi objek berbentuk itu.
+ * Kalau diubah: menambah host membuat lamaran ke host itu tidak lagi dicoba worker lebih dulu; salinan frontend
+ * (src/lib/applyChannel.ts) wajib disamakan (tests/extension-first-ats.test.ts menjaga keduanya).
+ */
 // STATUS REQ-061: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-first-ats.test.ts) | E2E BELUM
 /**
  * REQ-061 (keputusan Hans, 3 Des 2026): lamaran ke ATS yang hampir selalu menampilkan CAPTCHA ke browser headless worker
@@ -159,34 +302,71 @@ export const EXTENSION_FIRST_ATS: ReadonlyArray<{ platform: string; label: strin
   { platform: 'smartrecruiters', label: 'SmartRecruiters', hosts: ['jobs.smartrecruiters.com', 'careers.smartrecruiters.com'] },
 ]
 
+/**
+ * EXTENSION_FIRST_HOSTS: daftar datar semua host dari EXTENSION_FIRST_ATS (`flatMap` = untuk tiap ATS ambil `hosts` lalu ratakan).
+ * Di kode non-tes tidak ada yang memakainya; hanya tests/extension-first-ats.test.ts (pemeriksa kesamaan dengan salinan frontend).
+ */
 /** Semua host di `EXTENSION_FIRST_ATS` (huruf kecil). */
 export const EXTENSION_FIRST_HOSTS: readonly string[] = EXTENSION_FIRST_ATS.flatMap((ats) => ats.hosts)
 
+/**
+ * Mengenali ATS rawan CAPTCHA dari sebuah URL.
+ * Parameter: `rawUrl` (unknown: apa saja). Nilai kembali: 'ashby' | 'lever' | 'smartrecruiters', atau null.
+ * Langkah kerja: (1) pastikan string tidak kosong; (2) parse dengan `new URL`; (3) tolak protokol selain http/https;
+ * (4) ambil hostname huruf kecil dan buang titik di ujung; (5) cari ATS yang `hosts`-nya memuat host itu persis.
+ * Kasus tepi: URL tidak valid melempar galat pada `new URL`, ditangkap `catch` menjadi null.
+ * Kalau diubah: bila pencocokan diganti "endsWith" atau "includes", subdomain tak terkait (mis. situs lain yang menumpang domain
+ * sama) ikut dianggap ATS rawan CAPTCHA.
+ */
 /** Nama platform ATS rawan CAPTCHA untuk URL lamaran ini ('ashby' | 'lever' | 'smartrecruiters'), atau null. */
 export function extensionFirstPlatform(rawUrl: unknown): string | null {
   const safe = typeof rawUrl === 'string' ? rawUrl.trim() : ''
   if (!safe) return null
+  // `let host` dideklarasikan di luar `try` agar bisa dipakai sesudah blok try/catch. Variabel `u` hanya hidup di dalam `try`.
   let host = ''
   try {
     const u = new URL(safe)
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
+    // `.replace(/\.+$/, '')`: regex `\.+$` = satu atau lebih titik di UJUNG string (`$`); dihapus. Menangani hostname bentuk FQDN
+    // seperti "jobs.lever.co." (titik di akhir).
     host = u.hostname.toLowerCase().replace(/\.+$/, '')
+  // Optional catch binding (tanpa variabel): galat parse URL tidak dipakai, cukup dijadikan null.
   } catch {
     return null
   }
+  // `.find(...)` mengembalikan objek ATS pertama yang hostnya cocok atau undefined; `?.platform` mengambil nama platform dengan aman
+  // dan `?? null` mengubah undefined menjadi null.
   return EXTENSION_FIRST_ATS.find((ats) => ats.hosts.includes(host))?.platform ?? null
 }
 
+/**
+ * Apakah URL ini ATS rawan CAPTCHA (true bila `extensionFirstPlatform` tidak null). Dipakai `classifyJobChannel`.
+ */
 export function isExtensionFirstUrl(rawUrl: unknown): boolean {
   return extensionFirstPlatform(rawUrl) !== null
 }
 
+/**
+ * Apakah `hostname` sama dengan salah satu domain atau subdomain dari domain itu.
+ * Parameter: `hostname`, `domains` (daftar domain tanpa "www"). Nilai kembali: boolean.
+ * Langkah kerja: huruf kecil dan buang awalan "www." (regex `/^www\./`: `^` awal string, `www` huruf, `\.` titik literal);
+ * host kosong = false; true bila `host === d` atau `host` berakhiran `.d` (`endsWith`).
+ * Contoh: "jobs.lever.co" cocok domain "lever.co"; "notlever.co" TIDAK cocok karena harus ada titik sebelum domain.
+ * Kalau diubah: bila `endsWith(`.${d}`)` diganti `endsWith(d)`, "notlever.co" ikut cocok (celah keamanan: host mirip).
+ */
 export function hostMatchesDomain(hostname: string, domains: readonly string[]): boolean {
   const host = hostname.toLowerCase().replace(/^www\./, '')
   if (!host) return false
   return domains.some((d) => host === d || host.endsWith(`.${d}`))
 }
 
+/**
+ * Membersihkan URL: hanya mengembalikan URL http(s) yang valid dalam bentuk ternormalisasi.
+ * Parameter: `raw` (unknown). Nilai kembali: string URL (hasil `new URL(...).toString()`), atau null.
+ * Kasus tepi: bukan string, kosong, bukan http/https (mis. `javascript:` atau `file:`), atau tidak bisa di-parse menjadi null.
+ * `toString()` menormalkan bentuk (mis. host huruf kecil, menambah garis miring akhir pada URL tanpa path).
+ * Kalau diubah: melonggarkan protokol memungkinkan URL berbahaya masuk ke database dan dibuka pengguna.
+ */
 export function sanitizeHttpUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   const trimmed = raw.trim()
@@ -200,9 +380,25 @@ export function sanitizeHttpUrl(raw: unknown): string | null {
   }
 }
 
+// NON_PUBLIC_HOST_SUFFIXES: akhiran nama host yang menandakan jaringan lokal/internal; host sama dengan akhiran itu atau berakhir
+// `.<akhiran>` ditolak oleh `isPublicHttpUrl`.
 /** Akhiran nama host yang tidak pernah menjadi situs lowongan publik (jaringan lokal atau internal). */
 const NON_PUBLIC_HOST_SUFFIXES = ['localhost', 'local', 'localdomain', 'internal', 'intranet', 'lan', 'corp', 'home', 'home.arpa']
 
+/**
+ * Apakah `raw` URL situs publik yang pantas disimpan sebagai tautan lowongan (perlindungan awal terhadap SSRF).
+ * Parameter: `raw` (unknown). Nilai kembali: boolean.
+ * Langkah kerja:
+ * 1. `sanitizeHttpUrl` harus lolos (http/https valid).
+ * 2. Tolak bila URL memuat username atau password (`https://user:pass@host`).
+ * 3. Ambil host huruf kecil tanpa titik akhir; tolak bila kosong atau diawali "[" (IPv6 literal).
+ * 4. Pecah per titik; tolak bila hanya satu label (mis. "intranet").
+ * 5. Tolak bila label terakhir tidak mengandung huruf (artinya IP literal, mis. "127.0.0.1").
+ * 6. Tolak bila host sama atau berakhiran akhiran jaringan lokal (localhost, local, internal, corp, ...).
+ * Keterbatasan: hanya membaca teks URL. Nama domain publik yang di DNS mengarah ke IP privat tidak terdeteksi di sini; itu
+ * dilengkapi services/public-url-dns.service.ts yang memanggil fungsi ini lalu melakukan resolusi DNS.
+ * Kalau diubah: bila langkah 5 dibuang, alamat seperti "http://127.0.0.1/" lolos sebagai "domain publik".
+ */
 /**
  * URL http(s) yang pantas disimpan sebagai tautan lowongan: berhost nama domain publik, tanpa kredensial
  * di URL, bukan IP literal (IPv4 dalam bentuk apa pun maupun IPv6), bukan `localhost`, dan bukan nama host
@@ -212,27 +408,41 @@ const NON_PUBLIC_HOST_SUFFIXES = ['localhost', 'local', 'localdomain', 'internal
 export function isPublicHttpUrl(raw: unknown): boolean {
   const safe = sanitizeHttpUrl(raw)
   if (!safe) return false
+  // Aman tanpa try/catch: `safe` sudah hasil `sanitizeHttpUrl`, jadi pasti URL valid.
   const u = new URL(safe)
   if (u.username || u.password) return false
+  // `.replace(/\.+$/, '')`: buang titik di ujung nama host (bentuk FQDN).
   const host = u.hostname.toLowerCase().replace(/\.+$/, '')
   if (!host || host.startsWith('[')) return false
   const labels = host.split('.')
   if (labels.length < 2) return false
+  // Regex `/[a-z]/` hanya mencari SATU huruf a-z di label terakhir (host sudah huruf kecil). Label akhir yang seluruhnya angka berarti
+  // alamat IP, karena standar URL (WHATWG) mengubah bentuk IP seperti 0x7f.1 atau 2130706433 menjadi 127.0.0.1 sebelum sampai sini.
   // WHATWG URL menormalkan 0x7f.1 atau 2130706433 menjadi 127.0.0.1; label akhir tanpa huruf berarti IP literal.
   if (!/[a-z]/.test(labels[labels.length - 1])) return false
   return !NON_PUBLIC_HOST_SUFFIXES.some((s) => host === s || host.endsWith(`.${s}`))
 }
 
+/**
+ * Apakah host adalah portal login yang diisi ekstensi (JobStreet, Glints, Kalibrr, Dealls) atau subdomainnya. Dipakai di
+ * `classifyJobChannel` untuk mencegah label ATS pada URL portal login mengirim lowongan ke worker.
+ */
 /** Host adalah portal login yang diisi ekstensi (JobStreet, Glints, Kalibrr, Dealls) atau subdomainnya. */
 export function isLoginPortalHost(hostname: string): boolean {
   return hostMatchesDomain(hostname, EXTENSION_LOGIN_PORTAL_DOMAINS)
 }
 
+/**
+ * Apakah host termasuk daftar yang bisa dibuka ekstensi (portal login + ATS dikenal).
+ */
 /** Host (atau subdomainnya) ada di daftar yang bisa dibuka ekstensi. */
 export function isExtensionHost(hostname: string): boolean {
   return hostMatchesDomain(hostname, EXTENSION_HOST_DOMAINS)
 }
 
+/**
+ * Apakah URL lamaran valid dan hostnya bisa dibuka ekstensi. Hasil false untuk URL tidak valid; LinkedIn tidak pernah masuk daftar.
+ */
 /** URL lamaran http(s) yang hostnya bisa dibuka ekstensi. LinkedIn tidak pernah masuk daftar. */
 export function isExtensionUrl(rawUrl: unknown): boolean {
   const safe = sanitizeHttpUrl(rawUrl)
@@ -240,18 +450,32 @@ export function isExtensionUrl(rawUrl: unknown): boolean {
   return isExtensionHost(new URL(safe).hostname)
 }
 
+/**
+ * Apakah host adalah linkedin.com atau subdomainnya (www.linkedin.com, id.linkedin.com, ...).
+ */
 export function isLinkedInHost(hostname: string): boolean {
   return hostMatchesDomain(hostname, ['linkedin.com'])
 }
 
+/**
+ * Apakah `rawUrl` URL LinkedIn yang valid. Dipakai kebijakan manual-only di `classifyJobChannel` dan di
+ * services/extension-planner.ts / extension-runner.ts untuk menolak auto-apply di LinkedIn.
+ */
 export function isLinkedInUrl(rawUrl: unknown): boolean {
   const safe = sanitizeHttpUrl(rawUrl)
   if (!safe) return false
   return isLinkedInHost(new URL(safe).hostname)
 }
 
+/**
+ * Platform media sosial yang dikenali sebagai tautan postingan atau profil (bukan tautan lamaran).
+ */
 export type SocialPostPlatform = 'instagram' | 'x' | 'facebook' | 'threads' | 'tiktok' | 'linkedin_post'
 
+/**
+ * Nama tampilan tiap platform. `Record<SocialPostPlatform, string>` = objek yang WAJIB punya satu entri untuk tiap nilai tipe itu
+ * (TypeScript menolak bila ada yang terlewat).
+ */
 export const SOCIAL_POST_PLATFORM_LABELS: Record<SocialPostPlatform, string> = {
   instagram: 'Instagram',
   x: 'X (Twitter)',
@@ -261,6 +485,14 @@ export const SOCIAL_POST_PLATFORM_LABELS: Record<SocialPostPlatform, string> = {
   linkedin_post: 'LinkedIn',
 }
 
+/**
+ * Mengenali tautan postingan atau profil media sosial.
+ * Parameter: `rawUrl` (unknown). Nilai kembali: nama platform atau null.
+ * Langkah kerja: sanitasi URL; cocokkan host ke daftar domain tiap platform (instagram, x/twitter, facebook, threads, tiktok);
+ * untuk LinkedIn hanya jalur postingan yang dihitung (regex pada pathname).
+ * Kalau diubah: halaman lowongan LinkedIn (`/jobs`) sengaja TIDAK dihitung sebagai postingan, tetapi tetap manual-only di
+ * `classifyJobChannel`.
+ */
 /**
  * Tautan ke postingan atau profil media sosial (Instagram, X/Twitter, Facebook, Threads, TikTok, postingan LinkedIn).
  * Server tidak bisa membaca isinya karena platform-platform ini meminta login, dan tautan seperti ini bukan
@@ -276,24 +508,39 @@ export function detectSocialPostPlatform(rawUrl: unknown): SocialPostPlatform | 
   if (hostMatchesDomain(host, ['facebook.com', 'fb.com', 'fb.me', 'fb.watch'])) return 'facebook'
   if (hostMatchesDomain(host, ['threads.net', 'threads.com'])) return 'threads'
   if (hostMatchesDomain(host, ['tiktok.com'])) return 'tiktok'
+  // Regex `/^\/(?:posts|feed\/update|pulse|embed\/feed)(?:\/|$)/i` pada pathname: `^\/` diawali garis miring; salah satu dari
+  // "posts", "feed/update", "pulse", "embed/feed" (`\/` = garis miring literal, `(?:...)` kelompok tanpa tangkap, `|` atau);
+  // lalu `(?:\/|$)` = garis miring lagi atau akhir string (jadi "/postsX" tidak cocok); flag `i` = tidak peka huruf besar-kecil.
   if (isLinkedInHost(host) && /^\/(?:posts|feed\/update|pulse|embed\/feed)(?:\/|$)/i.test(u.pathname)) return 'linkedin_post'
   return null
 }
 
+/**
+ * Apakah URL berupa postingan/profil media sosial (true bila `detectSocialPostPlatform` tidak null).
+ */
 export function isSocialPostUrl(rawUrl: unknown): boolean {
   return detectSocialPostPlatform(rawUrl) !== null
 }
 
+/**
+ * Apakah host URL termasuk domain ATS publik (PUBLIC_ATS_DOMAINS) atau subdomainnya. URL tidak valid = false.
+ */
 export function isPublicAtsUrl(rawUrl: unknown): boolean {
   const safe = sanitizeHttpUrl(rawUrl)
   if (!safe) return false
   return hostMatchesDomain(new URL(safe).hostname, PUBLIC_ATS_DOMAINS)
 }
 
+// Portal Uji: halaman lamaran tiruan milik Applify untuk uji coba. Dikenali dari host dan awalan path di dua konstanta berikut;
+// diproses worker, bukan ekstensi.
 /** Portal Uji Applify: halaman lamaran tiruan milik Applify untuk uji coba (worker, bukan ekstensi; selaras FE J5-06). */
 const TEST_PORTAL_HOST = 'applify-smart-job-applications.vercel.app'
 const TEST_PORTAL_PATH = '/uji-portal'
 
+/**
+ * Apakah URL milik Portal Uji Applify: host persis sama dengan TEST_PORTAL_HOST DAN path persis "/uji-portal" atau diawali
+ * "/uji-portal/". Memakai `startsWith` dengan garis miring agar "/uji-portalx" tidak cocok.
+ */
 export function isTestPortalUrl(rawUrl: unknown): boolean {
   const safe = sanitizeHttpUrl(rawUrl)
   if (!safe) return false
@@ -301,14 +548,26 @@ export function isTestPortalUrl(rawUrl: unknown): boolean {
   return u.hostname.toLowerCase() === TEST_PORTAL_HOST && (u.pathname === TEST_PORTAL_PATH || u.pathname.startsWith(`${TEST_PORTAL_PATH}/`))
 }
 
+/**
+ * Host tautan WhatsApp (`as const` = tuple read-only literal).
+ */
 const WHATSAPP_HOSTS = ['wa.me', 'api.whatsapp.com', 'chat.whatsapp.com'] as const
 
+/**
+ * Apakah URL tautan WhatsApp (wa.me, api.whatsapp.com, chat.whatsapp.com). Lamaran lewat WhatsApp hanya dikirim manual.
+ */
 export function isWhatsAppUrl(rawUrl: unknown): boolean {
   const safe = sanitizeHttpUrl(rawUrl)
   if (!safe) return false
   return hostMatchesDomain(new URL(safe).hostname, WHATSAPP_HOSTS)
 }
 
+/**
+ * Apakah URL formulir Google Forms publik.
+ * Langkah: sanitasi; host huruf kecil tanpa "www."; true bila host "forms.gle" (shortlink); atau host "docs.google.com" dan path cocok
+ * `/^\/(?:u\/\d+\/)?forms\//i`: diawali "/", lalu opsional "u/<angka>/" (akun Google ke-N, `\d+` = satu atau lebih digit),
+ * lalu "forms/". Contoh: "/forms/d/e/..." dan "/u/1/forms/..." keduanya cocok.
+ */
 /** True untuk formulir Google Forms publik (termasuk /u/N/forms/ dan shortlink forms.gle). */
 export function isGoogleFormUrl(rawUrl: unknown): boolean {
   const safe = sanitizeHttpUrl(rawUrl)
@@ -319,8 +578,19 @@ export function isGoogleFormUrl(rawUrl: unknown): boolean {
   return host === 'docs.google.com' && /^\/(?:u\/\d+\/)?forms\//i.test(u.pathname)
 }
 
+/**
+ * Mengambil semua URL http(s) unik dari sebuah teks (misalnya deskripsi lowongan).
+ * Parameter: `text`. Nilai kembali: array URL ternormalisasi, urutan kemunculan, tanpa duplikat.
+ * Langkah kerja:
+ * 1. Regex `/https?:\/\/[^\s<>"'\])}`]+/gi`: "http" + "s" opsional (`s?`) + "://" lalu SATU atau lebih karakter (`+`) yang BUKAN
+ *    (`[^...]`) spasi (`\s`), `<`, `>`, tanda petik ganda/tunggal, `]`, `)`, `}`, atau backtick. Jadi URL berhenti pada penutup
+ *    kurung atau tanda kutip. Flag `g` = semua kecocokan, `i` = tidak peka huruf besar-kecil.
+ * 2. Buang tanda baca di ujung (`/[.,;:!?)]+$/`: salah satu karakter itu satu atau lebih di akhir).
+ * 3. Sanitasi dan buang yang tidak valid atau sudah pernah ada (`Set` `seen`).
+ */
 export function extractUrlsFromText(text: string): string[] {
   if (!text) return []
+  // `text.match(regex)` dengan flag g mengembalikan array semua kecocokan atau null bila tidak ada; `?? []` menjaganya jadi array.
   const matches = text.match(/https?:\/\/[^\s<>"'\])}`]+/gi) ?? []
   const seen = new Set<string>()
   const urls: string[] = []
@@ -334,6 +604,10 @@ export function extractUrlsFromText(text: string): string[] {
   return urls
 }
 
+/**
+ * Mengambil URL ATS publik pertama dari teks deskripsi (atau null). Dipakai `classifyJobChannel` untuk meningkatkan kanal bila
+ * deskripsi memuat tautan langsung ke Greenhouse, Lever, dan sebagainya.
+ */
 export function extractPublicAtsUrl(description: string): string | null {
   for (const url of extractUrlsFromText(description)) {
     if (isPublicAtsUrl(url)) return url
@@ -341,12 +615,27 @@ export function extractPublicAtsUrl(description: string): string | null {
   return null
 }
 
+/**
+ * Mengambil email rekruter pertama yang layak dari teks.
+ * Parameter: `description`. Nilai kembali: email (huruf asli), atau null.
+ * Langkah kerja:
+ * 1. Regex `/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}/g`: bagian lokal (huruf, angka, titik, garis bawah, %, +, -), "@",
+ *    domain (huruf, angka, titik, tanda hubung), titik literal (`\.`), lalu akhiran huruf 2 sampai 63 karakter (`{2,63}`).
+ *    Tanda `-` di ujung kelas karakter berarti tanda hubung literal.
+ * 2. Buang tanda baca di ujung kandidat.
+ * 3. Lewati bila tidak lolos `isValidApplyEmail` (aturan ketat), bagian lokalnya ada di IGNORED_EMAIL_LOCAL, atau domainnya
+ *    (atau induknya) ada di IGNORED_EMAIL_DOMAINS.
+ * 4. Kembalikan kandidat pertama yang lolos.
+ * Kalau diubah: bila daftar abaikan dikosongkan, alamat noreply atau contoh "user@example.com" bisa menjadi email rekruter dan
+ * lowongan salah diarahkan ke `email_direct`.
+ */
 export function extractApplyEmail(description: string): string | null {
   if (!description) return null
   const matches = description.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}/g) ?? []
   for (const raw of matches) {
     const candidate = raw.trim().replace(/[.,;:!?)]+$/, '')
     if (!isValidApplyEmail(candidate)) continue
+    // Destructuring array hasil `split('@')`: bagian sebelum dan sesudah "@" (setelah huruf kecil agar pembandingan konsisten).
     const [local, domain] = candidate.toLowerCase().split('@')
     if (IGNORED_EMAIL_LOCAL.has(local)) continue
     if (IGNORED_EMAIL_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`))) continue
@@ -355,18 +644,52 @@ export function extractApplyEmail(description: string): string | null {
   return null
 }
 
+/**
+ * Inti file: menentukan kanal lamaran satu lowongan. Murni (tidak membaca DB atau jaringan).
+ *
+ * Parameter: `job` = JobChannelInput (baris `jobs` sebagian). Nilai kembali: ChannelClassification.
+ * Langkah kerja (pengecekan berurutan, yang pertama cocok langsung dikembalikan):
+ * 1. Hitung bahan: label `platform`, `primaryUrl` (pertama yang valid dari external_url, url, apply_url), URL ATS dari beberapa
+ *    sumber, dan email rekruter.
+ * 2. LinkedIn (URL LinkedIn, atau label linkedin tanpa URL): `auth_portal`, manual-only, worker dan ekstensi mati.
+ * 3. Portal Uji Applify: `external_web`, worker.
+ * 4. ATS publik (ada URL ATS, atau label ATS publik dengan URL yang BUKAN di portal login):
+ *    a. ATS rawan CAPTCHA dengan host yang bisa dibuka ekstensi: worker mati, ekstensi duluan (`extensionFirst`).
+ *    b. Selain itu: worker boleh (`autoWorkerSupported` true bila ada URL), ekstensi bila host didukung.
+ * 5. Ada email rekruter: `email_direct`.
+ * 6. Portal login (host di AUTH_PORTAL_DOMAINS atau label di AUTH_PORTAL_PLATFORMS): `auth_portal`; ekstensi bila host didukung;
+ *    eksperimental bila ATS korporasi kompleks.
+ * 7. Tautan WhatsApp: `external_web`, manual-only.
+ * 8. Google Form: `external_web`, worker lebih dulu dan ekstensi cadangan.
+ * 9. Sisanya: `external_web` (ekstensi bila host didukung; tanpa URL pun dikembalikan dengan alasan "belum memiliki tautan").
+ * Efek samping: tidak ada.
+ * Kalau diubah: mengubah urutan mengubah jalur lamaran; mis. memindahkan cek email ke atas membuat lowongan ATS yang menyebut email
+ * terkirim lewat Gmail, bukan formulir. Mengubah `reason` hanya mengubah teks penjelasan di UI.
+ */
 export function classifyJobChannel(job: JobChannelInput): ChannelClassification {
+  // Label platform: `job.platform ?? job.platform_source ?? ''` (dua nama kolom, pakai yang ada), diubah ke string, di-trim, huruf kecil.
+  // `??` = pakai sisi kanan hanya bila sisi kiri null/undefined.
   const platform = String(job.platform ?? job.platform_source ?? '')
     .trim()
     .toLowerCase()
   const description = String(job.description ?? '')
+  // `primaryUrl`: URL lamaran utama. `a ?? b ?? c` mengambil yang pertama yang tidak null, dan tiap kandidat sudah lewat `sanitizeHttpUrl`
+  // (jadi null bila tidak valid).
   const primaryUrl =
     sanitizeHttpUrl(job.external_url) ?? sanitizeHttpUrl(job.url) ?? sanitizeHttpUrl(job.apply_url)
+  // `storedResolvedAts`: URL ATS yang pernah tersimpan di `resolved_apply_url`, hanya dipakai bila benar-benar URL ATS publik.
   const storedResolvedAts = isPublicAtsUrl(job.resolved_apply_url) ? sanitizeHttpUrl(job.resolved_apply_url) : null
+  // `descAtsUrl`: URL ATS publik yang ditemukan di dalam teks deskripsi (atau null).
   const descAtsUrl = extractPublicAtsUrl(description)
+  // Urutan prioritas URL ATS: jika URL utama sendiri ATS publik pakai itu; kalau tidak, pakai yang tersimpan, lalu yang ada di deskripsi.
+  // Perhatikan prioritas operator: `??` lebih kuat daripada `? :`, jadi dibaca `isPublicAtsUrl(primaryUrl) ? primaryUrl : (storedResolvedAts ?? descAtsUrl)`.
   const resolvedAtsUrl = isPublicAtsUrl(primaryUrl) ? primaryUrl : storedResolvedAts ?? descAtsUrl
+  // Email rekruter: pakai kolom `apply_email` bila valid, kalau tidak cari di deskripsi. `isValidApplyEmail` bertipe type guard sehingga
+  // TypeScript tahu hasilnya string pada cabang benar.
   const applyEmail = isValidApplyEmail(job.apply_email) ? job.apply_email : extractApplyEmail(description)
 
+  // Cabang 1: LinkedIn. `isLinkedInUrl(primaryUrl) || (platform === 'linkedin' && !primaryUrl)`: URL-nya LinkedIn, atau labelnya linkedin
+  // dan tidak ada URL sama sekali. Semua bendera otomatis mati dan `manualOnly: true`.
   // Kebijakan LinkedIn manual-only: baik worker headless maupun ekstensi menolak auto-apply di LinkedIn.
   if (isLinkedInUrl(primaryUrl) || (platform === 'linkedin' && !primaryUrl)) {
     return {
@@ -383,6 +706,7 @@ export function classifyJobChannel(job: JobChannelInput): ChannelClassification 
     }
   }
 
+  // Cabang 2: Portal Uji Applify (halaman uji milik Applify). Dikerjakan worker, ekstensi mati.
   // Portal Uji Applify diproses agen (worker), bukan ekstensi (selaras frontend J5-06).
   if (isTestPortalUrl(primaryUrl)) {
     return {
@@ -399,15 +723,24 @@ export function classifyJobChannel(job: JobChannelInput): ChannelClassification 
     }
   }
 
+  // `primaryOnLoginPortal`: true bila URL utama berada di portal login (JobStreet, Glints, ...). Dipakai agar label platform ATS yang
+  // salah pada data campur aduk tidak mengirim lowongan portal login ke worker. `Boolean(primaryUrl) && ...` mencegah `new URL(null)`;
+  // `primaryUrl as string` = penegasan tipe (sudah dijamin tidak null oleh cek di kirinya).
   // Label platform ATS pada URL portal login (data campur aduk) tidak boleh mengirim lowongan itu ke worker.
   const primaryOnLoginPortal = Boolean(primaryUrl) && isLoginPortalHost(new URL(primaryUrl as string).hostname)
 
+  // Cabang 3: ATS publik. Syarat: ada URL ATS yang ditemukan, ATAU label platform termasuk PUBLIC_ATS_PLATFORMS dengan URL utama yang
+  // ada dan bukan portal login.
   if (resolvedAtsUrl || (platform && PUBLIC_ATS_PLATFORMS.has(platform) && primaryUrl && !primaryOnLoginPortal)) {
+    // `targetUrl` = URL ATS bila ada, kalau tidak URL utama. `extensionSupported` = host target bisa dibuka ekstensi.
     const targetUrl = resolvedAtsUrl ?? primaryUrl
     const extensionSupported = isExtensionUrl(targetUrl)
+    // `extensionFirst`: true bila ekstensi mendukung host itu DAN host itu ada di daftar ATS rawan CAPTCHA (Ashby/Lever/SmartRecruiters).
     // STATUS REQ-061: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (tests/extension-first-ats.test.ts) | E2E BELUM
     // Ashby, Lever, dan SmartRecruiters: ekstensi lebih dulu (lihat EXTENSION_FIRST_ATS). Syaratnya host-nya memang bisa dibuka ekstensi.
     const extensionFirst = extensionSupported && isExtensionFirstUrl(targetUrl)
+    // Cabang 3a: ekstensi lebih dulu. `autoWorkerSupported: false` supaya `routesToExtension` memilih ekstensi; `extensionFirst: true`.
+    // Label platform: label asli, atau nama dari `extensionFirstPlatform`, atau 'ats'.
     if (extensionFirst) {
       return {
         channel: 'public_ats',
@@ -424,6 +757,8 @@ export function classifyJobChannel(job: JobChannelInput): ChannelClassification 
           'Formulir ATS publik yang sering menampilkan CAPTCHA ke agen server, jadi langsung dikerjakan Ekstensi Browser Applify di browser kamu. Bila CAPTCHA masih muncul, kamu menyelesaikannya sendiri lalu menekan Kirim Sekarang di panel ekstensi.',
       }
     }
+    // Cabang 3b: ATS publik biasa. Worker boleh jika ada URL target; ekstensi bila host didukung. Alasan membedakan apakah tautan ATS
+    // ditemukan di deskripsi (URL utama berbeda dari URL ATS) atau memang URL utamanya.
     return {
       channel: 'public_ats',
       platform: platform || 'ats',
@@ -441,6 +776,7 @@ export function classifyJobChannel(job: JobChannelInput): ChannelClassification 
     }
   }
 
+  // Cabang 4: email rekruter. Worker mati, email didukung, ekstensi mengikuti host URL utama. Cabang ini berada SEBELUM cek portal login.
   if (applyEmail) {
     return {
       channel: 'email_direct',
@@ -456,11 +792,14 @@ export function classifyJobChannel(job: JobChannelInput): ChannelClassification 
     }
   }
 
+  // `primaryHost` = hostname URL utama (string kosong bila tidak ada URL). Dipakai cabang portal dan cabang terakhir.
   const primaryHost = primaryUrl ? new URL(primaryUrl).hostname : ''
+  // `isPortal`: host cocok AUTH_PORTAL_DOMAINS, ATAU label platform ada di AUTH_PORTAL_PLATFORMS. Tanda `? :` memberi false bila label kosong.
   const isPortal =
     (primaryHost && hostMatchesDomain(primaryHost, AUTH_PORTAL_DOMAINS)) ||
     (platform ? AUTH_PORTAL_PLATFORMS.has(platform) : false)
 
+  // Cabang 6: portal login. `viaExtension` = host bisa dibuka ekstensi; `experimentalExtension` = lewat ekstensi DAN ATS korporasi kompleks.
   if (isPortal) {
     const viaExtension = isExtensionUrl(primaryUrl)
     const experimentalExtension = viaExtension && isCorporateComplexAtsHost(primaryHost)
@@ -474,6 +813,7 @@ export function classifyJobChannel(job: JobChannelInput): ChannelClassification 
       emailApplySupported: false,
       extensionSupported: viaExtension,
       manualOnly: false,
+      // Spread bersyarat: properti `experimentalExtension: true` ditambahkan hanya bila eksperimental; kalau tidak, `{}` (tidak ada properti).
       ...(experimentalExtension ? { experimentalExtension: true } : {}),
       reason: experimentalExtension
         ? 'Portal ATS korporasi kompleks ini bersifat eksperimental untuk Ekstensi Browser; melamar manual di situs perusahaan disarankan bila formulir multi-langkah gagal.'
@@ -483,6 +823,7 @@ export function classifyJobChannel(job: JobChannelInput): ChannelClassification 
     }
   }
 
+  // Cabang 7: WhatsApp, manual saja (tidak dijalankan agen maupun ekstensi).
   if (isWhatsAppUrl(primaryUrl)) {
     return {
       channel: 'external_web',
@@ -498,6 +839,8 @@ export function classifyJobChannel(job: JobChannelInput): ChannelClassification 
     }
   }
 
+  // Cabang 8: Google Form publik. Worker lebih dulu; bila formulir butuh login Google, unggah berkas, CAPTCHA, atau pertanyaan wajib
+  // tambahan, penanganan beralih ke ekstensi.
   // Google Forms dijalankan worker terlebih dahulu (formulir publik) dan mendukung handoff ke Ekstensi Browser
   // bila formulir meminta login Google, unggah berkas, CAPTCHA, atau ada pertanyaan wajib tanpa jawaban.
   if (isGoogleFormUrl(primaryUrl)) {
@@ -516,6 +859,8 @@ export function classifyJobChannel(job: JobChannelInput): ChannelClassification 
     }
   }
 
+  // Cabang 9 (terakhir): sisanya `external_web`. Bila host didukung ekstensi, ekstensi dipakai; ATS korporasi kompleks diberi tanda
+  // eksperimental. `reason` memakai ternary bersarang: tanpa URL, eksperimental, lewat ekstensi, atau belum didukung.
   const externalViaExtension = isExtensionUrl(primaryUrl)
   const externalExperimental = externalViaExtension && isCorporateComplexAtsHost(primaryHost)
   return {
@@ -540,6 +885,13 @@ export function classifyJobChannel(job: JobChannelInput): ChannelClassification 
 }
 
 /**
+ * Apakah lowongan ini harus dikerjakan Ekstensi Browser (antrean `extension_apply`).
+ * Parameter: `c` = ChannelClassification (boleh null/undefined). Nilai kembali: boolean.
+ * Syarat (semua harus benar): klasifikasi ada, kanal bukan `email_direct`, bukan `manualOnly`, worker TIDAK mendukung
+ * (`!autoWorkerSupported`), dan ekstensi mendukung. `Boolean(...)` memastikan hasil boolean walau `c` null.
+ * Kalau diubah: bila syarat `!c.autoWorkerSupported` dibuang, ATS publik yang diisi worker ikut dialihkan ke ekstensi.
+ */
+/**
  * Lowongan ini harus dikerjakan Ekstensi Browser (antrean `extension_apply`): bukan LinkedIn (`manualOnly`),
  * bukan email langsung (`email_direct`), bukan ATS publik yang diisi worker, dan hostnya ada di daftar yang
  * bisa dibuka ekstensi. ATS publik rawan CAPTCHA (`extensionFirst`, REQ-061) ikut masuk karena
@@ -549,8 +901,19 @@ export function routesToExtension(c: ChannelClassification | null | undefined): 
   return Boolean(c && c.channel !== 'email_direct' && !c.manualOnly && !c.autoWorkerSupported && c.extensionSupported)
 }
 
+/**
+ * Target eksekusi saat persetujuan disetujui: 'worker' (antrean `apply`), 'extension' (antrean `extension_apply`), 'email_direct'
+ * (lewat panel Email Apply), atau 'manual' (hanya dicatat).
+ */
 export type ApprovalDispatchTarget = 'worker' | 'extension' | 'email_direct' | 'manual'
 
+/**
+ * Menurunkan target eksekusi dari klasifikasi.
+ * Parameter: `c` (boleh null). Nilai kembali: ApprovalDispatchTarget.
+ * Langkah kerja (berurutan): tanpa klasifikasi -> 'worker' (cadangan, perilaku lama); `manualOnly` -> 'manual'; kanal
+ * `email_direct` -> 'email_direct'; `routesToExtension(c)` -> 'extension'; selain itu 'worker'.
+ * Kalau diubah: urutan penting; memindahkan cek `routesToExtension` ke atas bisa membuat lowongan manual-only masuk antrean ekstensi.
+ */
 /**
  * Menentukan target eksekusi saat pengguna menekan Setujui (`POST /api/approvals/:id/approve`):
  *   - `manual`       : LinkedIn / `manualOnly` — persetujuan dicatat tetapi TIDAK mengantrekan worker/ekstensi.
@@ -566,13 +929,28 @@ export function approvalDispatchTarget(c: ChannelClassification | null | undefin
   return 'worker'
 }
 
+/**
+ * Apakah isi kolom jsonb `application_logs.details` menandakan kiriman tertahan CAPTCHA/anti-bot.
+ * Parameter: `details` (unknown). Nilai kembali: true bila `details.reason === 'captcha_blocked'` atau
+ * `details.submit_check.verdict === 'captcha_blocked'`. Bukan objek -> false. `?.` = akses aman bila `submit_check` null/undefined.
+ */
 /** True bila satu baris `application_logs.details` mencatat kiriman yang tertahan CAPTCHA atau tantangan anti-bot. */
 export function logShowsCaptcha(details: unknown): boolean {
   if (!details || typeof details !== 'object') return false
+  // Penegasan tipe: memberi tahu TypeScript bentuk yang diharapkan dari `details` (kedua properti opsional dan bertipe unknown).
   const d = details as { reason?: unknown; submit_check?: { verdict?: unknown } | null }
   return d.reason === 'captcha_blocked' || d.submit_check?.verdict === 'captcha_blocked'
 }
 
+/**
+ * Apakah percobaan agen sebelumnya untuk lowongan ini tertahan CAPTCHA.
+ * Parameter: `db` (objek dengan `from(table)`), `userId`, `jobId`. Nilai kembali: Promise<boolean>.
+ * Padanan SQL: SELECT details FROM application_logs WHERE user_id = :userId AND job_id = :jobId ORDER BY created_at DESC LIMIT 20.
+ * Lalu true bila salah satu dari 20 baris terbaru memenuhi `logShowsCaptcha`.
+ * Kasus tepi: galat query atau hasil bukan array = false (tetap ke worker). `try/catch` juga menelan galat tak terduga.
+ * Efek samping: hanya membaca DB.
+ * Kalau diubah: memperbesar `limit` mencari CAPTCHA lebih jauh ke belakang; menurunkannya ke 1 hanya melihat percobaan terakhir.
+ */
 /**
  * Apakah percobaan agen sebelumnya untuk lowongan ini tertahan CAPTCHA (misalnya Turnstile Workable, OTO-03, 30 November
  * 2026). Browser headless worker tidak bisa melewati tantangan itu, jadi persetujuan ulang untuk lowongan yang sama
@@ -595,11 +973,26 @@ export async function priorCaptchaBlock(db: { from(table: string): any }, userId
   }
 }
 
+/**
+ * Membaca lowongan dari DB lalu mengklasifikasikannya.
+ *
+ * Parameter: `db` (objek `{ from }`), `jobId`, `opts.userId` (opsional; bila diberikan, lowongan privat milik orang lain disembunyikan).
+ * Nilai kembali: Promise<ChannelClassification | null> (null = lowongan tidak ada atau tidak boleh diakses).
+ * Langkah kerja:
+ * 1. Ambil baris `jobs` lewat `selectJobWithVisibility` dengan kolom id, platform_source, title, company, external_url, description.
+ *    Padanan SQL: SELECT id, platform_source, title, company, external_url, description, visibility, created_by FROM jobs WHERE id = :jobId LIMIT 1.
+ * 2. Galat kode '22P02' (Postgres: teks bukan UUID yang sah) menjadi null (diperlakukan "tidak ditemukan"); galat lain dilempar.
+ * 3. Tidak ada baris -> null. Bila `userId` diberikan dan lowongan tidak boleh diakses pengguna itu -> null.
+ * 4. Panggil `classifyJobChannel`.
+ * Efek samping: membaca DB.
+ * Kalau diubah: bila cek `isJobAccessibleToUser` dibuang, pengguna bisa melihat klasifikasi lowongan privat orang lain.
+ */
 export async function resolveApplyChannel(
   db: { from(table: string): any },
   jobId: string,
   opts?: { userId?: string }
 ): Promise<ChannelClassification | null> {
+  // Destructuring hasil query: ambil `data` sebagai `job` (ganti nama) dan `error`. Supabase tidak melempar galat query; ia mengisinya di `error`.
   const { data: job, error } = await selectJobWithVisibility(
     db,
     jobId,
@@ -607,16 +1000,25 @@ export async function resolveApplyChannel(
   )
 
   if (error) {
+    // Kode '22P02' = invalid_text_representation (mis. id bukan UUID). Dibalas "tidak ditemukan" agar rute memberi 404, bukan 500.
     if (error.code === '22P02') return null
     throw new Error(`channel lookup failed: ${error.message}`)
   }
   if (!job) return null
+  // `opts?.userId !== undefined`: cek privasi hanya bila pemanggil menyebut userId. Pemanggil tanpa userId (mis. kode internal) tidak
+  // disaring.
   if (opts?.userId !== undefined && !isJobAccessibleToUser(job, opts.userId)) {
     return null
   }
   return classifyJobChannel(job)
 }
 
+/**
+ * Menerjemahkan target eksekusi ke nilai kolom `approval_requests.apply_channel`.
+ * Parameter: `target`. Nilai kembali: 'worker' | 'extension' untuk dua target yang diantre, null untuk 'email_direct' dan 'manual'
+ * (tidak diantre, jadi kolom tidak ditulis dan memakai nilai bawaan database). Kolom ini bertanda NOT NULL dengan bawaan 'worker'
+ * dan CHECK hanya 'worker' atau 'extension' (lihat komentar lama di bawah).
+ */
 // STATUS BL-018: SELESAI | unit+integrasi LOLOS | E2E LOLOS 2026-12-03 oleh Claude (Dealls PT Artra Intra Teknologi, persetujuan cac42502 terkirim, bukti vault 51) | BEKU: jangan ubah
 /**
  * Kolom `approval_requests.apply_channel` (NOT NULL, bawaan 'worker', CHECK 'worker' atau 'extension') untuk satu target
@@ -626,6 +1028,17 @@ export function approvalChannelColumn(target: ApprovalDispatchTarget): 'worker' 
   return target === 'worker' || target === 'extension' ? target : null
 }
 
+/**
+ * Satu-satunya keputusan target eksekusi untuk satu lowongan, dipakai saat persetujuan DIBUAT dan saat DISETUJUI agar keduanya selalu sama.
+ * Parameter: `db`, `userId`, `jobId`. Nilai kembali: Promise<ApprovalDispatchTarget>; tidak pernah melempar.
+ * Langkah kerja:
+ * 1. `resolveApplyChannel` (dengan userId, jadi lowongan privat orang lain tidak terbaca).
+ * 2. `approvalDispatchTarget` menurunkan target.
+ * 3. Bila target 'worker', ekstensi didukung, dan sebelumnya pernah tertahan CAPTCHA (`priorCaptchaBlock`): ubah ke 'extension'.
+ * 4. Galat apa pun = 'worker'.
+ * Efek samping: membaca DB (jobs dan application_logs); tidak menulis.
+ * Kalau diubah: tanpa langkah 3, persetujuan ulang untuk lowongan yang tertahan CAPTCHA terus dicoba worker dan gagal lagi.
+ */
 /**
  * Satu-satunya keputusan target eksekusi untuk satu lowongan: dipakai saat persetujuan DIBUAT (supaya baris `pending`
  * tidak membawa nilai bawaan 'worker' padahal lowongannya portal login) dan saat DISETUJUI (yang mengantrekan pekerjaan).
@@ -639,11 +1052,14 @@ export async function decideApprovalDispatch(
   try {
     const classified = await resolveApplyChannel(db, jobId, { userId })
     let target = approvalDispatchTarget(classified)
+    // Cek CAPTCHA hanya dijalankan bila target sementara 'worker' dan ekstensi memang mendukung host itu (hemat query: `&&` berhenti
+    // pada kondisi pertama yang salah). `classified?.extensionSupported` aman bila `classified` null.
     // Worker pernah tertahan CAPTCHA di lowongan ini: ulangi lewat ekstensi, tempat pengguna bisa menyelesaikannya.
     if (target === 'worker' && classified?.extensionSupported && (await priorCaptchaBlock(db, userId, jobId))) {
       target = 'extension'
     }
     return target
+  // Galat apa pun (DB, jaringan) dijawab 'worker' agar pembuatan atau persetujuan lamaran tidak gagal.
   } catch {
     return 'worker'
   }

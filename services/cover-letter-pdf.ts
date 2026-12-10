@@ -1,3 +1,46 @@
+// services/cover-letter-pdf.ts: pembuat berkas PDF dari teks surat lamaran, tanpa pustaka luar.
+//
+// CATATAN KHUSUS (alasan berkas ini hanya diberi komentar di blok paling atas)
+// Tes tests/gel5-infra-crypto.test.ts (J5-10) membandingkan isi berkas ini dengan worker/src/lib/coverLetterPdf.ts setelah membuang deretan baris `//` di awal berkas.
+// Komentar di tengah kode akan membuat kedua salinan berbeda dan tes gagal. Karena itu seluruh penjelasan ada di blok ini, dan kode di bawahnya tidak disentuh.
+// Bila logika diubah, ubah juga salinan di worker.
+//
+// PERAN FILE
+// Ekstensi browser kadang harus mengunggah surat lamaran sebagai berkas (kolom "Cover letter" berupa input file di portal). Surat yang disetujui pengguna tersimpan sebagai teks di `approval_requests.cover_letter`.
+// `buildCoverLetterPdf(teks, { title })` mengubah teks itu menjadi dokumen PDF 1.4 (kembali berupa `Buffer`). Fungsinya murni: tidak membaca berkas, tidak memakai jaringan atau jam, dan tidak mencatat isi surat ke log (isi surat adalah data pribadi).
+//
+// POSISI DI ALUR APPLIFY
+// - Dipanggil services/extension-documents.ts (`loadExtensionDocument`, untuk jenis `cover_letter`) yang melayani GET /api/extension/documents/:approvalId/:kind di api/routes/extension.ts. Ekstensi mengunduh PDF itu lalu menaruhnya di kolom unggah berkas portal.
+// - Worker (Playwright) punya salinan sendiri, worker/src/lib/coverLetterPdf.ts, untuk jalur lamaran lewat server. Tes tests/cover-letter-pdf.test.ts memeriksa perilakunya.
+//
+// ANALOGI LARAVEL
+// Mirip helper kecil yang memanggil dompdf (`Pdf::loadHTML(...)->output()`), tetapi ditulis tangan: tata letak dan struktur PDF dibuat langsung supaya tidak ada dependensi dan hasilnya sama di backend maupun worker.
+//
+// DAFTAR ISI (urutan di berkas)
+// - CoverLetterPdfOptions, MAX_COVER_LETTER_CHARS: opsi dan batas masukan (20.000 karakter; sisanya dibuang).
+// - PDF_PAGE_WIDTH, PDF_PAGE_HEIGHT, PDF_MARGIN, PDF_FONT_SIZE, PDF_LEADING, FIRST_BASELINE, LINES_PER_PAGE, MAX_LINE_UNITS, MAX_BLANK_RUN: ukuran halaman dan tata letak.
+// - HELVETICA_WIDTHS, glyphWidth, unitsOf, textWidthPt: lebar huruf Helvetica (tabel AFM Adobe, satuan 1/1000 ukuran huruf).
+// - WIN_ANSI_EXTRA, STAND_IN, isDropped, isSpaceLike, isLineBreak, toWinAnsiLines: normalisasi teks Unicode ke WinAnsi (Windows-1252).
+// - escapePdfText: pelolosan karakter khusus string PDF.
+// - breakWord, wrapLine, layoutPages: pemotongan baris dan pembagian halaman.
+// - pageStream, cleanTitle, buildCoverLetterPdf: isi halaman, judul dokumen, dan perakit PDF.
+//
+// CARA KERJA (ringkas, sesuai kode)
+// 1. Ukuran: A4 = 595 x 842 poin, margin 72 poin, huruf Helvetica 11 poin (font standar Type1 dengan WinAnsiEncoding, jadi tidak ada font yang ditanam), jarak antarbaris 15 poin.
+//    Baris pertama di y = 842 - 72 - 11 = 759; jumlah baris per halaman = floor((759 - 72) / 15) + 1 = 46. Lebar baris = 451 poin = 41.000 satuan AFM pada 11 poin.
+// 2. `toWinAnsiLines`: teks dinormalkan NFC, dipotong di 20.000 karakter, lalu dipecah per baris. CRLF dihitung satu pemisah; tab menjadi empat spasi; spasi Unicode aneh menjadi spasi biasa;
+//    karakter kontrol, lebar-nol, dan tanda gabung dibuang; karakter WinAnsi tambahan (kutip lengkung, tanda pisah, euro) dipetakan ke kodenya (128 sampai 159); beberapa lambang (ligatur "fi", minus Unicode) diganti padanan sederhana; sisanya menjadi "?".
+// 3. `wrapLine`: kata dipotong ke baris menurut lebar huruf sebenarnya (bukan jumlah karakter). Kata yang lebih lebar dari satu baris dipecah dengan `breakWord`. Baris kosong tetap satu baris kosong.
+// 4. `layoutPages`: baris kosong beruntun dibatasi dua, baris kosong di awal dan di akhir dibuang, tidak ada halaman yang dimulai dengan baris kosong, halaman penuh langsung dipotong; teks kosong tetap menghasilkan satu halaman kosong.
+// 5. `buildCoverLetterPdf`: objek PDF disusun berurutan (1 Catalog, 2 Pages, 3 Font, lalu tiap halaman = satu objek Page dan satu aliran isi, dan terakhir kamus Info bila ada judul).
+//    Tabel `xref` (daftar posisi byte tiap objek) dihitung dari panjang string. Itu benar karena seluruh isi ASCII; karakter di atas 126 ditulis sebagai escape oktal (`\ddd`) oleh `escapePdfText`. Satu-satunya byte non-ASCII adalah komentar biner di baris kedua (kepala berkas),
+//    dan hasil akhirnya dikodekan `latin1` agar satu karakter tetap satu byte.
+//
+// PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+// 1. Kenapa PDF dibuat sendiri, bukan pakai pustaka? Surat hanya teks polos, jadi tata letak sederhana cukup. Tanpa dependensi berarti tidak ada kerentanan pihak ketiga, hasil identik di backend dan worker, dan mudah diuji.
+// 2. Apa batasnya? Huruf di luar Windows-1252 (misalnya aksara Mandarin atau Arab) menjadi "?", tidak ada format tebal atau miring, dan surat dipotong di 20.000 karakter. Cukup untuk surat lamaran berbahasa Indonesia atau Inggris.
+// 3. Kenapa lebar kata dihitung dari tabel? Helvetica proporsional ("i" lebih sempit dari "m"); menghitung karakter akan membuat baris terlalu panjang atau pendek. Tabel lebar standar Adobe memberi pemotongan baris yang sama dengan pemampil PDF.
+// 4. Apakah isi surat dicatat di log? Tidak. Berkas ini tidak memanggil log apa pun.
 // Port of worker/src/lib/coverLetterPdf.ts (24 November 2026), copied as is so the two files can be compared with a plain diff.
 // Keep them in step: a change to the layout in one place belongs in the other (tests/cover-letter-pdf.test.ts mirrors the worker's).
 // Cover letter text -> PDF 1.4, without any dependency. Pure: no file, no network, no clock.

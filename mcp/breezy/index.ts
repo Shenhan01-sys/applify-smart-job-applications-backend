@@ -1,3 +1,24 @@
+/*
+ * KLIEN BREEZY HR (mcp/breezy/index.ts)
+ *
+ * PERAN FILE
+ * Mengambil lowongan dari feed JSON publik Breezy HR (`https://<slug>.breezy.hr/json`, tanpa API key), menyaring menurut judul dan lokasi, lalu mengunduh halaman HTML lowongan hanya untuk kandidat teratas guna mengambil deskripsi
+ * (dengan Cheerio, pustaka pengurai HTML mirip jQuery). Hasil dinormalkan ke `JobPosting` (mcp/shared/types.ts). Jenis sumber 'ats'; pola dua tahap yang sama dengan Greenhouse.
+ *
+ * POSISI DI ALUR APPLIFY
+ * - Didaftarkan di services/mcp-registry.ts; dipanggil oleh services/job-aggregation.service.ts untuk tiap papan, dan oleh mcp/server.ts.
+ * - Memanggil: `getOrFetchBoardPayload` (cache, mcp/shared/board-cache.ts), `this.fetch` (kelas dasar), `fetch` global untuk halaman HTML, dan fungsi bantu mcp/shared/utils.ts.
+ * - Hasil: `JobPosting` yang disimpan ke tabel `jobs`; `apply_url` = `<url lowongan>/apply` yang diisi worker (formulir satu halaman tanpa login menurut komentar kode).
+ *
+ * ANALOGI LARAVEL
+ * Seperti layanan yang memanggil `Http::get()` untuk daftar, lalu memakai `Symfony\DomCrawler` (di sini Cheerio) untuk menyedot teks dari halaman HTML tiap lowongan.
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ * - "Mengapa slug dan URL divalidasi ketat?" Slug menjadi nama host (`<slug>.breezy.hr`); tanpa validasi, nilai seperti `evil.com/x` bisa membuat server meminta host lain (SSRF, Server-Side Request Forgery).
+ *   `SLUG_RE` hanya mengizinkan satu label DNS, dan `breezyJobUrl` hanya menerima https, host tepat `<slug>.breezy.hr`, tanpa kredensial dan port, serta jalur berawalan `/p/`.
+ * - "Kenapa pengalihan (redirect) tidak diikuti saat mengunduh halaman?" Menurut komentar kode, lowongan yang sudah tutup dialihkan ke beranda papan; mengikutinya akan mengambil deskripsi yang salah.
+ * - "Mengapa lowongan '[DO NOT APPLY]' dibuang?" Papan nyata (kredivo-group, 3 Des 2026) memuat lowongan percobaan milik perusahaan yang tidak boleh dilamar.
+ */
 import { load } from 'cheerio'
 import { BROWSER_LIKE_USER_AGENT, BaseMCPClient, JobPosting, MCPResponse, SearchParams } from '../shared/types.js'
 import { getOrFetchBoardPayload } from '../shared/board-cache.js'
@@ -26,14 +47,18 @@ import {
  * Dua tahap seperti Greenhouse: daftar disaring menurut judul dan lokasi, deskripsi hanya diunduh untuk kandidat teratas.
  */
 
+// Konstanta pembatas: batas waktu unduhan daftar (15 detik) dan detail (10 detik), jumlah maksimum lowongan per papan yang deskripsinya diunduh (10), dan jumlah unduhan detail bersamaan (5). Garis bawah pada angka hanya pemisah ribuan.
 export const BREEZY_LIST_TIMEOUT_MS = 15_000
 export const BREEZY_DETAIL_TIMEOUT_MS = 10_000
 export const BREEZY_DETAILS_PER_BOARD = 10
 const DETAIL_CONCURRENCY = 5
 
+// Regex satu label DNS: diawali dan diakhiri huruf atau angka, di tengah boleh tanda hubung, panjang total sampai 63 karakter. `^` dan `$` = awal dan akhir teks; flag `i` = abaikan besar-kecil huruf.
 /** Slug menjadi nama host, jadi hanya satu label DNS yang boleh lewat (mencegah permintaan ke host lain). */
 const SLUG_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i
 
+// Memeriksa dan merapikan URL lowongan dari feed. Nilai kembali: URL bersih tanpa garis miring di akhir, atau `null` bila tidak memenuhi aturan (slug tidak sah, bukan teks, bukan URL sah, protokol bukan https, host bukan `<slug>.breezy.hr`, ada user/password/port, atau jalur tidak berawalan `/p/`).
+// `try/catch` menangkap galat `new URL(...)` untuk teks yang bukan URL.
 /** URL lowongan dari feed hanya diikuti bila https dan tepat di host papan itu sendiri. */
 export function breezyJobUrl(slug: string, raw: unknown): string | null {
   if (!SLUG_RE.test(slug) || typeof raw !== 'string') return null
@@ -47,8 +72,10 @@ export function breezyJobUrl(slug: string, raw: unknown): string | null {
   }
 }
 
+// Daftar lokasi satu lowongan: pakai array `locations` bila ada isinya; selain itu bungkus `location` tunggal dalam array; selain itu array kosong.
 const locationList = (job: any): any[] => (Array.isArray(job?.locations) && job.locations.length ? job.locations : job?.location ? [job.location] : [])
 
+// (Penjelasan tambahan.) Menyusun teks lokasi dari nama lokasi, nama negara, lalu penanda 'Remote' atau 'Hybrid' (dari `breezyWorkHint`), tanpa duplikat. Fungsi dalam `add` (closure) menambah teks hanya bila tidak kosong dan belum ada. Kosong -> 'Unknown'.
 /** Teks lokasi: nama tiap lokasi, nama negaranya ("Jakarta, ID" tidak memuat kata Indonesia), lalu penanda Remote/Hybrid. */
 export function breezyLocationText(job: any): string {
   const parts: string[] = []
@@ -66,17 +93,21 @@ export function breezyLocationText(job: any): string {
   return parts.join(', ') || 'Unknown'
 }
 
+// Petunjuk tipe kerja dari data lokasi: 'hybrid' bila ada lokasi dengan `remote_details.value === 'hybrid'`; 'remote' bila ada lokasi `is_remote === true`; selain itu string kosong (tidak diketahui). Tipe kembalian berupa gabungan literal (hanya tiga nilai itu yang sah).
 export function breezyWorkHint(job: any): 'remote' | 'hybrid' | '' {
   const list = locationList(job)
   if (list.some((l) => l?.remote_details?.value === 'hybrid')) return 'hybrid'
   return list.some((l) => l?.is_remote === true) ? 'remote' : ''
 }
 
+// (Penjelasan tambahan.) `load(html)` dari Cheerio mengurai HTML menjadi objek `$` yang dipakai seperti selektor CSS. Prioritas: isi `div.description` pertama; bila kosong, cari blok JSON-LD (`script` bertipe application/ld+json) berjenis JobPosting dan ambil `description`-nya. Tidak ada keduanya -> string kosong.
 /** Deskripsi dari halaman lowongan: `div.description`, cadangan ld+json JobPosting. */
 export function extractBreezyDescription(html: string): string {
   const $ = load(html)
+  // Ambil HTML dari elemen `div` berkelas `description` pertama; bila ada isinya, bersihkan dengan `htmlToText`.
   const block = $('div.description').first().html()
   if (block && block.trim()) return htmlToText(block)
+  // Cadangan: periksa tiap blok JSON-LD. Karakter kontrol (kode 0 sampai 31) diganti spasi sebelum `JSON.parse` karena membuat JSON tidak sah; blok rusak dilewati oleh `catch`.
   for (const el of $('script[type="application/ld+json"]').toArray()) {
     try {
       const data = JSON.parse($(el).text().replace(/[\u0000-\u001f]+/g, ' '))
@@ -88,6 +119,8 @@ export function extractBreezyDescription(html: string): string {
   return ''
 }
 
+// Mengubah satu lowongan feed menjadi `JobPosting`. `description` bernilai bawaan '' (parameter berbawaan: dipakai bila pemanggil tidak mengisinya). `null` bila bukan objek, tanpa `name`/`id`, atau URL lowongan tidak lolos `breezyJobUrl`.
+// Perusahaan diambil dari `company.name`, cadangan slug. Gaji hanya disimpan sebagai teks `salary_range` (tidak dipecah jadi angka).
 export function normalizeBreezyJob(job: any, slug: string, description = ''): JobPosting | null {
   if (!job || typeof job !== 'object' || !job.name || !job.id) return null
   const url = breezyJobUrl(slug, job.url)
@@ -95,6 +128,7 @@ export function normalizeBreezyJob(job: any, slug: string, description = ''): Jo
   const title = String(job.name).trim()
   const company = typeof job.company?.name === 'string' && job.company.name.trim() ? job.company.name.trim() : slug
   const salary = typeof job.salary === 'string' ? job.salary.trim() : ''
+  // Objek hasil bentuk `JobPosting`. `apply_url` = URL lowongan + `/apply`. Tipe pekerjaan dari `type.id` (seragam) lebih dulu, cadangan `type.name` (bisa berbahasa lain). `...(salary ? { salary_range: salary } : {})` menyalin `salary_range` hanya bila ada gaji (spread objek kosong tidak menambah apa pun).
   return {
     id: String(job.id),
     title,
@@ -114,11 +148,13 @@ export function normalizeBreezyJob(job: any, slug: string, description = ''): Jo
   }
 }
 
+// Mengubah `published_date` menjadi milidetik untuk pengurutan "terbaru dulu"; tanggal tak terbaca menjadi 0.
 const publishedMs = (j: any): number => {
   const t = Date.parse(j?.published_date ?? '')
   return Number.isNaN(t) ? 0 : t
 }
 
+// Klien Breezy. Mewarisi `BaseMCPClient`; `kind = 'ats' as const`; `requiresCompany = true`. `baseUrl` berisi pola `{company}` hanya sebagai penanda; URL sebenarnya dibangun dari slug di tiap metode.
 export class BreezyMCPClient extends BaseMCPClient {
   name = 'breezy'
   baseUrl = 'https://{company}.breezy.hr'
@@ -126,6 +162,8 @@ export class BreezyMCPClient extends BaseMCPClient {
   kind = 'ats' as const
   requiresCompany = true
 
+  // (Penjelasan tambahan.) `protected` = hanya bisa dipanggil dari kelas ini dan turunannya (seperti PHP). Memakai `fetch` global karena `this.fetch` di kelas dasar membaca JSON, sedangkan di sini yang dibutuhkan teks HTML. `redirect: 'manual'` = tidak mengikuti pengalihan;
+  // tanggapan 3xx membuat `res.ok` salah sehingga dilempar galat `HTTP <kode>`. Header `User-Agent` memakai `BROWSER_LIKE_USER_AGENT`.
   /** Halaman HTML lowongan. Pengalihan tidak diikuti: lowongan tutup dialihkan ke beranda papan. */
   protected async fetchText(url: string): Promise<string> {
     const res = await fetch(url, {
@@ -137,6 +175,7 @@ export class BreezyMCPClient extends BaseMCPClient {
     return res.text()
   }
 
+  // Mengambil feed `/json` papan lewat cache (kunci `breezy:list:<slug>`), menolak jawaban yang bukan array, dan membuang lowongan tanpa nama/id serta yang bertanda "do not apply". `private` = hanya dipakai di kelas ini.
   private async listing(slug: string): Promise<any[]> {
     return getOrFetchBoardPayload<any[]>(`breezy:list:${slug}`, async () => {
       const data = await this.fetch(`https://${slug}.breezy.hr/json`, { timeoutMs: BREEZY_LIST_TIMEOUT_MS })
@@ -146,12 +185,14 @@ export class BreezyMCPClient extends BaseMCPClient {
     })
   }
 
+  // Deskripsi satu lowongan: bila URL tidak lolos validasi kembalikan ''; selain itu unduh halaman, ekstrak deskripsi, dan cache per lowongan (`breezy:job:<slug>:<id>`).
   private async description(slug: string, job: any): Promise<string> {
     const url = breezyJobUrl(slug, job.url)
     if (!url) return ''
     return getOrFetchBoardPayload<string>(`breezy:job:${slug}:${job.id}`, async () => extractBreezyDescription(await this.fetchText(url)))
   }
 
+  // Mencari lowongan satu papan dalam dua tahap: (1) daftar disaring judul dan lokasi; (2) deskripsi diunduh untuk kandidat teratas lalu disaring ulang dengan `matchesKeywords`. Slug divalidasi `SLUG_RE` dan dijadikan huruf kecil. Galat ditangkap dan dikembalikan sebagai `success: false`.
   // STATUS REQ-059: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/breezy-discovery.test.ts) | E2E BELUM
   async searchJobs(params: SearchParams): Promise<MCPResponse> {
     const { company, keywords, keywordMode, location } = params
@@ -159,29 +200,36 @@ export class BreezyMCPClient extends BaseMCPClient {
     if (!SLUG_RE.test(company)) return { success: false, error: 'breezy: slug papan tidak sah' }
     const slug = company.toLowerCase()
     try {
+      // Ambil daftar ringan papan (dari cache bila masih segar).
       const listing = await this.listing(slug)
+      // Prasaring judul dengan aturan kata kunci yang dipilih `keywordMode`.
       const titleMatched = listing.filter((j) => matchesTitleKeywords(j.name, keywords, keywordMode))
+      // Penyaringan lokasi: `kept` lolos, `dropped` jumlah yang dibuang, `samples` contoh lokasi yang dibuang. Fungsi panah `(j) => breezyLocationText(j)` mengambil teks lokasi tiap lowongan.
       // STATUS UAT-022: SELESAI | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru: "QA intern" Dealls 5 dari 5 kartu QA; "QA Engineer" Remote Greenhouse 0 hasil dengan petunjuk lokasi, bukti vault 51) | BEKU: jangan ubah
       // Lowongan yang cocok kata kunci tetapi dibuang lokasi dihitung dan dilaporkan (data.droppedByLocation) untuk petunjuk pencarian.
       const byLocation = partitionByLocation(titleMatched, (j) => breezyLocationText(j), location)
+      // Urutkan kandidat menurut skor judul (`compareKeywordScore`) lalu yang terbaru dulu (operator `||` jatuh ke pembanding kedua bila yang pertama 0), ambil `BREEZY_DETAILS_PER_BOARD` teratas, kembalikan hanya lowongannya (`c.j`).
       const candidates = byLocation.kept
         .map((j) => ({ j, k: keywordScore({ title: j.name }, keywords) }))
         .sort((a, b) => compareKeywordScore(a.k, b.k) || publishedMs(b.j) - publishedMs(a.j))
         .slice(0, BREEZY_DETAILS_PER_BOARD)
         .map((c) => c.j)
 
+      // Tahap 2: unduh deskripsi kandidat (paling banyak `DETAIL_CONCURRENCY` bersamaan), normalisasi, lalu saring ulang dengan `matchesKeywords`. `.catch(() => '')` menelan galat unduhan dan memakai deskripsi kosong.
       // Gagal mengunduh satu deskripsi tidak membuang lowongannya.
       const jobs = (
         await mapWithConcurrency(candidates, DETAIL_CONCURRENCY, async (j) =>
           normalizeBreezyJob(j, slug, await this.description(slug, j).catch(() => '')),
         )
       ).filter((j: JobPosting | null): j is JobPosting => !!j && matchesKeywords(j, keywords, keywordMode))
+      // Jawaban sukses: hasil, jumlahnya, jumlah lowongan di papan, dan statistik lowongan yang dibuang karena lokasi (untuk petunjuk pencarian di antarmuka).
       return { success: true, data: { jobs, total: jobs.length, totalOnBoard: listing.length, droppedByLocation: byLocation.dropped, droppedLocationSamples: byLocation.samples } }
     } catch (error: any) {
       return { success: false, error: `breezy(${slug}): ${error.message}` }
     }
   }
 
+  // Mengambil satu lowongan berdasarkan id dari daftar papan (bukan endpoint terpisah), lalu mengunduh deskripsinya. Berbeda dengan pencarian, galat unduhan deskripsi di sini membuat jawaban `success: false`.
   async getJobDetails(jobId: string, company?: string): Promise<MCPResponse> {
     if (!company || !SLUG_RE.test(company)) return { success: false, error: 'breezy: company (slug papan) wajib untuk detail' }
     const slug = company.toLowerCase()

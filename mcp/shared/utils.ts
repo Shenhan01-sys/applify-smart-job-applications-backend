@@ -1,8 +1,49 @@
+/*
+ * UTILITAS BERSAMA KLIEN SUMBER LOWONGAN (mcp/shared/utils.ts)
+ *
+ * PERAN FILE
+ * Kumpulan fungsi murni (tanpa jaringan, tanpa database) yang dipakai semua klien portal dan layanan agregasi untuk: membersihkan HTML menjadi teks,
+ * memecah dan mencocokkan kata kunci pencarian dengan judul/deskripsi lowongan, menyaring dan mencocokkan lokasi (termasuk aturan "remote yang bisa
+ * diambil dari Indonesia"), menghitung skor relevansi, menebak tingkat pengalaman, tipe kerja, dan tipe pekerjaan, serta penolong konkurensi. Karena murni,
+ * semuanya mudah diuji dengan fixture data nyata (folder mcp/__tests__/).
+ *
+ * POSISI DI ALUR APPLIFY
+ * - Dipanggil oleh semua klien di mcp/<portal>/index.ts (menormalkan data portal ke bentuk `JobPosting` dari mcp/shared/types.ts), oleh services/job-aggregation.service.ts
+ *   (filter lokasi, skor kata kunci, deduplikasi), services/job-ingest.service.ts (skor `jobs.match_score`), dan services/job-ranking.service.ts.
+ * - Memanggil: tidak ada modul lain (sengaja; modul job-ranking mengimpor file ini, jadi file ini tidak boleh mengimpor balik).
+ * - Hasil akhir yang dilihat pengguna: urutan dan daftar kartu di halaman /jobs, termasuk apa yang tersaring dan petunjuk "longgarkan pencarian".
+ *
+ * ANALOGI LARAVEL
+ * Seperti helper global (`app/helpers.php`) atau kelas `Str`/`Arr` berisi banyak fungsi kecil. Bagian pencocokan kata kunci setara scope Eloquent
+ * `scopeSearch($query, $keywords)` tetapi dikerjakan di memori PHP/JS setelah data diambil, bukan di SQL, karena data berasal dari API portal, bukan dari database sendiri.
+ *
+ * DAFTAR ISI (kelompok)
+ * - Teks: `decodeEntities`, `htmlToText`, `normalizeText`, `tokenize`, `hasTerm`.
+ * - Kata kunci: `KeywordMode`, `WORD_SUFFIXES`, `WORD_ALIASES`, `ALIAS_VETO`, `canonicalKeywordText`, `sameWord`, `aliasesOf`, `wordsHaveTerm`, `keywordTokens`, `keywordHits`,
+ *   `keywordScore`, `compareKeywordScore`, `MAX_TITLE_ONLY_TOKENS`, `MODIFIER_TOKENS`, `requiredKeywordTokens`, `matchesTitleKeywords`, `matchesKeywords`, `matchesPortalKeywords`.
+ * - Lokasi: `LOCATION_ALIASES`, `LOCATION_ALIAS_GROUPS`, `INDONESIAN_PLACES`, `splitLocations`, `DEFAULT_SEARCH_LOCATION`, `isRemoteFriendlyLocation`, `matchesPlace`, `matchesLocation`, `partitionByLocation`.
+ * - Skor dan klasifikasi: `relevanceScore`, `matchScoreOf`, `detectExperienceLevel`, `guessExperienceLevel`, `experienceFields`, `detectWorkType`, `normalizeWorkType`, `workTypeFields`, `normalizeJobType`, `jobTypeFromTitle`.
+ * - Konkurensi: `sleep`, `mapWithConcurrency`.
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ * - "Bagaimana skor relevansi dihitung?" `relevanceScore`: tiap token kata kunci yang muncul di JUDUL bernilai 3, di deskripsi saja 1; tiap skill kandidat yang muncul bernilai 2.
+ *   Skor = total bobot cocok dibagi bobot maksimum dikali 100. Tidak memakai AI, jadi siapa pun dapat menghitung ulang dengan data yang sama (dapat diverifikasi).
+ * - "Kenapa kata kunci diketik 'Intern' tidak mencocokkan 'International'?" Dulu pencocokan awalan bebas (token >= 4 huruf) meloloskan hampir semua lowongan. Sekarang `sameWord` hanya
+ *   mengizinkan akhiran umum (s, es, ed, er, ing, ship, ...), sehingga 'intern' cocok dengan 'interns' dan 'internship' tetapi tidak 'international'.
+ * - "Kenapa 'Remote - US' tidak lolos untuk filter 'Remote'?" Pengguna ada di Indonesia; remote yang dibatasi ke negara/wilayah lain tidak bisa diambil. `isRemoteFriendlyLocation` menerima
+ *   remote tanpa batasan, atau yang menyebut Indonesia atau wilayah luas (APAC, Asia, Global); kata tak dikenal di samping "remote" dianggap tempat dan menolak (lebih aman menyembunyikan yang meragukan).
+ * - "Kenapa nilai bawaan 'mid' dan 'on-site' tetap disimpan?" Kolom enum tabel jobs tidak boleh berubah; flag `*_known` membedakan data dari sumber dengan tebakan bawaan agar filter pengguna jujur.
+ */
 /**
  * Utilitas bersama untuk klien sumber lowongan (MCP clients).
  * Semua fungsi murni (tanpa I/O) supaya mudah diuji dengan fixture.
  */
 
+/**
+ * Mengubah entitas HTML umum menjadi karakter asli: `&nbsp;` -> spasi, `&lt;` -> `<`, `&gt;` -> `>`, `&quot;` -> `"`, `&#39;`/`&apos;` -> `'`, `&#123;` (kode angka) -> karakternya, `&amp;` -> `&`.
+ * Urutan penting: `&amp;` DIGANTI TERAKHIR agar teks seperti `&amp;lt;` tidak ikut terdekode dua kali menjadi `<`. Flag regex: `g` = semua kemunculan, `i` = abaikan huruf besar-kecil.
+ * `(_, n) => String.fromCharCode(Number(n))` : callback pengganti; `n` = angka yang ditangkap `(\d+)`, `_` = seluruh kecocokan yang tidak dipakai.
+ */
 function decodeEntities(s: string): string {
   return s
     .replace(/&nbsp;/gi, ' ')
@@ -14,6 +55,10 @@ function decodeEntities(s: string): string {
     .replace(/&amp;/gi, '&')
 }
 
+// (Penjelasan tambahan.) Parameter `html` bertipe `unknown` (bisa apa saja; bukan string atau kosong -> ''). Nilai kembali: teks polos.
+// Langkah: (1) bila teks tampak HTML ter-escape (regex `&lt;\/?[a-z]` = "&lt;" lalu opsional "/" lalu huruf, mis. "&lt;p"), dekode dulu; (2) buang blok `<script>` dan `<style>` beserta isinya (regex memakai referensi balik `\1` agar penutupnya sama dengan pembukanya);
+// (3) `<br>` menjadi baris baru; penutup `</p|div|li|h1-6|tr>` menjadi baris baru; (4) buang tag lain; (5) dekode entitas; (6) ratakan spasi/tab, rapatkan baris kosong berulang, `trim`.
+// Efek samping: tidak ada. Kalau diubah: melewatkan langkah (1) membuat konten Greenhouse (yang berupa HTML ter-escape) tetap berisi tag.
 /** Ubah HTML (termasuk HTML yang di-escape, mis. konten Greenhouse) menjadi teks polos. */
 export function htmlToText(html: unknown): string {
   if (typeof html !== 'string' || !html) return ''
@@ -31,6 +76,8 @@ export function htmlToText(html: unknown): string {
     .trim()
 }
 
+// (Penjelasan tambahan.) Rantai langkah: huruf kecil -> `normalize('NFKD')` (memecah huruf beraksen menjadi huruf dasar + tanda diakritik) -> hapus tanda diakritik (rentang Unicode U+0300 sampai U+036F) ->
+// ganti karakter di luar `a-z 0-9 + # . / spasi -` dengan spasi (menjaga "c++", "c#", ".net", "node.js") -> rapatkan spasi -> `trim`. `String(s ?? '')` aman untuk null/undefined.
 /** Normalisasi teks untuk pencocokan kata kunci (huruf kecil, tanpa tanda baca). */
 export function normalizeText(s: unknown): string {
   return String(s ?? '')
@@ -42,11 +89,13 @@ export function normalizeText(s: unknown): string {
     .trim()
 }
 
+// Kata sambung yang diabaikan saat memecah kueri (Inggris dan Indonesia). `Set` = kumpulan dengan pencarian cepat.
 const STOPWORDS = new Set([
   'and', 'or', 'the', 'of', 'for', 'in', 'at', 'a', 'an', 'to', 'with',
   'dan', 'atau', 'di', 'ke', 'dari', 'untuk', 'yang', 'dengan',
 ])
 
+// (Penjelasan tambahan.) Langkah: normalisasi, pecah per spasi, buang tanda `-`, `.`, `/` di awal dan akhir tiap kata (regex `^[-./]+|[-./]+$`), lalu simpan hanya kata panjang > 1 dan bukan stopword.
 /** Pecah kueri kata kunci menjadi token bermakna. */
 export function tokenize(query: unknown): string[] {
   return normalizeText(query)
@@ -55,6 +104,8 @@ export function tokenize(query: unknown): string[] {
     .filter((t) => t.length > 1 && !STOPWORDS.has(t))
 }
 
+// (Penjelasan tambahan.) Cara kerja: kedua string diberi spasi di sekitar titik dan garis miring (`.` dan `/` dijadikan kata sendiri), `hay` dibungkus spasi di kedua ujung supaya pencarian ` kata ` cocok untuk kata utuh.
+// Cocok bila ` term ` ada di `hay`; atau, untuk term >= 4 huruf, bila ` term` (awalan kata) ada. Term kosong -> false.
 /**
  * Cek apakah `term` muncul sebagai kata utuh di `hay` (hay sudah dinormalisasi).
  * Token >= 4 huruf juga cocok sebagai awalan kata (engineer ~ engineers).
@@ -67,6 +118,7 @@ export function hasTerm(hay: string, term: string): boolean {
   return t.length >= 4 && h.includes(` ${t}`)
 }
 
+// Dua mode saringan kata kunci. Dipakai oleh `matchesKeywords` dan turunannya; pemanggil memilihnya dari asal kueri (diketik pengguna atau turunan profil).
 /**
  * Mode saringan kata kunci untuk sumber ATS (lihat matchesKeywords).
  *  - 'title'     : kata kunci yang diketik pengguna. Lowongan harus cocok di JUDUL; deskripsi saja tidak cukup.
@@ -74,12 +126,15 @@ export function hasTerm(hay: string, term: string): boolean {
  */
 export type KeywordMode = 'title' | 'relevance'
 
+// Akhiran yang diizinkan agar dua kata dianggap "kata yang sama" oleh `sameWord` (mis. engineer ~ engineers, intern ~ internship).
 // STATUS UAT-038: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/greenhouse-discovery.test.ts) | E2E BELUM
 // Pencocokan token untuk saringan kata kunci. hasTerm di atas mencocokkan awalan bebas untuk token >= 4 huruf, sehingga
 // "intern" cocok dengan "international"/"internal" dan hampir semua deskripsi lolos untuk kata kunci "Intern"
 // (data nyata aCommerce: 47 dari 84 lowongan). Di sini hanya akhiran umum yang diizinkan.
 const WORD_SUFFIXES = new Set(['s', 'es', 'ed', 'er', 'ers', 'ing', 'ings', 'ship', 'ships'])
 
+// Kamus sinonim jabatan: kunci = kata di kueri, nilai = kata atau frasa lain yang juga dicari di judul (searah). `Readonly<Record<string, readonly string[]>>` = kamus yang tidak bisa diubah isinya: kunci teks, nilai array teks hanya-baca.
+// Contoh: kueri "engineer" ikut mencocokkan "developer" dan "programmer"; kueri "magang" mencocokkan "intern". Ada padanan Inggris-Indonesia (analyst-analis, manager-manajer, staff-staf).
 /**
  * Sinonim peran, kecil dan eksplisit, searah (kata kueri -> padanan yang ikut dicari di judul). Sebagian besar sama
  * dengan entri ID_EN_SYNONYM_GROUPS di services/job-ranking.service.ts (tidak diimpor dari sana karena modul itu
@@ -118,6 +173,7 @@ const WORD_ALIASES: Readonly<Record<string, readonly string[]>> = {
   staf: ['staff'],
 }
 
+// Aturan pembatal sinonim: bila judul memuat pola tertentu, sinonim itu TIDAK dipakai. Contoh: sinonim "tester" dibatalkan untuk "penetration tester" (peran keamanan, bukan QA). `RegExp` di sini berupa literal regex; `\b` = batas kata; `(er|ers|ing)` = alternatif akhiran.
 /**
  * Sinonim yang dibatalkan oleh konteks judul. "Penetration Tester" dan "Security Tester" adalah peran keamanan, bukan QA;
  * "Manufacturing/RF/Hardware Test Engineer" menguji perangkat keras (data nyata Axon). Hanya berlaku untuk pencocokan lewat
@@ -128,6 +184,7 @@ const ALIAS_VETO: Readonly<Record<string, RegExp>> = {
   'test engineer': /\b(manufacturing|electrical|rf|hardware|mechanical|field operations|production|environmental|calibration|wafer|chip|silicon)\b/,
 }
 
+// (Penjelasan tambahan.) Menyatukan penulisan majemuk: "back-end"/"back end" -> "backend", "front end" -> "frontend", "full-stack" -> "fullstack", "quality assurance" -> "qa". `[\s-]` = satu spasi atau tanda hubung; `\b` = batas kata.
 /** Samakan penulisan majemuk yang lazim di judul lowongan (sudah dinormalisasi): back-end, full stack, quality assurance. */
 function canonicalKeywordText(normalized: string): string {
   return normalized
@@ -137,8 +194,11 @@ function canonicalKeywordText(normalized: string): string {
     .replace(/\bquality assurance\b/g, 'qa')
 }
 
+// Memecah teks menjadi kata dengan pemisah spasi, titik, garis miring, atau tanda hubung. `.filter(Boolean)` membuang string kosong.
 const matchWords = (s: string): string[] => s.split(/[\s./-]+/).filter(Boolean)
 
+// (Penjelasan tambahan.) Langkah: sama persis -> true. Selain itu tentukan yang pendek dan panjang (destructuring array dengan ternary). True bila kata pendek >= 4 huruf, kata panjang berawalan kata pendek, dan sisanya (akhiran) ada di `WORD_SUFFIXES`.
+// Contoh: engineer/engineering tidak cocok (akhiran "ing" ada tetapi "engineer"+"ing" = "engineering", jadi sisa "ing" -> true), intern/international tidak cocok (sisa "national" tidak diizinkan).
 /** Kata teks `word` setara dengan kata kueri `term`: sama persis, atau beda akhiran umum (engineer ~ engineering). */
 function sameWord(word: string, term: string): boolean {
   if (word === term) return true
@@ -146,12 +206,16 @@ function sameWord(word: string, term: string): boolean {
   return short.length >= 4 && long.startsWith(short) && WORD_SUFFIXES.has(long.slice(short.length))
 }
 
+// (Penjelasan tambahan.) Mencari kunci `WORD_ALIASES` yang sama dengan `term` (termasuk bentuk berakhiran) lalu mengembalikan `[term, ...sinonim]`; tanpa kecocokan hanya `[term]`.
 /** Kata kueri beserta sinonimnya; bentuk berakhiran ikut ("engineering" memakai entri "engineer"). */
 function aliasesOf(term: string): readonly string[] {
   const key = Object.keys(WORD_ALIASES).find((k) => sameWord(k, term))
   return key ? [term, ...WORD_ALIASES[key]] : [term]
 }
 
+// (Penjelasan tambahan.) Apakah daftar kata `words` memuat `term` atau salah satu sinonimnya sebagai urutan kata berurutan (frasa).
+// Langkah: untuk tiap alternatif (`term` dan sinonim), pecah menjadi kata `parts`; geser jendela sepanjang `parts` di atas `words`; semua kata di jendela harus `sameWord` dengan padanannya.
+// Khusus sinonim, kata teks harus sama persis atau LEBIH PANJANG dari kata sinonim (sinonim "tester" tidak boleh cocok dengan "test"). Bila sinonim terkena `ALIAS_VETO`, hentikan jendela itu (`break`). `joined ??= ...` membuat teks gabungan hanya sekali (malas).
 /** Teks (sudah dinormalisasi dan dipecah per kata) memuat `term` atau salah satu sinonimnya. */
 function wordsHaveTerm(words: readonly string[], term: string): boolean {
   let joined: string | null = null
@@ -173,13 +237,16 @@ function wordsHaveTerm(words: readonly string[], term: string): boolean {
   return false
 }
 
+// (Penjelasan tambahan.) Urutan: normalisasi -> samakan penulisan majemuk -> tokenisasi -> buang duplikat (`new Set`) -> kembali jadi array lewat spread `[...set]`.
 /** Token kata kunci untuk pencocokan: tanpa duplikat, penulisan majemuk disamakan, stopword dibuang. */
 export function keywordTokens(keywords: unknown): string[] {
   return [...new Set(tokenize(canonicalKeywordText(normalizeText(keywords))))]
 }
 
+// Teks apa pun -> daftar kata siap dicocokkan (normalisasi, penyatuan majemuk, pemecahan).
 const textWords = (s: unknown): string[] => matchWords(canonicalKeywordText(normalizeText(s)))
 
+// (Penjelasan tambahan.) Menghitung berapa token yang cocok di judul (`title`) dan di judul ATAU deskripsi (`any`). Deskripsi hanya dibaca bila `withDescription` benar (bawaan true) karena deskripsi panjang dan mahal dipecah. Token yang cocok di judul tidak dihitung lagi di deskripsi.
 /**
  * Banyak token kueri yang cocok di judul, dan di judul atau deskripsi. Deskripsi hanya dibaca bila `withDescription`
  * (deskripsi panjang, dan pencocokan judul saja sering sudah cukup untuk memutuskan).
@@ -202,6 +269,7 @@ function keywordHits(
   return { title: inTitle, any: inAny }
 }
 
+// Hasil penilaian satu lowongan: lihat keterangan tiap properti di bawah.
 /** Hasil penilaian kata kunci satu lowongan (lihat keywordScore). */
 export interface KeywordScore {
   /** 0-100: bobot token yang cocok (judul 3, deskripsi 1) dibagi bobot maksimum seluruh token. */
@@ -214,6 +282,8 @@ export interface KeywordScore {
   all: boolean
 }
 
+// (Penjelasan tambahan.) Rumus: `got = jumlahCocokJudul * 3 + (jumlahCocokApaPun - jumlahCocokJudul)` (judul bobot 3, hanya-deskripsi bobot 1); `score = got / (jumlahToken * 3) * 100`, dibulatkan dua desimal lewat `Math.round(x * 10000) / 100`.
+// Tanpa token bermakna: skor 0 dan `all: true` agar semua lowongan setara.
 /**
  * Nilai relevansi kata kunci untuk pengurutan. Kueri dari profil ("Data Analyst SQL Python Tableau") jarang
  * muncul utuh di satu lowongan, jadi kecocokan sebagian tetap dihitung: token di judul berbobot 3, di deskripsi 1,
@@ -232,14 +302,17 @@ export function keywordScore(job: { title?: string; description?: string }, keyw
   }
 }
 
+// (Penjelasan tambahan.) Pembanding untuk `Array.sort`: `Number(b.all) - Number(a.all)` mengutamakan yang cocok semua token (true = 1); bila sama (hasil 0, nilai "falsy"), operator `||` jatuh ke selisih skor `b.score - a.score` (urut menurun).
 /** Pembanding urutan menurun: lowongan yang cocok dengan SEMUA token dulu, lalu skor bobot (judul > deskripsi). */
 export function compareKeywordScore(a: Pick<KeywordScore, 'all' | 'score'>, b: Pick<KeywordScore, 'all' | 'score'>): number {
   return Number(b.all) - Number(a.all) || b.score - a.score
 }
 
+// Batas kueri pendek: sampai 3 kata jabatan, semuanya wajib ada di judul; lebih panjang dianggap kueri panjang dengan aturan lebih longgar (lihat `matchesKeywords`).
 /** Kueri sependek ini dianggap jabatan yang diketik pengguna: SEMUA katanya harus ada di judul. */
 export const MAX_TITLE_ONLY_TOKENS = 3
 
+// Kata penentu jenjang atau jenis kerja (intern, junior, senior, remote, ...). Mereka menaikkan peringkat tetapi tidak menggugurkan lowongan. `ReadonlySet<string>` = Set yang tidak boleh diubah.
 // STATUS UAT-022: SELESAI | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru: "QA intern" Dealls 5 dari 5 kartu QA; "QA Engineer" Remote Greenhouse 0 hasil dengan petunjuk lokasi, bukti vault 51) | BEKU: jangan ubah
 /**
  * Kata penentu jenjang atau jenis kerja yang menyertai jabatan ("QA intern", "Senior Backend", "Data Analyst remote").
@@ -249,6 +322,7 @@ export const MAX_TITLE_ONLY_TOKENS = 3
  */
 const MODIFIER_TOKENS: ReadonlySet<string> = new Set(['intern', 'internship', 'magang', 'trainee', 'junior', 'jr', 'senior', 'sr', 'fresh', 'fresher', 'remote'])
 
+// (Penjelasan tambahan.) `filter` membuang token penentu jenjang; bila setelah itu kosong (kueri hanya berisi penentu, mis. "Intern"), semua token dipakai. Spread `[...tokens]` menyalin array hanya-baca menjadi array biasa.
 /**
  * Token yang wajib cocok di judul: kata jabatan tanpa penentu jenjang. Bila kueri HANYA berisi penentu ("Intern"), semuanya
  * wajib, supaya pencarian "Intern" tetap hanya menemukan magang.
@@ -258,6 +332,7 @@ export function requiredKeywordTokens(tokens: readonly string[]): string[] {
   return role.length > 0 ? role : [...tokens]
 }
 
+// (Penjelasan tambahan.) Versi hanya-judul untuk sumber yang daftar lowongannya tidak menyertakan deskripsi (Greenhouse). Mode 'relevance': minimal satu token cocok di judul. Mode 'title': semua token jabatan cocok di judul bila <= 3 kata, selain itu cukup satu.
 /**
  * Prasaring judul untuk sumber yang daftar lowongannya hanya memuat judul (Greenhouse): lolos bila judul sudah
  * memenuhi bagian syarat matchesKeywords yang bisa dinilai tanpa deskripsi. Mode 'title' tidak pernah lebih ketat
@@ -274,6 +349,9 @@ export function matchesTitleKeywords(title: string | undefined, keywords?: strin
   return hits === required.length
 }
 
+// (Penjelasan tambahan.) Alur keputusan di dalam fungsi: kueri kosong -> lolos; mode 'relevance' -> lolos bila ada satu token cocok di mana saja (judul atau deskripsi); mode 'title' -> hitung token jabatan wajib (tanpa penentu jenjang);
+// sampai 3 token: semuanya harus ada di JUDUL; lebih dari 3: minimal satu di judul DAN setidaknya setengah (dibulatkan ke atas, `Math.ceil`) di judul atau deskripsi.
+// Dua penanda STATUS yang sudah ada di bawah menandai perbaikan UAT-038 dan UAT-003 (BEKU); komentar ini hanya menambah penjelasan.
 /**
  * Filter kata kunci untuk lowongan sumber ATS (seluruh isi papan diunduh, jadi disaring di sini).
  *
@@ -304,6 +382,7 @@ export function matchesKeywords(job: { title?: string; description?: string }, k
   return keywordHits(job, required).any >= Math.ceil(required.length / 2)
 }
 
+// (Penjelasan tambahan.) Lowongan tanpa judul dan tanpa deskripsi dibiarkan lolos (tidak ada dasar menilainya); selain itu memakai `matchesKeywords`.
 // STATUS UAT-022: SELESAI | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru: "QA intern" Dealls 5 dari 5 kartu QA; "QA Engineer" Remote Greenhouse 0 hasil dengan petunjuk lokasi, bukti vault 51) | BEKU: jangan ubah
 /**
  * Saringan kata kunci untuk portal lowongan (Dealls, Kalibrr, JobStreet, LinkedIn). Portal mencocokkan kueri di server secara
@@ -318,6 +397,7 @@ export function matchesPortalKeywords(job: { title?: string; description?: strin
   return matchesKeywords(job, keywords, mode)
 }
 
+// Kamus alias lokasi: kunci = nama yang diketik pengguna, nilai = semua penulisan yang dianggap sama pada teks lowongan. Dilengkapi oleh kode di bawah (loop yang mengisi alias singkatan kota). `Record<string, string[]>` = kamus teks ke array teks.
 /** Sinonim lokasi Indonesia yang umum dipakai portal. */
 const LOCATION_ALIASES: Record<string, string[]> = {
   indonesia: ['indonesia', 'jakarta', 'bandung', 'surabaya', 'yogyakarta', 'jogja', 'semarang', 'medan',
@@ -327,6 +407,7 @@ const LOCATION_ALIASES: Record<string, string[]> = {
   yogyakarta: ['yogyakarta', 'jogja', 'jogjakarta', 'diy', 'daerah istimewa yogyakarta', 'sleman', 'bantul'],
 }
 
+// Grup singkatan kota yang setara (mis. 'jaksel' = 'jakarta selatan' = 'south jakarta'). `string[][]` = array berisi array teks.
 // Singkatan kota yang lazim diketik pengguna, selaras dengan LOCATION_ALIAS_GROUPS di frontend (jobFilters.ts).
 // Tiap anggota grup dipakai sebagai kunci: mencari salah satunya mencocokkan semua anggota lain (dua arah).
 const LOCATION_ALIAS_GROUPS: string[][] = [
@@ -340,6 +421,7 @@ const LOCATION_ALIAS_GROUPS: string[][] = [
   ['smg', 'semarang'],
   ['solo', 'surakarta'],
 ]
+// Dua loop `for...of` bersarang tanpa kurung kurawal: setiap anggota grup dijadikan kunci kamus yang menunjuk ke grup yang sama, sehingga mencari salah satunya mencocokkan semua anggota (dua arah).
 for (const group of LOCATION_ALIAS_GROUPS) for (const key of group) LOCATION_ALIASES[key] = group
 // Penulisan lain untuk Yogyakarta dan payung satu arah: "jabodetabek" mencakup kelima kotanya,
 // tetapi mencari "bogor" tidak ikut mencocokkan lowongan Jakarta.
@@ -348,22 +430,27 @@ LOCATION_ALIASES.jabodetabek = ['jabodetabek', 'jakarta', 'bogor', 'depok', 'tan
 // Lowongan yang menulis lokasi dengan singkatan juga ikut cocok saat mencari "jakarta".
 LOCATION_ALIASES.jakarta.push('jaksel', 'jakpus', 'jakbar', 'jaktim', 'jakut')
 
+// Kumpulan semua nama tempat Indonesia yang dikenal: kunci kamus digabung dengan semua nilai (`.flat()` meratakan array bersarang). Dipakai untuk mengenali apakah lokasi pengguna menyebut kota Indonesia.
 // Semua nama tempat Indonesia yang dikenal alias di atas (kunci maupun anggota daftar), untuk mengenali
 // daftar lokasi pengguna yang berisi kota Indonesia (lihat splitLocations dan matchesLocation).
 const INDONESIAN_PLACES = new Set<string>([...Object.keys(LOCATION_ALIASES), ...Object.values(LOCATION_ALIASES).flat()])
 
+// Kata pengisi yang boleh menyertai "Indonesia" pada lokasi tingkat negara tanpa mengubah artinya.
 // Kata yang boleh menyertai "Indonesia" pada lokasi tingkat negara: "Indonesia", "Remote, Indonesia", "Indonesia (Hybrid)".
 const COUNTRY_LEVEL_FILLER = new Set([
   'remote', 'hybrid', 'wfh', 'onsite', 'on', 'site', 'nationwide', 'seluruh', 'republic', 'republik', 'of',
   'work', 'from', 'home',
 ])
 
+// (Penjelasan tambahan.) Pecah menurut karakter non-alfanumerik (regex `[^a-z0-9]+`); true bila ada kata 'indonesia' dan SEMUA kata lain hanya 'indonesia' atau pengisi.
 /** Lokasi lowongan hanya menyebut negara (tanpa kota), mis. "Indonesia" atau "Remote, Indonesia". Masukan sudah dinormalisasi. */
 function isCountryLevelLocation(loc: string): boolean {
   const words = loc.split(/[^a-z0-9]+/).filter(Boolean)
   return words.includes('indonesia') && words.every((w) => w === 'indonesia' || COUNTRY_LEVEL_FILLER.has(w))
 }
 
+// (Penjelasan tambahan.) Regex pemisah `[,;/|\n+]+|\s+(?:atau|dan|or|and)\s+` = salah satu dari koma, titik koma, garis miring, garis tegak, baris baru, atau plus (satu atau lebih), ATAU kata penghubung "atau/dan/or/and" yang diapit spasi.
+// Hasil: tiap bagian dinormalisasi, kosong dibuang, duplikat dibuang (`new Set`). Aturan khusus: bila lebih dari satu tempat dan ada kota Indonesia lain, kata "indonesia" dibuang agar "Jakarta, Indonesia" tidak melebar ke seluruh Indonesia.
 /**
  * Pecah lokasi yang diketik pengguna menjadi daftar tempat (dipisah koma, titik koma, garis miring, garis tegak,
  * atau baris baru), sudah dinormalisasi dan tanpa duplikat. "Jakarta, Indonesia" berarti Jakarta di Indonesia:
@@ -379,6 +466,7 @@ export function splitLocations(wanted?: string): string[] {
   return places
 }
 
+// Lokasi bawaan pencarian ('Indonesia, Remote') saat pengguna tidak mengisi kota. Dipakai oleh services/automation.service.ts dan job-aggregation. 'any' berarti tanpa filter lokasi.
 // STATUS UAT-040: DIPERBAIKI 2026-12-03 | unit+integrasi LOLOS (mcp/__tests__/location-default-remote.test.ts, tests/location-default-service.test.ts) | E2E BELUM
 /**
  * Lokasi bawaan pencarian lowongan bila pengguna tidak mengisi kota dan Pengaturan Agen juga kosong: lowongan di Indonesia
@@ -388,6 +476,7 @@ export function splitLocations(wanted?: string): string[] {
  */
 export const DEFAULT_SEARCH_LOCATION = 'Indonesia, Remote'
 
+// Rangkaian Set kata di bawah dipakai `isRemoteFriendlyLocation`: `REMOTE_MARKERS` (penanda remote), `REMOTE_OPEN_REGIONS` (wilayah luas yang mencakup Indonesia), `REMOTE_NEUTRAL` (kata yang tidak menyebut tempat), `REMOTE_EXCLUSIONS` (kata yang membuat teks tak bisa dipastikan, ditolak), `REMOTE_PLACE_WORDS` (ketikan pengguna yang berarti remote).
 // Penanda lowongan remote pada teks lokasi. "work from home" dikenali terpisah (tiga kata).
 const REMOTE_MARKERS = new Set(['remote', 'remotely', 'wfh', 'anywhere', 'worldwide'])
 // Wilayah yang mencakup Indonesia: "Remote - APAC", "Remote, Southeast Asia", "Remote - Global".
@@ -403,6 +492,8 @@ const REMOTE_EXCLUSIONS = new Set(['except', 'excluding', 'excl', 'outside', 'no
 // Ketikan pengguna yang berarti "lowongan remote".
 const REMOTE_PLACE_WORDS = new Set(['remote', 'remote only', 'fully remote', 'wfh', 'work from home'])
 
+// (Penjelasan tambahan.) Urutan keputusan: (1) bukan remote (tak ada penanda, dan bukan "work" + "home") -> false; (2) memuat kata pengecualian (except, excluding, outside, not) -> false; (3) memuat wilayah luas atau tempat Indonesia -> true; (4) selain itu true hanya bila SEMUA kata netral (tak menyebut tempat lain).
+// Contoh: "Remote" true; "Remote - APAC" true; "Remote - US East Coast" false (kata "us", "east", "coast" dianggap tempat).
 /**
  * Lowongan remote yang bisa diambil pelamar di Indonesia, dibaca dari teks lokasinya. Benar bila teks memuat penanda remote
  * DAN (tidak menyebut tempat lain, atau menyebut Indonesia, atau wilayah yang mencakup Indonesia seperti APAC dan Asia).
@@ -420,6 +511,7 @@ export function isRemoteFriendlyLocation(jobLocation: string | undefined): boole
   return words.every((w) => REMOTE_NEUTRAL.has(w))
 }
 
+// (Penjelasan tambahan.) Tempat yang diminta 'remote' memakai `isRemoteFriendlyLocation`; selain itu ambil daftar alias tempat (atau tempat itu sendiri) dan cocok bila salah satunya muncul sebagai term di lokasi lowongan (`hasTerm`). `Object.hasOwn` mencegah nama seperti "constructor" membaca properti bawaan objek.
 /** Cocokkan satu tempat (sudah dinormalisasi) dengan lokasi lowongan yang sudah dinormalisasi. */
 function matchesPlace(loc: string, place: string): boolean {
   // "Remote" berarti remote yang bisa diambil dari Indonesia, bukan sekadar teks yang memuat kata remote.
@@ -429,6 +521,7 @@ function matchesPlace(loc: string, place: string): boolean {
   return candidates.some((c) => hasTerm(loc, c))
 }
 
+// (Penjelasan tambahan.) Alur: tanpa tempat diminta -> lolos; ada tempat yang cocok -> lolos; bila pengguna menyebut lebih dari satu tempat dengan salah satunya kota Indonesia, lowongan yang lokasinya hanya tingkat negara ("Indonesia", "Remote, Indonesia") ikut lolos; selain itu tidak lolos.
 /**
  * Filter lokasi: lolos bila lokasi lowongan memuat salah satu tempat yang diminta (atau aliasnya).
  * Lokasi pengguna dipecah per tempat ("Yogyakarta, Jakarta, Medan"); satu tempat berperilaku seperti dulu.
@@ -445,6 +538,7 @@ export function matchesLocation(jobLocation: string | undefined, wanted?: string
   return places.length > 1 && places.some((p) => INDONESIAN_PLACES.has(p)) && isCountryLevelLocation(loc)
 }
 
+// (Penjelasan tambahan.) Generics `<T>`: bekerja untuk tipe item apa pun; `locationOf` = fungsi yang mengambil teks lokasi dari item. Kembalian: `kept` (lolos), `dropped` (jumlah tidak lolos), `samples` (maksimal 4 contoh lokasi unik yang tersaring, untuk petunjuk ke pengguna).
 // STATUS UAT-022: SELESAI | unit+integrasi LOLOS (mcp/__tests__/search-relevance-g6.test.ts) | E2E LOLOS 2026-12-04 oleh Claude (/jobs Cari lowongan baru: "QA intern" Dealls 5 dari 5 kartu QA; "QA Engineer" Remote Greenhouse 0 hasil dengan petunjuk lokasi, bukti vault 51) | BEKU: jangan ubah
 /**
  * Pisahkan lowongan yang sudah lolos kata kunci menjadi yang cocok lokasi dan yang tidak. Klien ATS memakainya supaya
@@ -472,6 +566,9 @@ export function partitionByLocation<T>(
   return { kept, dropped, samples: [...samples] }
 }
 
+// (Penjelasan tambahan.) Parameter: `job` (judul, deskripsi), `keywords`, `skills` (bawaan array kosong). Nilai kembali: `{ score, matchedKeywords, matchedSkills, maxWeight }`.
+// Langkah: normalisasi judul dan deskripsi; token kata kunci (unik) dan skill (unik, panjang > 1); tiap token menambah bobot maksimum 3 dan bobot cocok 3 bila di judul, 1 bila hanya di deskripsi; tiap skill menambah maksimum 2 dan cocok 2 bila ada di judul atau deskripsi.
+// `maxWeight` = 0 berarti tidak ada dasar penilaian (skor 0 di sini bukan "tidak cocok"). Kalau diubah: mengubah bobot 3/1/2 mengubah urutan semua hasil pencarian dan nilai `jobs.match_score`.
 /**
  * Skor relevansi deterministik (0-100) berbasis *weighted keyword overlap*.
  *  - token kueri yang muncul di JUDUL berbobot 3, di deskripsi berbobot 1;
@@ -513,6 +610,7 @@ export function relevanceScore(
   return { score, matchedKeywords, matchedSkills, maxWeight: max }
 }
 
+// (Penjelasan tambahan.) `!(r.maxWeight > 0)` menangkap nol, negatif, dan NaN. Hasil dibulatkan lalu dijepit ke 0..100 dengan `Math.min(100, Math.max(0, ...))`.
 /**
  * Nilai yang boleh ditulis ke kolom integer `jobs.match_score`.
  *  - bulat dan terjepit ke 0..100;
@@ -524,6 +622,7 @@ export function matchScoreOf(r: { score: number; maxWeight: number }): number | 
   return Math.min(100, Math.max(0, Math.round(r.score)))
 }
 
+// (Penjelasan tambahan.) Urutan pemeriksaan penting: intern -> junior -> lead -> senior -> mid. Regex `\b(...)\b` memeriksa kata utuh; `jr\.?` = "jr" dengan titik opsional. Judul "Senior Manager" jatuh ke 'lead' karena 'manager' diperiksa sebelum 'senior'.
 /**
  * Tingkat pengalaman yang TERTULIS di judul/deskripsi (intern, junior, lead, senior, atau mid-level eksplisit),
  * atau null bila tidak ada petunjuk. Dipakai untuk membedakan "diketahui" dari tebakan bawaan 'mid'.
@@ -538,11 +637,13 @@ export function detectExperienceLevel(title: string, content = ''): string | nul
   return null
 }
 
+// (Penjelasan tambahan.) `??` memakai 'mid' hanya bila hasil deteksi null.
 /** Tebak tingkat pengalaman dari judul/deskripsi. */
 export function guessExperienceLevel(title: string, content = ''): string {
   return detectExperienceLevel(title, content) ?? 'mid'
 }
 
+// (Penjelasan tambahan.) Mengembalikan dua kolom sekaligus: nilai (bawaan 'mid') dan flag apakah nilai itu benar-benar terbaca dari teks (`detected !== null`).
 /**
  * Kolom tingkat pengalaman untuk JobPosting: nilai tetap berupa tebakan ('mid' bila tanpa petunjuk) supaya kolom
  * enum tabel jobs tidak berubah, ditambah penanda `experience_level_known` untuk filter pengguna.
@@ -552,8 +653,10 @@ export function experienceFields(title: string, content = ''): { experience_leve
   return { experience_level: detected ?? 'mid', experience_level_known: detected !== null }
 }
 
+// Regex penanda on-site: "on-site", "onsite", "in-office", "work from office", "wfo", "di kantor". `[\s-]?` = spasi atau tanda hubung opsional.
 const ONSITE_HINT = /\bon[\s-]?site\b|\bonsite\b|\bin[\s-]office\b|\bwork from office\b|\bwfo\b|\bdi kantor\b/
 
+// (Penjelasan tambahan.) Parameter sisa `...hints` menerima sebanyak apa pun petunjuk (teks, boolean, atau kosong). Boolean true dianggap kata 'remote'. Semua petunjuk digabung, dikecilkan, lalu diperiksa berurutan: hybrid, remote (termasuk "work from home" dan "wfh"), on-site; selain itu null.
 /**
  * Tipe kerja yang TERTULIS pada petunjuk ('hybrid', 'remote', atau 'on-site' eksplisit), atau null bila tidak ada
  * petunjuk. Urutan prioritas sama dengan normalizeWorkType: hybrid, lalu remote, lalu on-site.
@@ -566,11 +669,13 @@ export function detectWorkType(...hints: Array<string | boolean | undefined | nu
   return null
 }
 
+// (Penjelasan tambahan.) Selalu mengembalikan salah satu dari tiga nilai enum tabel jobs; tanpa petunjuk 'on-site'.
 /** Normalisasi tipe kerja ke enum tabel jobs: 'on-site' | 'hybrid' | 'remote'. Tanpa petunjuk bernilai 'on-site'. */
 export function normalizeWorkType(...hints: Array<string | boolean | undefined | null>): 'on-site' | 'hybrid' | 'remote' {
   return detectWorkType(...hints) ?? 'on-site'
 }
 
+// (Penjelasan tambahan.) Pola sama dengan `experienceFields`: nilai + flag diketahui.
 /**
  * Kolom tipe kerja untuk JobPosting: `work_type` tetap 'on-site' bila tanpa petunjuk (enum tabel jobs tidak berubah),
  * dan `work_type_known` false menandai bahwa nilai itu hanya bawaan, bukan data dari sumber.
@@ -580,6 +685,7 @@ export function workTypeFields(...hints: Array<string | boolean | undefined | nu
   return { work_type: detected ?? 'on-site', work_type_known: detected !== null }
 }
 
+// (Penjelasan tambahan.) Pemeriksaan substring berurutan: part -> part-time; contract/kontrak/temporary -> contract; intern/magang -> internship; freelance -> freelance; selain itu full-time. Nilai ini harus sesuai enum tabel jobs.
 /** Normalisasi tipe pekerjaan ke nilai yang diterima tabel jobs. */
 export function normalizeJobType(raw?: string | null): string {
   const t = String(raw ?? '').toLowerCase()
@@ -590,6 +696,7 @@ export function normalizeJobType(raw?: string | null): string {
   return 'full-time'
 }
 
+// (Penjelasan tambahan.) Memakai regex dengan batas kata (`\b`), bukan substring, supaya "international" tidak dibaca "intern". `[\s_-]?` = spasi, garis bawah, atau tanda hubung opsional; `freelancer?` = "freelance" atau "freelancer".
 /**
  * Tipe pekerjaan dari judul saja, dengan batas kata. Dipakai untuk sumber tanpa kolom tipe (Greenhouse).
  * Deskripsi tidak dipakai, karena pencocokan substring pada teks bebas salah membaca "international" atau
@@ -604,8 +711,11 @@ export function jobTypeFromTitle(title?: string | null): string {
   return 'full-time'
 }
 
+// Jeda async: `await sleep(500)` menunda 500 ms tanpa memblokir proses (padanan `usleep` yang tidak memblokir). `r` = fungsi resolve Promise yang dipanggil `setTimeout` saat waktu habis.
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+// (Penjelasan tambahan.) Jalankan `fn` pada setiap item dengan paling banyak `limit` pekerjaan bersamaan; urutan hasil sama dengan urutan item. Generics `<T, R>` = tipe item dan tipe hasil.
+// Cara kerja: sebanyak min(limit, jumlah item) "pekerja" async saling mengambil indeks berikutnya lewat penghitung bersama `next` (aman karena JavaScript satu utas); `Promise.all` menunggu semuanya. Galat satu `fn` menggagalkan seluruhnya. Salinan fungsi serupa ada di api/routes/ai.ts.
 /** Jalankan tugas async dengan batas konkurensi. */
 export async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length)

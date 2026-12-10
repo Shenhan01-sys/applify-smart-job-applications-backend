@@ -1,4 +1,32 @@
 /**
+ * services/byok-providers.ts: satu-satunya daftar penyedia model AI yang boleh dipakai pengguna dengan kunci API miliknya sendiri (BYOK).
+ *
+ * PERAN FILE
+ * Pengguna bisa membawa kunci API sendiri (Anthropic, OpenAI, Gemini, OpenRouter, DeepSeek, dan lain-lain). Daftar penyedia, alamat endpoint, cara menempelkan kunci, dan awalan kunci ditulis HANYA di sini.
+ * `byok-guard.ts` dan `api/routes/llm-keys.ts` menurunkan semuanya dari daftar ini. Alamat dasar (`baseUrl`) dan alamat validasi dikunci di kode (hanya https) dan tidak pernah berasal dari input pengguna:
+ * kunci tidak boleh terkirim ke host yang diketik pengguna (atau penyerang yang memegang sesi pengguna). Penyedia berstatus `verified: false` adalah placeholder yang ditolak sampai endpoint-nya diverifikasi.
+ *
+ * POSISI DI ALUR APPLIFY
+ * - api/routes/llm-keys.ts (prefix /api/llm-keys): mengimpor `getByokProvider` langsung dari file ini; fungsi lain (`isByokProvider`, `isVerifiedProvider`, daftar id) diterima lewat re-ekspor di services/byok-guard.ts.
+ * - services/byok-guard.ts: memakai `BYOK_PROVIDER_IDS`, `BYOK_PROVIDER_REGISTRY`, `getByokProvider`, `isByokProvider`, `isVerifiedProvider` untuk memvalidasi kunci ke endpoint penyedia.
+ * - Registri yang sama ada di dua sisi lain (frontend `src/lib/llmKeys.ts`, Edge Function `supabase/functions/_shared/byok-providers.ts`); id dan flag `verified` harus sama.
+ * - Tidak mengimpor modul proyek lain.
+ *
+ * ANALOGI LARAVEL
+ * Mirip `config/services.php`: satu array konfigurasi yang menjadi sumber kebenaran daftar layanan eksternal, dibaca oleh banyak class.
+ *
+ * DAFTAR ISI
+ * - ByokFormat, ByokHeaderStyle, ByokProviderEntry: tipe.
+ * - REGISTRY: data penyedia. ByokProvider: tipe gabungan id.
+ * - BYOK_PROVIDER_REGISTRY, BYOK_PROVIDER_IDS: ekspor daftar.
+ * - isByokProvider (type guard), getByokProvider, isVerifiedProvider.
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ * 1. Kenapa `baseUrl` tidak boleh dari pengguna? Kalau boleh, pengguna jahat (atau penyerang dengan sesi pengguna) bisa mengarahkan kunci ke server miliknya dan mencuri kunci pengguna lain yang tersimpan.
+ * 2. Apa arti `verified: false`? Endpoint belum dicek terhadap dokumentasi penyedia; baseUrl kosong dan PUT menolak (400 `provider_unverified`), jadi kunci tidak pernah dikirim ke alamat yang belum diverifikasi.
+ * 3. Apa yang dilakukan `as const satisfies`? Lihat catatan di atas akhir array REGISTRY.
+ */
+/**
  * The one list of providers a user can bring a key for (BYOK). byok-guard.ts and api/routes/llm-keys.ts derive
  * everything from it: ids, labels, which hosts a key may be sent to, how the key is attached, and which key prefixes
  * belong to which provider. No other file may hardcode the provider list.
@@ -16,8 +44,10 @@
  *    to an address nobody has verified. Flip the flag only together with real, checked URLs.
  */
 
+// Format panggilan model: 'openai' (`/chat/completions`) atau 'anthropic' (`/v1/messages`).
 export type ByokFormat = 'openai' | 'anthropic'
 
+// ByokHeaderStyle: cara menempelkan kunci ke permintaan validasi: 'bearer' (`Authorization: Bearer <kunci>`), 'x-api-key', atau 'x-goog-api-key' (Google).
 /**
  * How the key is attached to the validation request:
  *  - 'bearer'         Authorization: Bearer <key>
@@ -26,6 +56,8 @@ export type ByokFormat = 'openai' | 'anthropic'
  */
 export type ByokHeaderStyle = 'bearer' | 'x-api-key' | 'x-goog-api-key'
 
+// ByokProviderEntry: bentuk satu entri penyedia: `id`, `label` (nama di UI), `format`, `baseUrl` (awalan alamat panggilan model), `validate` (satu GET murah untuk mengecek kunci: 2xx berarti kunci hidup, 401/403 ditolak),
+// `keyPrefix` (opsional; kunci berawalan ini milik penyedia ini saja, selainnya `wrong_provider`), `requiresModel` (opsional; pengguna wajib menyebut nama model), `verified`.
 export interface ByokProviderEntry {
   id: string
   label: string
@@ -41,6 +73,7 @@ export interface ByokProviderEntry {
   verified: boolean
 }
 
+// REGISTRY: data seluruh penyedia, satu objek per penyedia. Catatan: Anthropic memakai format 'anthropic'; sebagian besar lain memakai format 'openai' (kompatibel OpenAI). `zhipu` dan `qwen` masih placeholder (tidak ada cara cek kunci yang terdokumentasi): `verified: false`, alamat kosong.
 const REGISTRY = [
   {
     id: 'anthropic',
@@ -129,23 +162,32 @@ const REGISTRY = [
     requiresModel: true,
     verified: true,
   },
+// `as const`: array dan semua nilainya read-only dengan tipe literal (mis. id anthropic bertipe literal "anthropic", bukan `string` umum). `satisfies readonly ByokProviderEntry[]` (sintaks TypeScript 4.9): memeriksa setiap entri cocok dengan bentuk `ByokProviderEntry` TANPA melebarkan tipenya,
+// sehingga TypeScript masih tahu id-nya persis literal tersebut (dasar untuk tipe `ByokProvider`).
 ] as const satisfies readonly ByokProviderEntry[]
 
+// ByokProvider: gabungan semua id penyedia ('anthropic' | 'openai' | ...), diturunkan otomatis dari REGISTRY: `(typeof REGISTRY)[number]['id']` = tipe properti `id` pada elemen array.
 export type ByokProvider = (typeof REGISTRY)[number]['id']
 
+// Registri dengan tipe pelebaran `readonly ByokProviderEntry[]` supaya pemanggil bisa membaca properti opsional (`keyPrefix`, `requiresModel`) tanpa error tipe.
 export const BYOK_PROVIDER_REGISTRY: readonly ByokProviderEntry[] = REGISTRY
 
+// Daftar semua id penyedia (terverifikasi atau tidak) sesuai urutan registri: `REGISTRY.map((entry) => entry.id)`.
 /** Every provider id, verified or not, in registry order. */
 export const BYOK_PROVIDER_IDS: readonly ByokProvider[] = REGISTRY.map((entry) => entry.id)
 
+// isByokProvider: type guard (`value is ByokProvider`): true bila `value` string dan ada di daftar id. `(BYOK_PROVIDER_IDS as readonly string[]).includes(value)` = cast agar `.includes` menerima string biasa.
 export function isByokProvider(value: unknown): value is ByokProvider {
   return typeof value === 'string' && (BYOK_PROVIDER_IDS as readonly string[]).includes(value)
 }
 
+// getByokProvider: mengambil entri penyedia menurut id. `find(...)!` (tanda seru = non-null assertion): aman karena `id` bertipe `ByokProvider` yang pasti ada di registri.
 export function getByokProvider(id: ByokProvider): ByokProviderEntry {
   return BYOK_PROVIDER_REGISTRY.find((entry) => entry.id === id)!
 }
 
+// isVerifiedProvider: true bila penyedia boleh dipakai (kunci boleh divalidasi, disimpan, atau dikirim): `verified === true` DAN `baseUrl` dan `validate.url` berawalan `https://`. Pemeriksaan https ganda mencegah entri keliru yang memakai http atau kosong.
+// Kalau diubah: melonggarkan `startsWith('https://')` membuka kemungkinan kunci terkirim tanpa enkripsi.
 /** True when the provider's endpoints were checked: only then may a key be validated, stored or sent. */
 export function isVerifiedProvider(id: ByokProvider): boolean {
   const entry = getByokProvider(id)

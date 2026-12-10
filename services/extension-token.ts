@@ -1,4 +1,36 @@
+/**
+ * services/extension-token.ts: token autentikasi khusus Ekstensi Browser Applify (format `ext_tok_v1.<payload>.<tanda tangan>`) beserta pemeriksa origin CORS ekstensi.
+ *
+ * PERAN FILE
+ * Ekstensi tidak memakai sesi login Supabase. Setelah pengguna menghubungkannya (POST /api/extension/token dengan JWT Supabase utama), backend menerbitkan token ini: JSON klaim (siapa, kapan kedaluwarsa, versi) yang ditandatangani HMAC-SHA256.
+ * Token hanya bercakupan `extension:apply` dan hanya diterima rute /api/extension/*; di rute lain (sessions, oauth, ai, approvals, queue) ditolak, sehingga bila token bocor dari browser ia tidak bisa mengambil token Gmail, cookie portal lain, atau menyetujui lamaran baru.
+ * File ini juga memuat `isExtensionOriginAllowed` untuk CORS: origin `chrome-extension://...` mana yang diizinkan.
+ *
+ * POSISI DI ALUR APPLIFY
+ * - api/routes/extension.ts (prefix /api/extension): `createExtensionToken` (POST /token), `verifyExtensionToken` + `extractBearerToken` (di `requireExtensionUser`, setiap permintaan ekstensi).
+ * - api/routes/extension-agent.ts (prefix /api/extension/agent): memakai `verifyExtensionToken`, `extractBearerToken`, `ExtensionTokenConfigError`.
+ * - services/cors-options.ts: `isExtensionOriginAllowed` (aturan CORS; api/index.ts).
+ * - File ini memanggil services/session-crypto.ts (`requireSessionKey`, `sessionKeyProblem`, `SessionKeyConfigError`) untuk rahasia cadangan.
+ *
+ * ANALOGI LARAVEL
+ * Mirip token Sanctum dengan abilities (`$user->createToken('ext', ['extension:apply'])`), tetapi dibuat stateless: tidak disimpan di database; keabsahannya dibuktikan tanda tangan HMAC (seperti `Crypt`/signed URL `URL::signedRoute`).
+ *
+ * DAFTAR ISI
+ * - EXTENSION_TOKEN_PREFIX, EXTENSION_SCOPE, *_TTL_SEC: konstanta.
+ * - UUID_RE, PLACEHOLDER_RE, Env, ExtensionTokenConfigError, ExtensionTokenClaims, VerifyExtensionTokenResult: pendukung.
+ * - resolveMasterSecret, deriveHmacKey: rahasia dan kunci turunan.
+ * - createExtensionToken, verifyExtensionToken, extractBearerToken: inti.
+ * - isExtensionOriginAllowed: aturan origin CORS.
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ * 1. Kenapa bukan JWT biasa? Token ini sengaja bukan JWT Supabase: tidak dikenali rute lain, cakupan sempit, dan bisa dicabut lewat versi (`ver` dibandingkan dengan `min_token_version` di extension-runner.ts).
+ * 2. Kenapa perbandingan tanda tangan memakai `timingSafeEqual`? Perbandingan biasa berhenti di byte pertama yang beda sehingga waktu respons bisa membocorkan tanda tangan; `timingSafeEqual` berjalan konstan.
+ * 3. Apa itu HKDF? Fungsi penurun kunci: dari satu rahasia induk diturunkan kunci HMAC khusus token ini (dengan salt dan info tetap), sehingga rahasia yang sama tidak dipakai langsung untuk keperluan lain.
+ * 4. Bagaimana kalau rahasia tidak dikonfigurasi? Gagal-tertutup: dilempar `ExtensionTokenConfigError`; tidak ada rahasia bawaan.
+ */
+// Modul bawaan Node `crypto`: HMAC (`createHmac`), HKDF (`hkdfSync`), pembanding waktu-konstan (`timingSafeEqual`), dan byte acak (`randomBytes`).
 import crypto from 'crypto'
+// Dari session-crypto.ts: `requireSessionKey(env)` mengambil kunci sesi (`SESSION_ENCRYPTION_KEY`) bila sah; `sessionKeyProblem(env)` menjelaskan masalahnya; `SessionKeyConfigError` galat bila kunci belum diatur.
 import { requireSessionKey, sessionKeyProblem, SessionKeyConfigError } from './session-crypto.js'
 
 /**
@@ -14,19 +46,26 @@ import { requireSessionKey, sessionKeyProblem, SessionKeyConfigError } from './s
  *     (non-placeholder), diturunkan lewat HKDF-SHA256 ke domain HMAC terpisah.
  */
 
+// Awalan token; mengenali versi format (`v1`). Token = `ext_tok_v1.<payload base64url>.<tanda tangan base64url>`.
 export const EXTENSION_TOKEN_PREFIX = 'ext_tok_v1.'
+// Cakupan satu-satunya token ini: 'extension:apply'. `as const` membuat tipenya literal sehingga `typeof EXTENSION_SCOPE` dipakai sebagai tipe klaim.
 export const EXTENSION_SCOPE = 'extension:apply' as const
+// Umur token: bawaan 8 jam, minimum 60 detik, maksimum 8 jam (`8 * 60 * 60` detik). Bawaan disamakan dengan batas maksimum agar responden uji tidak perlu menghubungkan ulang di tengah sesi.
 // Keputusan Hans 26 Nov 2026: bawaan UAT 8 jam (sama dengan batas maksimum), supaya responden tidak perlu
 // menghubungkan ulang di tengah sesi uji.
 export const DEFAULT_EXTENSION_TTL_SEC = 8 * 60 * 60 // 8 jam
 export const MIN_EXTENSION_TTL_SEC = 60
 export const MAX_EXTENSION_TTL_SEC = 8 * 60 * 60 // 8 jam
 
+// Regex UUID (8-4-4-4-12 heksadesimal, `i` = tidak peduli huruf besar/kecil) untuk memeriksa id pengguna di klaim.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// Daftar regex pengenal rahasia placeholder yang tidak boleh dipakai: "change-me"/"change_me"/"changeme", "your-secret"/"your-32-char-key" dan sejenisnya, "encryption-key-here", dan awalan "applify-default-key". Mencegah rahasia contoh dari `.env.example` terpakai di produksi.
 const PLACEHOLDER_RE = [/change[-_ ]?me/i, /your[-_ ](\d+[-_ ])?(char|secret|key)/i, /encryption-key-here/i, /^applify-default-key/i]
 
+// Env: peta nama variabel lingkungan ke nilai (bentuk `process.env`).
 type Env = Record<string, string | undefined>
 
+// ExtensionTokenConfigError: galat konfigurasi (rahasia belum diatur atau lemah). Properti `code` tetap 'extension_token_not_configured'; rute memetakannya menjadi jawaban 503. `readonly code = '...'` = nilai tetap yang tidak bisa diubah.
 export class ExtensionTokenConfigError extends Error {
   readonly code = 'extension_token_not_configured'
   constructor(message: string) {
@@ -35,6 +74,7 @@ export class ExtensionTokenConfigError extends Error {
   }
 }
 
+// ExtensionTokenClaims: isi (payload) token: `typ` ('applify_ext'), `scope`, `sub` (id pengguna), `jti` (id unik token), `ver` (versi untuk pencabutan), `iat` (diterbitkan, detik Unix), `exp` (kedaluwarsa, detik Unix).
 export interface ExtensionTokenClaims {
   typ: 'applify_ext'
   scope: typeof EXTENSION_SCOPE
@@ -45,10 +85,13 @@ export interface ExtensionTokenClaims {
   exp: number
 }
 
+// VerifyExtensionTokenResult: hasil verifikasi: sukses membawa `claims`, `userId`, `tokenVersion`; gagal membawa `reason`: missing, malformed, invalid_signature, invalid_claims, expired (union dengan penanda `ok`).
 export type VerifyExtensionTokenResult =
   | { ok: true; claims: ExtensionTokenClaims; userId: string; tokenVersion: number }
   | { ok: false; reason: 'missing' | 'malformed' | 'invalid_signature' | 'invalid_claims' | 'expired' }
 
+// resolveMasterSecret: menentukan rahasia induk. Urutan: (1) `EXTENSION_TOKEN_SECRET` bila ada: minimal 32 karakter dan bukan placeholder, kalau tidak lempar `ExtensionTokenConfigError`; (2) bila tidak ada, pakai kunci sesi `SESSION_ENCRYPTION_KEY` lewat `requireSessionKey`
+// (galatnya dibungkus menjadi `ExtensionTokenConfigError`). Tidak ada rahasia bawaan (fail-closed).
 function resolveMasterSecret(env: Env = process.env): string {
   const dedicated = (env.EXTENSION_TOKEN_SECRET ?? '').trim()
   if (dedicated) {
@@ -69,6 +112,7 @@ function resolveMasterSecret(env: Env = process.env): string {
   }
 }
 
+// deriveHmacKey: menurunkan kunci HMAC 32 byte dari rahasia induk memakai HKDF-SHA256 dengan salt dan info tetap yang khusus token ekstensi ("domain" terpisah dari penggunaan rahasia lain). `Buffer.from(...)` membungkus hasil (ArrayBuffer) menjadi Buffer.
 function deriveHmacKey(secret: string): Buffer {
   return Buffer.from(
     crypto.hkdfSync(
@@ -81,6 +125,17 @@ function deriveHmacKey(secret: string): Buffer {
   )
 }
 
+// createExtensionToken: menerbitkan token baru.
+//
+// Parameter: `userId` (harus UUID), `opts` ({ ttlSec?, ver?, now?, env? }). Nilai kembali: `{ token, expiresAt (ISO), scope, ttlSeconds, tokenVersion }`.
+// Langkah kerja:
+// 1. Validasi `userId` UUID (galat bila tidak).
+// 2. `ver` = bilangan bulat >= 1 yang diberikan pemanggil, atau 1.
+// 3. Rahasia induk -> kunci HMAC.
+// 4. TTL: angka dari `opts.ttlSec` (bawaan 8 jam) dibulatkan ke bawah lalu dijepit ke rentang 60 detik sampai 8 jam (`Math.max(min, Math.min(max, ...))`).
+// 5. Susun klaim (jti = 12 byte acak heksadesimal), `payload` = JSON klaim dalam base64url, `signingInput` = awalan + payload, tanda tangan = HMAC-SHA256(signingInput) base64url.
+// 6. Token = `signingInput` + `.` + tanda tangan.
+// Efek samping: tidak ada (tidak menyimpan token; stateless). Kalau diubah: menaikkan batas TTL memperpanjang jendela bahaya bila token bocor.
 export function createExtensionToken(
   userId: string,
   opts?: { ttlSec?: number; ver?: number; now?: Date; env?: Env }
@@ -120,6 +175,17 @@ export function createExtensionToken(
   }
 }
 
+// verifyExtensionToken: memverifikasi token. Nilai kembali: `VerifyExtensionTokenResult`; melempar `ExtensionTokenConfigError` hanya bila rahasia belum dikonfigurasi.
+//
+// Langkah kerja (urutan memastikan tanda tangan diperiksa SEBELUM isi dipercaya):
+// 1. Token kosong/bukan string = `missing`; tidak berawalan `ext_tok_v1.` = `malformed`.
+// 2. Pisahkan `payload` dan `tanda tangan` pada titik; harus tepat satu titik dan keduanya tidak kosong, kalau tidak `malformed`.
+// 3. Hitung tanda tangan yang diharapkan; bandingkan dengan `timingSafeEqual` (panjang harus sama dulu). Beda = `invalid_signature`.
+// 4. Dekode payload (base64url) lalu `JSON.parse`; gagal = `malformed`.
+// 5. Periksa bentuk klaim: `typ`, `scope` persis, `sub` UUID, `jti` string, `ver` (bila ada) bilangan bulat >= 1, `iat` dan `exp` angka terbatas; salah = `invalid_claims`.
+// 6. Waktu: `exp <= sekarang` atau `iat` lebih dari 60 detik di masa depan (toleransi selisih jam) = `expired`.
+// 7. `ver` bawaan 1 bila tidak ada (token lama tanpa versi tetap valid). Kembalikan klaim, userId, versi.
+// Kalau diubah: memindahkan pemeriksaan tanda tangan ke setelah `JSON.parse` memberi penyerang cara memicu kode penguraian pada data tak terpercaya; menghapus `timingSafeEqual` membuka serangan pewaktuan.
 export function verifyExtensionToken(
   token: string | null | undefined,
   opts?: { now?: Date; env?: Env }
@@ -174,6 +240,7 @@ export function verifyExtensionToken(
   return { ok: true, claims: { ...parsed, ver: tokenVersion } as ExtensionTokenClaims, userId: parsed.sub, tokenVersion }
 }
 
+// extractBearerToken: mengambil token dari header `Authorization: Bearer <token>`. Bukan string atau tidak berawalan "Bearer " = null; `slice(7)` membuang tujuh karakter awalan; kosong = null.
 export function extractBearerToken(authHeader: unknown): string | null {
   if (typeof authHeader !== 'string') return null
   if (!authHeader.startsWith('Bearer ')) return null
@@ -181,6 +248,14 @@ export function extractBearerToken(authHeader: unknown): string | null {
   return tok || null
 }
 
+// isExtensionOriginAllowed: menentukan apakah origin ekstensi boleh lewat CORS (U2B-11). Dipakai services/cors-options.ts.
+//
+// Parameter: `origin` (header Origin), `env`. Nilai kembali: boolean. Aturan urut:
+// 1. Tanpa origin = false. Origin web (`https://`, `http://`, `*`) tidak pernah dilonggarkan oleh fungsi ini.
+// 2. Bila `EXTENSION_ORIGINS` diisi (daftar dipisah koma): wajib cocok persis dengan salah satu.
+// 3. Bila `ALLOW_DEV_EXTENSION_ORIGINS=true`: format resmi ID ekstensi Chromium diterima, yaitu regex `^chrome-extension:\/\/[a-p]{32}$` (tepat 32 huruf a sampai p).
+// 4. Selain itu: produksi, staging, atau deploy cloud (Railway/Vercel) = TOLAK (fail-closed); hanya pengembangan lokal (`NODE_ENV` kosong/development/test tanpa env cloud) menerima format ID resmi.
+// Kalau diubah: melonggarkan langkah 4 membuat extension sembarang (bukan milik Applify) lolos CORS di produksi.
 /**
  * Validasi origin khusus Chrome/Edge Extension di CORS server (U2B-11):
  *   - Tidak pernah melonggarkan origin web (`https://`, `http://`, `*`).
@@ -202,6 +277,7 @@ export function isExtensionOriginAllowed(origin: string | undefined, env: Env = 
   if ((env.ALLOW_DEV_EXTENSION_ORIGINS ?? '').trim().toLowerCase() === 'true') {
     return /^chrome-extension:\/\/[a-p]{32}$/.test(origin)
   }
+  // `isLocalEnv`: true bila NODE_ENV kosong, 'development', atau 'test'. `isCloudDeploy`: true bila ada variabel khas Railway (`RAILWAY_ENVIRONMENT`, `RAILWAY_SERVICE_ID`) atau Vercel (`VERCEL_ENV`).
   const nodeEnv = (env.NODE_ENV ?? '').trim().toLowerCase()
   const isLocalEnv = nodeEnv === '' || nodeEnv === 'development' || nodeEnv === 'test'
   const isCloudDeploy = Boolean(

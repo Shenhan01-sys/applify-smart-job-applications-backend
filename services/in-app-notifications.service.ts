@@ -1,4 +1,32 @@
+/**
+ * services/in-app-notifications.service.ts: pusat notifikasi di dalam aplikasi (lonceng notifikasi): menulis, membaca, dan menandai dibaca baris tabel `user_notifications`.
+ *
+ * PERAN FILE
+ * Selain pesan Telegram/WhatsApp/email, Applify menampilkan notifikasi di dalam aplikasi. Penulisan dan penandaan dibaca dilakukan hanya dari backend (kunci service_role), sehingga RLS (Row Level Security Postgres)
+ * tetap SELECT-only bagi pemilik. Bila tabel belum ada (migrasi belum dijalankan), semua fungsi turun dengan bersih (`migrationPending: true`) tanpa mengganggu alur utama.
+ *
+ * POSISI DI ALUR APPLIFY
+ * - api/routes/notifications.ts (prefix /api/notifications): `listInAppNotifications` (daftar + jumlah belum dibaca) dan `markInAppNotificationsRead` (tandai dibaca).
+ * - Penulisan: services/application-status.service.ts (`createInAppNotification`, `defaultHrefForEvent`) dan services/notification-dispatcher.service.ts, dipicu saat status lamaran berubah (mis. api/routes/approval.ts rute mark-sent, api/routes/extension.ts report-run).
+ * - Memakai `isUuid` dari services/uuid.ts dan tipe `GuardDb` dari services/queue-guard.ts.
+ *
+ * ANALOGI LARAVEL
+ * Mirip database notifications Laravel (`$user->notify(...)`, tabel `notifications`, `$user->unreadNotifications`, `markAsRead()`), dibuat sederhana dengan tabel sendiri.
+ *
+ * DAFTAR ISI
+ * - USER_NOTIFICATIONS_TABLE, MAX_*: konstanta batas.
+ * - InAppNotificationItem, InAppNotificationListResult: tipe.
+ * - isNotificationsTableMissing, sanitizeInternalHref, defaultHrefForEvent: pembantu.
+ * - createInAppNotification, listInAppNotifications, markInAppNotificationsRead: operasi utama.
+ *
+ * PERTANYAAN PENGUJI YANG MUNGKIN MUNCUL
+ * 1. Kenapa tautan notifikasi dibatasi path internal? `sanitizeInternalHref` hanya menerima yang berawalan `/` dan bukan `//`; tautan ke situs luar atau skema `//evil.com` ditolak (cegah open redirect/phishing lewat notifikasi).
+ * 2. Apa yang terjadi bila tabel belum dimigrasi? Fungsi mengembalikan `migrationPending: true` dan daftar kosong; alur utama (mengirim lamaran) tidak terganggu.
+ * 3. Kenapa jumlah belum dibaca memakai query terpisah? `select('id', { count: 'exact', head: true })` meminta hanya hitungan tanpa mengirim baris, sehingga murah walau daftar dibatasi 50.
+ */
+// Tipe klien database sempit (hanya tipe; hilang saat kompilasi).
 import type { GuardDb } from './queue-guard.js'
+// `isUuid(nilai)` dari uuid.ts: memeriksa UUID.
 import { isUuid } from './uuid.js'
 
 /**
@@ -9,11 +37,13 @@ import { isUuid } from './uuid.js'
  * dijalankan), seluruh fungsi turun dengan bersih (`migrationPending: true`) tanpa mengganggu alur utama.
  */
 
+// Nama tabel notifikasi. Batas: judul 160 karakter, isi 500 karakter, daftar maksimal 50 item.
 export const USER_NOTIFICATIONS_TABLE = 'user_notifications'
 const MAX_TITLE_CHARS = 160
 const MAX_BODY_CHARS = 500
 const MAX_LIST_LIMIT = 50
 
+// InAppNotificationItem: satu notifikasi: id, event (jenis, mis. 'ready', 'submitted'), judul, isi, tautan internal, `read_at` (null = belum dibaca), `created_at`.
 export interface InAppNotificationItem {
   id: string
   event: string
@@ -24,12 +54,15 @@ export interface InAppNotificationItem {
   created_at: string
 }
 
+// InAppNotificationListResult: hasil daftar: `items`, `unreadCount` (jumlah belum dibaca), `migrationPending` (true bila tabel belum ada).
 export interface InAppNotificationListResult {
   items: InAppNotificationItem[]
   unreadCount: number
   migrationPending: boolean
 }
 
+// isNotificationsTableMissing: true bila galat berarti tabel `user_notifications` belum ada: kode `42P01` (Postgres undefined_table) atau `PGRST205` (PostgREST: tabel tidak ada di schema cache), atau pesan menyebut nama tabel DAN salah satu frasa "does not exist/could not find/schema cache/not found".
+// Parameter `error` bertipe `unknown` lalu di-cast agar boleh diakses aman.
 export function isNotificationsTableMissing(error: unknown): boolean {
   const err = error as { code?: string; message?: string } | null | undefined
   if (!err) return false
@@ -39,6 +72,7 @@ export function isNotificationsTableMissing(error: unknown): boolean {
   return /user_notifications/i.test(msg) && /(does not exist|could not find|schema cache|not found)/i.test(msg)
 }
 
+// sanitizeInternalHref: membersihkan tautan klik. Hanya string yang diawali `/` dan bukan `//` yang diterima (path internal aplikasi seperti `/approvals`); dipotong 120 karakter; selain itu null.
 /** Hanya mengizinkan path internal aplikasi (mis. `/approvals`, `/applications`) untuk tautan klik. */
 export function sanitizeInternalHref(href: unknown): string | null {
   if (typeof href !== 'string') return null
@@ -47,12 +81,20 @@ export function sanitizeInternalHref(href: unknown): string | null {
   return trimmed.slice(0, 120)
 }
 
+// defaultHrefForEvent: tautan bawaan menurut jenis event: 'ready', 'extension_questions', 'security_code' ke `/approvals`; 'submitted', 'follow_up', 'responded', 'closed' ke `/applications`; selain itu `/dashboard`.
 export function defaultHrefForEvent(event: string): string {
   if (event === 'ready' || event === 'extension_questions' || event === 'security_code') return '/approvals'
   if (event === 'submitted' || event === 'follow_up' || event === 'responded' || event === 'closed') return '/applications'
   return '/dashboard'
 }
 
+// createInAppNotification: menulis satu notifikasi.
+//
+// Parameter: `db`, `args` ({ userId, event, title, body, href?, metadata?, now? }). Nilai kembali: `{ ok, migrationPending? }`. TIDAK PERNAH melempar galat.
+// Langkah: rapikan judul (spasi dirapatkan, `trim`, maks 160) dan isi (`trim`, maks 500); userId/judul/isi kosong = `{ ok: false }`; INSERT ke `user_notifications` dengan `event` (maks 64 karakter, bawaan 'info'), `href` yang sudah disanitasi (atau bawaan menurut event),
+// `metadata` (objek atau {}), dan `created_at`. Tabel belum ada = `migrationPending: true`; galat lain = `{ ok: false }`.
+// Padanan SQL: `INSERT INTO user_notifications (user_id, event, title, body, href, metadata, created_at) VALUES (...)`.
+// Efek samping: menulis database. Kalau diubah: bila `catch` dihapus, kegagalan notifikasi bisa menjatuhkan alur utama (mis. penandaan lamaran terkirim).
 export async function createInAppNotification(
   db: GuardDb,
   args: {
@@ -90,6 +132,12 @@ export async function createInAppNotification(
   }
 }
 
+// listInAppNotifications: membaca daftar notifikasi terbaru dan jumlah yang belum dibaca.
+//
+// Parameter: `userId`, `rawLimit` (bawaan 20; dibatasi 1 sampai 50 lewat `Math.max(1, Math.min(50, Math.floor(...)))`; bukan angka terhingga = 20). Nilai kembali: `InAppNotificationListResult`.
+// Langkah: dua query PARALEL (`Promise.all`): (1) padanan SQL `SELECT id, event, title, body, href, read_at, created_at FROM user_notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT ?`;
+// (2) `SELECT count(*) FROM user_notifications WHERE user_id = ? AND read_at IS NULL` (query kedua dengan `head: true` tidak mengirim baris). Tabel belum ada = daftar kosong dengan `migrationPending`; galat lain dilempar.
+// Jumlah belum dibaca diambil dari hitungan database; bila tidak tersedia dihitung dari item yang dimuat.
 export async function listInAppNotifications(
   db: GuardDb,
   userId: string,
@@ -135,6 +183,11 @@ export async function listInAppNotifications(
   }
 }
 
+// markInAppNotificationsRead: menandai notifikasi dibaca.
+//
+// Parameter: `userId`, `opts` ({ ids?, all? }), `now`. Nilai kembali: `{ updated, migrationPending }`. Langkah: saring `ids` menjadi UUID string sah (type guard `(id): id is string`) maksimal 50; tanpa `all` dan tanpa id = tidak ada yang dilakukan (updated 0);
+// UPDATE `read_at = sekarang` untuk baris pengguna ini yang `read_at` masih null; bila bukan `all`, tambah `.in('id', ids)`. Padanan SQL: `UPDATE user_notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL [AND id IN (...)] RETURNING id`.
+// Syarat `user_id` memastikan pengguna hanya menandai notifikasinya sendiri. Kalau diubah: bila `.eq('user_id', userId)` dihapus, pengguna bisa menandai notifikasi orang lain (service_role melewati RLS).
 export async function markInAppNotificationsRead(
   db: GuardDb,
   userId: string,
